@@ -30,12 +30,13 @@ class TaskPlan:
 class Commander:
     """把用户输入翻译成计划、工具调用和最终回复。"""
 
-    def __init__(self, dispatcher: Any, memory: Any, logger: Any, user_profile: Any | None = None, agent_loop: Any | None = None):
+    def __init__(self, dispatcher: Any, memory: Any, logger: Any, user_profile: Any | None = None, agent_loop: Any | None = None, autonomy: Any | None = None):
         self.dispatcher = dispatcher
         self.memory = memory
         self.logger = logger
         self.user_profile = user_profile
         self.agent_loop = agent_loop
+        self.autonomy = autonomy
 
     async def handle_message(self, text: str, channel: str = "web") -> dict[str, Any]:
         """处理单轮消息。
@@ -67,6 +68,8 @@ class Commander:
             reply = self._capability_reply()
         elif plan.intent == "self_capability":
             reply = self._self_capability_reply()
+        elif plan.intent == "self_activity":
+            reply = self._self_activity_reply()
         elif plan.intent == "ui_optimization":
             reply = self._ui_optimization_reply()
         elif plan.intent == "reference_gap":
@@ -321,6 +324,72 @@ class Commander:
             "我仍然会拒绝读写 .env 这类本地密钥文件，也不能直接改项目外路径。"
         )
 
+    def _self_activity_reply(self) -> str:
+        """Generate a reply about recent self-activity from real autonomy state."""
+        if not self.autonomy:
+            return "自治引擎尚未初始化，暂时无法汇报近期活动。"
+
+        state = self.autonomy.state
+        run_count = int(state.get("run_count") or 0)
+        last_run = state.get("last_run") or {}
+        last_run_at = state.get("last_run_at")
+        goals = state.get("goals") or []
+
+        # Format last run time
+        time_str = ""
+        if last_run_at:
+            import time as _time
+            elapsed = _time.time() - float(last_run_at)
+            if elapsed < 60:
+                time_str = "刚刚"
+            elif elapsed < 3600:
+                time_str = f"{int(elapsed / 60)} 分钟前"
+            elif elapsed < 86400:
+                time_str = f"{int(elapsed / 3600)} 小时前"
+            else:
+                time_str = f"{int(elapsed / 86400)} 天前"
+
+        # Format last run details
+        last_goal = last_run.get("goal") or {}
+        last_goal_title = last_goal.get("title") or last_goal.get("id") or "未知"
+        learning = last_run.get("learning") or []
+        learning_ok = sum(1 for item in learning if item.get("ok"))
+        checks = last_run.get("checks") or {}
+        checks_ok = checks.get("ok")
+        draft_skill = (last_run.get("draft_skill") or {}).get("name", "")
+        elapsed_ms = last_run.get("elapsed_ms", 0)
+
+        # Active goals summary
+        active_goals = [g for g in goals if g.get("status") in ("pending", "in_progress")]
+        goal_lines = []
+        for g in sorted(active_goals, key=lambda x: x.get("priority", 999))[:5]:
+            attempts = g.get("attempts", 0)
+            goal_lines.append(f"  - {g['title']}（已尝试 {attempts} 次）")
+
+        parts = [f"我是冷小北，自治引擎已累计运行 {run_count} 轮。"]
+
+        if time_str and last_run:
+            parts.append(f"\n最近一次自检（{time_str}）：")
+            parts.append(f"  目标：{last_goal_title}")
+            parts.append(f"  学习：拉到 {learning_ok} 条参考资料" if learning else "  学习：未拉到参考资料")
+            parts.append(f"  检查：{'通过' if checks_ok else '未通过'}")
+            if draft_skill:
+                parts.append(f"  技能草稿：{draft_skill}")
+            parts.append(f"  耗时：{elapsed_ms:.0f}ms")
+
+        if goal_lines:
+            parts.append("\n当前活跃目标：")
+            parts.extend(goal_lines)
+
+        # Evidence from last goal's recent attempts
+        evidence = last_goal.get("evidence") or []
+        if evidence:
+            recent = evidence[-3:]
+            ok_count = sum(1 for e in recent if e.get("checks_ok"))
+            parts.append(f"\n最近 {len(recent)} 次尝试中 {ok_count} 次检查通过。")
+
+        return "\n".join(parts)
+
     def _model_info_reply(self) -> str:
         settings = get_settings()
         provider = settings.llm_provider.lower().replace("_", "-")
@@ -428,6 +497,7 @@ class Commander:
         # multi-turn reasoning.
         deterministic_intents = {
             "self_capability",
+            "self_activity",
             "capability",
             "model_info",
             "gateway_restart",
@@ -477,6 +547,7 @@ class Commander:
             "能力边界要诚实：你不能修改模型权重，不能读写项目外路径；当前运行时已经暴露项目内文件读写、删除和 shell_exec，"
             "可以修改 lengxiaobei 仓库源码并运行检查。"
             "当用户问你是否能修改自己源码时，要说明这些分层边界，不要说自己完全不能记忆或进化。"
+            "当用户问你做过什么、最近状态、近期活动等自省类问题时，要基于真实数据回答，不要编造经历。"
             "当前聊天 UI 的源码在 frontend/src/pages/ChatPage.tsx、frontend/src/components/Chat/MessageList.tsx、"
             "frontend/src/components/Chat/InputArea.tsx、frontend/src/stores/chatStore.ts 和 frontend/src/styles.css；"
             "如果用户说'优化他/它/这个界面'，通常指这个聊天 UI。"
@@ -680,6 +751,23 @@ def _check_capability_question(compact: str, norm: str) -> bool:
     ))
 
 
+def _check_self_activity(compact: str, norm: str) -> bool:
+    """Detect self-reflective questions about recent activity, state, or experience."""
+    return any(kw in compact for kw in (
+        "你做过什么", "你做了什么", "最近做了什么", "最近干了什么",
+        "你最近怎么样", "最近怎么样", "最近如何",
+        "你自己做过", "你干过什么", "你经历了什么",
+        "你有什么进展", "你有啥进展", "最近有进展吗",
+        "你学到了什么", "你学到什么",
+        "你的状态", "你最近状态",
+        "汇报一下", "汇报工作",
+    )) or any(kw in norm for kw in (
+        "what have you done", "what did you do recently",
+        "how are you doing lately", "your recent progress",
+        "what have you learned",
+    ))
+
+
 def _check_reference_agent_connect(compact: str, norm: str) -> bool:
     return False
 
@@ -694,6 +782,7 @@ def _check_local_agent(compact: str, norm: str) -> bool:
 # Assign the intent table
 Commander._INTENT_TABLE = [
     ("capability", None, "用户询问冷小北能做什么", _check_capability_question),
+    ("self_activity", None, "用户询问冷小北近期活动和自我状态", _check_self_activity),
     ("self_capability", None, "用户询问自我修改或自我进化边界", _check_self_capability),
     ("ui_optimization", None, "用户要求优化聊天 UI", _check_ui_optimization),
     ("reference_gap", None, "用户询问对标 OpenClaw/Hermes/OpenHuman 的能力差距", _check_reference_gap),

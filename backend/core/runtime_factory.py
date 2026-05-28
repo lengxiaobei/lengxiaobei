@@ -185,7 +185,7 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
     scheduler.add_interval_job("daily-review", 24 * 60 * 60, lambda: review_engine.daily_review())
     scheduler.add_interval_job("weekly-cleanup", 7 * 24 * 60 * 60, lambda: review_engine.cleanup_stale(max_age_days=30))
     user_profile = UserProfileManager(sqlite)
-    commander = Commander(dispatcher=dispatcher, memory=memory_tree, logger=logger, user_profile=user_profile, agent_loop=agent_loop)
+    commander = Commander(dispatcher=dispatcher, memory=memory_tree, logger=logger, user_profile=user_profile, agent_loop=agent_loop, autonomy=autonomy)
 
     runtime = RuntimeContext(
         project_root=root,
