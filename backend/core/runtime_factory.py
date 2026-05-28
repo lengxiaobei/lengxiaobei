@@ -46,6 +46,9 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
     data = data_dir or settings.data_dir
     logger = get_logger(logger_name)
 
+    # Mutable state container for idle-check lambda (avoids fragile closure over `runtime`)
+    _idle_state: dict[str, Any] = {"runtime": None}
+
     sqlite = SQLiteBackend(data / "sqlite" / "agent.db")
     memory_tree = MemoryTree(sqlite)  # VectorStore wired up below
     vector_store = VectorStore(memory_tree, sqlite=sqlite, persist_dir=str(data / "chroma"))
@@ -81,7 +84,11 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
         dispatcher=dispatcher,
         skill_store=skill_store,
         logger=logger,
-        idle_check=lambda: time.time() - runtime.last_activity_at if runtime.last_activity_at else None,
+        idle_check=lambda: (
+            time.time() - _idle_state["runtime"].last_activity_at
+            if _idle_state["runtime"] and _idle_state["runtime"].last_activity_at
+            else None
+        ),
     )
 
     # ── Agent Loop ────────────────────────────────────────────────────
@@ -217,6 +224,8 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
         logger=logger,
         last_activity_at=time.time(),
     )
+    # Wire idle state so autonomy engine can check idle time without fragile closure
+    _idle_state["runtime"] = runtime
     autonomy.emit = runtime.emit
     return runtime
 

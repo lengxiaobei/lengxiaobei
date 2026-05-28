@@ -8,6 +8,9 @@ ALLOWED_TOP_LEVEL = {
     ".github", "backend", "frontend", "data", "scripts",
     ".env.example", ".gitignore", ".dockerignore", "README.md", "Dockerfile",
     "docker-compose.yml", "pyproject.toml", "package.json", "Makefile", "requirements.txt",
+    # Common dev-environment entries (gitignored but may exist on disk)
+    ".venv", "venv", "node_modules", ".pytest_cache", ".playwright-cli",
+    "tmp", ".env", "package-lock.json", "CLAUDE.md",
 }
 REQUIRED = {
     "backend/main.py",
@@ -17,7 +20,9 @@ REQUIRED = {
     "backend/evolution/skill_gen.py",
     "backend/tools/registry.py",
     "frontend/src/api/client.ts",
-    "frontend/src/components/Chat/ChatWindow.tsx",
+    "frontend/src/pages/ChatPage.tsx",
+    "frontend/src/components/Chat/MessageList.tsx",
+    "frontend/src/components/Chat/InputArea.tsx",
     "data/sqlite/.gitkeep",
 }
 

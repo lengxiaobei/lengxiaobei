@@ -6,6 +6,8 @@ Commander/Dispatcher 不直接 import 具体工具。
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -125,7 +127,10 @@ class ToolRegistry:
                 if step.get("merge_inputs"):
                     args.update(inputs or {})
                 try:
-                    results.append({"ok": True, "tool": step["tool"], "result": tool(**args)})
+                    result = tool(**args)
+                    if inspect.isawaitable(result):
+                        result = asyncio.get_event_loop().run_until_complete(result)
+                    results.append({"ok": True, "tool": step["tool"], "result": result})
                 except Exception as exc:
                     ok = False
                     results.append({"ok": False, "tool": step["tool"], "error": str(exc)})

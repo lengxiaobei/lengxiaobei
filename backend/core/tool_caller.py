@@ -11,6 +11,13 @@ Hermes-style multi-turn tool loop:
 Supports two formats:
   - OpenAI style: { "tool_calls": [ { "id": "...", "type": "function", "function": { "name": "...", "arguments": "..." } } ] }
   - Hermes style: { "tool_calls": [ { "name": "...", "args": {...}, "id": "..." } ] }
+
+NOTE: This module provides a standalone LLM-driven tool calling loop,
+complementary to Dispatcher which handles single-shot imperative tool calls.
+- Dispatcher: Commander decides tool → dispatches once → returns result
+- ToolCaller: LLM decides tools → multi-turn loop → LLM interprets results
+Use ToolCaller when the LLM should autonomously chain multiple tools.
+Use Dispatcher for deterministic, intent-routed single tool calls.
 """
 
 from __future__ import annotations
@@ -140,7 +147,7 @@ class ToolCaller:
                     results_content.append(f'{{"error": "parse error: {exc}"}}')
                     continue
 
-                if name not in self.tools._tools:
+                if not self.tools.get(name):
                     results_content.append(f'{{"error": "unknown tool: {name}"}}')
                     continue
 
@@ -174,7 +181,9 @@ class ToolCaller:
 
     async def _call_tool(self, name: str, args: dict[str, Any]) -> Any:
         """Call a single registered tool, with concurrency limit."""
-        tool_fn = self.tools._tools[name]
+        tool_fn = self.tools.get(name)
+        if tool_fn is None:
+            return {"error": f"unknown tool: {name}"}
         # Dispatch via dispatcher-style call
         if asyncio.iscoroutinefunction(tool_fn):
             return await tool_fn(**args)
