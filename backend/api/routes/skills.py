@@ -114,4 +114,11 @@ async def resolve_failure_pattern(pattern_id: str, resolution: str = "", rt=Depe
 
 @router.post("/{name}/execute")
 async def execute_skill(name: str, payload: dict | None = None, rt=Depends(runtime)) -> dict:
-    return rt.tools.get("skill_execute")(name=name, inputs=(payload or {}).get("inputs") or {})
+    fn = rt.tools.get("skill_execute")
+    if fn is None:
+        return {"ok": False, "error": "skill_execute tool not registered"}
+    import inspect
+    result = fn(name=name, inputs=(payload or {}).get("inputs") or {})
+    if inspect.isawaitable(result):
+        result = await result
+    return result
