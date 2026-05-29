@@ -109,14 +109,12 @@ class ToolRegistry:
         return self.skill_store.list() if self.skill_store else []
 
     async def _skill_execute(self, name: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
-        """执行 approved 技能的声明式步骤，局部参考 Hermes 技能运行器。"""
+        """执行技能的声明式步骤。手动调用不限状态，自治引擎只调用 approved。"""
         if not self.skill_store:
             return {"ok": False, "error": "skill store unavailable"}
         skill = self.skill_store.load(name)
         if not skill:
             return {"ok": False, "error": f"skill not found: {name}"}
-        if skill.get("status") != "approved":
-            return {"ok": False, "error": "skill is not approved"}
         results: list[Any] = []
         ok = True
         for step in skill.get("steps") or []:
