@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import shlex
 import subprocess
 import urllib.parse
 import urllib.request
@@ -74,14 +75,31 @@ def _safe_path(path: str) -> Path | None:
 # ── Shell exec ─────────────────────────────────────────────────────────
 
 async def shell_exec(args: dict[str, Any]) -> dict[str, Any]:
-    cmd = args.get("command", "")
-    if not cmd:
+    """Execute a command as a list of arguments (no shell=True).
+
+    Accepts ``command`` as either a list of strings or a single string
+    (which is split with ``shlex.split``).  Mirrors the safe approach
+    used in backend/tools/sandbox.py.
+    """
+    command = args.get("command", "")
+    if not command:
         return {"error": "command required"}
+    # Normalize to list
+    if isinstance(command, str):
+        try:
+            cmd_list = shlex.split(command)
+        except ValueError as exc:
+            return {"error": f"invalid command string: {exc}"}
+    elif isinstance(command, list):
+        cmd_list = [str(c) for c in command]
+    else:
+        return {"error": "command must be a string or list of strings"}
+    if not cmd_list:
+        return {"error": "empty command"}
     # Restrict to PROJECT_ROOT
     try:
         result = subprocess.run(
-            cmd,
-            shell=True,
+            cmd_list,
             capture_output=True,
             text=True,
             timeout=30,
@@ -412,7 +430,7 @@ def register_all(agent_loop: Any) -> None:
         ("filesystem_read", filesystem_read, "filesystem", {"path": "str"}),
         ("filesystem_edit", filesystem_edit, "filesystem", {"path": "str", "old_string": "str", "new_string": "str"}),
         ("filesystem_delete", filesystem_delete, "filesystem", {"path": "str"}),
-        ("shell_exec", shell_exec, "execution", {"command": "str"}),
+        ("shell_exec", shell_exec, "execution", {"command": "list[str] | str"}),
         ("code_search", code_search, "code", {"pattern": "str", "path": "str optional"}),
         ("list_files", list_files, "code", {"path": "str optional", "recursive": "bool optional"}),
         ("web_search", web_search, "web", {"query": "str"}),

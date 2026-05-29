@@ -19,6 +19,14 @@
   --border-glow: rgba(47, 252, 255, 0.22);
   --border-subtle: rgba(47, 252, 255, 0.12);
 
+  /* ── Short aliases (used by TracePage / MessageList) ───────────── */
+  --c-bg: var(--bg-base);
+  --c-surface: var(--bg-surface);
+  --c-border: var(--border-subtle);
+  --c-text-muted: var(--text-muted);
+  --c-text: var(--text-primary);
+  --c-accent: var(--accent-cyan);
+
   /* ── Typography ────────────────────────────────────────────── */
   color: var(--text-primary);
   background: var(--bg-base);
@@ -1311,6 +1319,26 @@ textarea {
 .link-btn:hover {
   color: rgba(47, 252, 255, 1);
   text-decoration: underline;
+}
+
+.trace-link {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 11px;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.trace-link:hover {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
 }
 
 .btn-sm {

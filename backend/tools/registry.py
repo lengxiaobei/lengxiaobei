@@ -6,7 +6,6 @@ Commander/Dispatcher 不直接 import 具体工具。
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import time
 from pathlib import Path
@@ -29,6 +28,7 @@ class ToolRegistry:
         skill_store: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
+        dispatcher: Any | None = None,
     ):
         self.project_root = Path(project_root)
         self.memory = memory
@@ -36,6 +36,7 @@ class ToolRegistry:
         self.skill_store = skill_store
         self.vector_store = vector_store
         self.agent_hub = agent_hub or LocalAgentHub()
+        self.dispatcher = dispatcher
         self._tools: dict[str, Callable[..., Any]] = {}
         self.register("system_status", self._system_status)
         self.register("memory_search", self._memory_search)
@@ -69,12 +70,14 @@ class ToolRegistry:
         skill_store: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
+        dispatcher: Any | None = None,
     ) -> None:
         self.memory = memory or self.memory
         self.reflector = reflector or self.reflector
         self.skill_store = skill_store or self.skill_store
         self.vector_store = vector_store or self.vector_store
         self.agent_hub = agent_hub or self.agent_hub
+        self.dispatcher = dispatcher or self.dispatcher
 
     def register(self, name: str, func: Callable[..., Any]) -> None:
         self._tools[name] = func
@@ -105,7 +108,7 @@ class ToolRegistry:
     def _skill_list(self) -> list[dict[str, Any]]:
         return self.skill_store.list() if self.skill_store else []
 
-    def _skill_execute(self, name: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def _skill_execute(self, name: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
         """执行 approved 技能的声明式步骤，局部参考 Hermes 技能运行器。"""
         if not self.skill_store:
             return {"ok": False, "error": "skill store unavailable"}
@@ -129,7 +132,7 @@ class ToolRegistry:
                 try:
                     result = tool(**args)
                     if inspect.isawaitable(result):
-                        result = asyncio.get_event_loop().run_until_complete(result)
+                        result = await result
                     results.append({"ok": True, "tool": step["tool"], "result": result})
                 except Exception as exc:
                     ok = False
@@ -160,17 +163,17 @@ class ToolRegistry:
     def _list_files(self, path: str = ".", recursive: bool = False) -> dict[str, Any]:
         return filesystem.list_files(path=path, root=self.project_root, recursive=recursive)
 
-    def _code_engineer(self, task: str, target_files: list[str] | None = None, max_iterations: int = 3) -> dict[str, Any]:
+    async def _code_engineer(self, task: str, target_files: list[str] | None = None, max_iterations: int = 3) -> dict[str, Any]:
         """Execute a code modification task using the CodeEngineer workflow."""
         from backend.core.llm.ollama import chat as ollama_chat
         from backend.tools.builtin.code_engineer import CodeTask
         engineer = CodeEngineer(
             project_root=self.project_root,
             llm_chat=ollama_chat,
-            dispatcher=self.dispatcher if hasattr(self, "dispatcher") else None,
+            dispatcher=self.dispatcher,
         )
         ct = CodeTask(description=task, target_files=target_files or [], max_iterations=max_iterations)
-        return engineer.execute(ct)
+        return await engineer.execute(ct)
 
     def _shell_readonly(self, command: list[str], timeout: int = 30) -> dict[str, Any]:
         return run_readonly(command=command, cwd=self.project_root, timeout=timeout)

@@ -93,8 +93,8 @@ class MemoryHooks:
                         age_days = (time.time() - _parse_timestamp(created_at)) / 86400
                         decay = 0.5 ** (age_days / self.decay_half_life_days)
                         score *= decay
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Failed to compute temporal decay for node %s: %s", node.get("id", "?"), exc)
 
                 result = RecallResult(
                     id=str(node.get("id", "")),
@@ -191,8 +191,8 @@ class MemoryHooks:
                 "promoted_at": time.time(),
                 "promoted": True,
             })
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to update node %s metadata after promotion: %s", node_id, exc)
 
         # Clear tracking
         self._recall_counts.pop(node_id, None)

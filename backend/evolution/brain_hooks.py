@@ -128,8 +128,8 @@ class BrainHooks:
                 },
                 summary=insight.summary[:160],
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            self._log_warning("Failed to record micro-reflection in memory: %s", exc)
 
         self.insights.append(insight)
         # Keep only last 100 micro-insights
@@ -199,8 +199,8 @@ class BrainHooks:
                         )
                         self.skill_store.save(skill)
                         self._log_info("skill saved from recovery: %s", skill.get("name"))
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        self._log_warning("Failed to save skill from recovery pattern: %s", exc)
             except Exception as exc:
                 recovery.retry_result = {"ok": False, "error": str(exc)}
                 recovery.retry_ok = False

@@ -127,14 +127,14 @@ class CodeEngineer:
         self.llm_chat = llm_chat
         self.dispatcher = dispatcher
 
-    def execute(self, task: CodeTask) -> dict[str, Any]:
+    async def execute(self, task: CodeTask) -> dict[str, Any]:
         """Execute a code modification task end-to-end."""
         iterations = []
         current_description = task.description
 
         for i in range(task.max_iterations):
             # Step 1: Plan
-            plan = self._plan(current_description, task.target_files)
+            plan = await self._plan(current_description, task.target_files)
 
             # Step 2: Execute plan
             execution_log = self._execute_plan(plan)
@@ -172,13 +172,13 @@ class CodeEngineer:
     # Planning
     # ------------------------------------------------------------------
 
-    def _plan(self, description: str, target_files: list[str]) -> list[CodeStep]:
+    async def _plan(self, description: str, target_files: list[str]) -> list[CodeStep]:
         """Use LLM to generate an execution plan."""
         context = self._gather_context(description, target_files)
         prompt = self._planning_prompt(description, context)
 
         try:
-            response = self.llm_chat(prompt)
+            response = await self.llm_chat(prompt)
         except Exception as exc:
             # Fallback: basic plan for simple edits
             return self._fallback_plan(description, target_files)

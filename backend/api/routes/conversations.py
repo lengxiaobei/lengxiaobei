@@ -6,12 +6,15 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
 from fastapi import APIRouter, Depends
 
 from backend.api.routes import runtime
 from backend.api.schemas import ConversationInput
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -25,8 +28,8 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     if rt.memory_hooks:
         try:
             await rt.memory_hooks.auto_recall(payload.message.strip())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Memory auto-recall failed: %s", exc)
 
     # Session management
     session_context = ""
@@ -40,8 +43,8 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
                 session_context = "\n".join(
                     f"[{m['role']}] {m['content'][:200]}" for m in history[-5:-1]
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Session context retrieval failed: %s", exc)
 
     result = await rt.commander.handle_message(payload.message.strip(), channel=payload.channel)
 
@@ -51,8 +54,8 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
             session = rt.session_manager.get_or_create()
             response_text = result.get("text", "")
             rt.session_manager.add_message(session.id, "assistant", response_text)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to store assistant response in session: %s", exc)
 
     # Pass through structured data so the frontend can render
     # thinking / tool calls / plan / iterations as distinct blocks.

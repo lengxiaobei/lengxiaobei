@@ -111,8 +111,8 @@ class ReviewEngine:
                 metadata=report,
                 summary=f"{period}复盘报告",
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to store review as memory node: %s", exc)
 
         self._last_review_at = time.time()
         self._review_count += 1

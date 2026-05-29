@@ -76,7 +76,7 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
         dispatcher=dispatcher,
         skill_store=skill_store,
     )
-    tools.bind(reflector=reflector, vector_store=vector_store)
+    tools.bind(reflector=reflector, vector_store=vector_store, dispatcher=dispatcher)
     burn = BurnEngine(reflector=reflector, skill_store=skill_store, dispatcher=dispatcher, memory=memory_tree, logger=logger, data_dir=data)
     autonomy = AutonomyEngine(
         data_dir=data,
