@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 
-def draft_skill(name: str, trigger: str, steps: list[str], source_trace: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """生成 Hermes 风格技能草稿。"""
+def draft_skill(name: str, trigger: str, steps: list, source_trace: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """生成 Hermes 风格技能草稿。steps 可以是字符串列表或 dict 列表（含 tool/args）。"""
     return {
         "name": name,
         "trigger": trigger,

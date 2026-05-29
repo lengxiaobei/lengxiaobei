@@ -89,26 +89,54 @@ class AutonomyEngine:
         self._emit("autonomy.tick.started", event_payload)
         self.audit.write("tick.started", event_payload)
 
+        # ── Phase 1: Reflect on past evidence ──
+        reflection = self._reflect_on_past(goal)
+
+        # ── Phase 2: Learn from external sources ──
         learning = await self.learner.learn(goal.reference, limit=2)
         learning_nodes = [self._remember_learning(goal, item) for item in learning]
+        if reflection:
+            reflection_node = self.memory.add_node(
+                content=reflection,
+                node_type="autonomy_reflection",
+                metadata={"goal": goal.id, "attempts": goal.attempts},
+                summary=f"Reflection on {goal.id}: {len(goal.evidence)} past attempts analyzed",
+            )
+            learning_nodes.append(reflection_node)
+
         roadmap = self._render_roadmap(goal, learning)
         write_result = await self.executor.write_roadmap(roadmap)
 
-        # Run code quality checks when the active goal is code-quality-self-check
+        # ── Phase 3: Run checks ──
         if goal.id == "code-quality-self-check":
             checks = self._run_code_quality_checks()
             learning_nodes.append(self._remember_code_quality(goal, checks))
         else:
             checks = await self.executor.run_checks(include_expensive=expensive_checks or force)
 
+        # ── Phase 4: Draft skill (only if none exists yet) ──
         skill = self.evolver.draft_skill_for_goal(goal.as_dict(), learning=learning)
+
+        # ── Phase 5: Auto-promote pending skills when checks pass ──
+        promoted = self._auto_promote_skills(goal, checks)
+
+        # ── Phase 6: Execute approved skills and record feedback ──
+        skill_exec_results = await self._execute_approved_skills(goal)
+
+        # ── Phase 7: Auto-demote failing skills ──
+        demoted = self.skill_store.auto_demote(min_uses=3, min_success_rate=30.0)
+
         changelog = await self.executor.append_changelog(
             f"\n## {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
             f"- reason: {reason}\n"
             f"- goal: {goal.id} / {goal.title}\n"
+            f"- reflection: {reflection[:200] if reflection else 'none'}\n"
             f"- learning_nodes: {[node.get('id') for node in learning_nodes]}\n"
             f"- checks_ok: {checks.get('ok')}\n"
             f"- draft_skill: {skill.get('name')}\n"
+            f"- skills_executed: {len(skill_exec_results)}\n"
+            f"- skills_promoted: {promoted}\n"
+            f"- skills_demoted: {demoted}\n"
         )
 
         goal.attempts += 1
@@ -120,6 +148,9 @@ class AutonomyEngine:
                 "learning_ok": sum(1 for item in learning if item.get("ok")),
                 "checks_ok": checks.get("ok"),
                 "skill": skill.get("name"),
+                "executed": len(skill_exec_results),
+                "promoted": promoted,
+                "reflection": (reflection or "")[:200],
             }
         )
         self._save_goal(goal)
@@ -127,11 +158,15 @@ class AutonomyEngine:
         result = {
             "status": "completed",
             "goal": goal.as_dict(),
+            "reflection": reflection,
             "learning": learning,
             "memory_nodes": learning_nodes,
             "roadmap_write": write_result,
             "checks": checks,
             "draft_skill": skill,
+            "skill_executions": skill_exec_results,
+            "skills_promoted": promoted,
+            "skills_demoted": demoted,
             "changelog": changelog,
             "elapsed_ms": round((time.time() - started) * 1000, 3),
         }
@@ -146,8 +181,118 @@ class AutonomyEngine:
 
     def _select_goal(self) -> AutonomyGoal:
         goals = [AutonomyGoal.from_dict(item) for item in self.state["goals"]]
-        goals.sort(key=lambda item: (item.attempts, item.priority))
-        return goals[0]
+        min_attempts = min(g.attempts for g in goals)
+        candidates = [g for g in goals if g.attempts == min_attempts]
+        candidates.sort(key=lambda g: g.priority)
+        run_count = int(self.state.get("run_count") or 0)
+        return candidates[run_count % len(candidates)]
+
+    def _reflect_on_past(self, goal: AutonomyGoal) -> str:
+        """Analyze past evidence for a goal and produce a concise reflection."""
+        evidence = goal.evidence[-10:]
+        if not evidence:
+            return ""
+        total = len(evidence)
+        checks_passed = sum(1 for e in evidence if e.get("checks_ok"))
+        learning_ok_total = sum(e.get("learning_ok", 0) for e in evidence)
+        skills_used = list({e.get("skill") for e in evidence if e.get("skill")})
+        executed_total = sum(e.get("executed", 0) for e in evidence)
+
+        lines = [
+            f"Past {total} attempts on '{goal.id}':",
+            f"  checks passed: {checks_passed}/{total}",
+            f"  learning nodes created: {learning_ok_total}",
+            f"  skills executed: {executed_total}",
+            f"  skills drafted: {', '.join(skills_used) if skills_used else 'none'}",
+        ]
+
+        # Detect patterns in recent attempts
+        recent = evidence[-3:]
+        recent_ok = [e for e in recent if e.get("checks_ok")]
+        recent_fail = [e for e in recent if not e.get("checks_ok")]
+
+        if len(recent_ok) == len(recent) and len(recent) >= 2:
+            lines.append("  pattern: recent checks ALL pass — stable, try new approaches")
+        elif len(recent_fail) == len(recent) and len(recent) >= 2:
+            lines.append("  pattern: recent checks ALL fail — investigate root cause before proceeding")
+
+        # Check if skills are being executed (the key learning signal)
+        if executed_total == 0 and total >= 3:
+            lines.append("  warning: skills never executed — no feedback signal, promote and run skills")
+
+        goal.next_actions = self._derive_next_actions(goal, checks_passed, total, executed_total)
+        return "\n".join(lines)
+
+    def _derive_next_actions(self, goal: AutonomyGoal, checks_passed: int, total: int, executed: int) -> list[str]:
+        """Derive actionable next steps based on evidence analysis."""
+        actions = []
+        if executed == 0 and total >= 2:
+            actions.append("Promote pending skill to approved and execute it next tick")
+        if checks_passed < total // 2:
+            actions.append("Investigate failing checks before drafting new skills")
+        if checks_passed >= total - 1 and total >= 3:
+            actions.append("Checks stable — experiment with more aggressive improvements")
+        if not actions:
+            actions = list(goal.next_actions or ["Continue current approach"])
+        return actions[:4]
+
+    async def _execute_approved_skills(self, goal: AutonomyGoal) -> list[dict[str, Any]]:
+        """Find and execute approved skills matching the current goal."""
+        if not self.skill_store:
+            return []
+        trigger = f"autonomy:{goal.id}"
+        all_approved = self.skill_store.find_by_trigger(trigger=trigger, status="approved")
+        if not all_approved:
+            self.logger.info("No approved skills for goal=%s (trigger=%s)", goal.id, trigger)
+            return []
+        results = []
+        for skill_info in all_approved:
+            skill_name = skill_info.get("name")
+            if not skill_name:
+                continue
+            self.logger.info("Executing approved skill: %s for goal=%s", skill_name, goal.id)
+            exec_result = await self.dispatcher.dispatch("skill_execute", {"name": skill_name})
+            results.append({"skill": skill_name, "result": exec_result})
+            self.audit.write("skill.executed", {
+                "goal": goal.id,
+                "skill": skill_name,
+                "ok": exec_result.get("ok"),
+            })
+        return results
+
+    def _auto_promote_skills(self, goal: AutonomyGoal, checks: dict[str, Any]) -> list[str]:
+        """Auto-promote pending skills when recent checks consistently pass."""
+        if not checks.get("ok"):
+            return []
+        recent = goal.evidence[-3:]
+        if len(recent) < 2:
+            return []
+        all_pass = all(e.get("checks_ok") for e in recent)
+        if not all_pass:
+            return []
+        promoted = []
+        pending_skills = self.skill_store.find_by_trigger(
+            trigger=f"autonomy:{goal.id}", status="pending"
+        )
+        for skill_info in pending_skills:
+            skill_name = skill_info.get("name")
+            if not skill_name:
+                continue
+            result = self.skill_store.review(
+                name=skill_name,
+                status="approved",
+                reviewer="autonomy",
+                notes=f"Auto-promoted after {len(recent)} consecutive passing checks",
+                evidence=[f"checks_ok on {goal.id} for {len(recent)} ticks"],
+                checks=checks,
+            )
+            if result:
+                promoted.append(skill_name)
+                self.logger.info("Auto-promoted skill: %s", skill_name)
+                self.audit.write("skill.promoted", {
+                    "goal": goal.id, "skill": skill_name, "reviewer": "autonomy",
+                })
+        return promoted
 
     def _save_goal(self, goal: AutonomyGoal) -> None:
         goals = []

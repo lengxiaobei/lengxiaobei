@@ -624,15 +624,32 @@ class SQLiteBackend:
         skill_id = uuid.uuid5(uuid.NAMESPACE_URL, name).hex
         payload = json.dumps(body, ensure_ascii=False)
         with self.connect() as conn:
-            # Delete-then-insert to avoid ON CONFLICT issues with older schemas
+            # Preserve existing stats (success_count, fail_count, version, last_used_at) on update
+            existing = conn.execute(
+                "SELECT success_count, fail_count, version, last_used_at, status FROM skills WHERE name=?",
+                (name,),
+            ).fetchone()
             conn.execute("DELETE FROM skills WHERE name = ?", (name,))
-            conn.execute(
-                """
-                INSERT INTO skills (id, name, trigger, body, status, success_count, fail_count, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
-                """,
-                (skill_id, name, trigger, payload, status, now, now),
-            )
+            if existing:
+                # Preserve execution stats (success/fail counts, version, last_used_at)
+                # but use the INCOMING status — new steps need re-review
+                conn.execute(
+                    """INSERT INTO skills (id, name, trigger, body, status, success_count, fail_count, version, last_used_at, source_run_id, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        skill_id, name, trigger, payload, status,
+                        existing["success_count"], existing["fail_count"],
+                        existing["version"], existing["last_used_at"],
+                        body.get("source_run_id"),
+                        now - 1, now,  # created_at slightly in past to preserve ordering
+                    ),
+                )
+            else:
+                conn.execute(
+                    """INSERT INTO skills (id, name, trigger, body, status, success_count, fail_count, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)""",
+                    (skill_id, name, trigger, payload, status, now, now),
+                )
         return self.get_skill(name) or {}
 
     def get_skill(self, name: str) -> dict[str, Any] | None:
@@ -715,6 +732,21 @@ class SQLiteBackend:
             )
             row = conn.execute("SELECT version FROM skills WHERE name=?", (name,)).fetchone()
         return row["version"] if row else 0
+
+    def find_skills_by_trigger(self, trigger: str, status: str | None = None) -> list[dict[str, Any]]:
+        """Find skills matching a trigger, optionally filtered by status."""
+        with self.connect() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM skills WHERE trigger=? AND status=? ORDER BY updated_at DESC",
+                    (trigger, status),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM skills WHERE trigger=? ORDER BY updated_at DESC",
+                    (trigger,),
+                ).fetchall()
+        return [self._decode_skill_row(row) for row in rows]
 
     # ── Failure Patterns ──────────────────────────────────────────
 

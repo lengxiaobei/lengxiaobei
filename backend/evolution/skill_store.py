@@ -121,6 +121,18 @@ class SkillStore:
             return self.sqlite.list_skills_with_stats(status=status)
         return self.list(status=status)
 
+    def find_by_trigger(self, trigger: str, status: str | None = None) -> list[dict[str, Any]]:
+        """Find skills matching a trigger pattern, optionally filtered by status."""
+        if self.sqlite:
+            return self.sqlite.find_skills_by_trigger(trigger=trigger, status=status)
+        # Fallback: scan file-based skills
+        results = []
+        for item in self.list(status=status):
+            body = item.get("body") or {}
+            if isinstance(body, dict) and body.get("trigger") == trigger:
+                results.append(item)
+        return results
+
     def auto_demote(self, min_uses: int = 5, min_success_rate: float = 30.0) -> list[str]:
         """Auto-demote skills with low success rate. Returns demoted skill names."""
         if not self.sqlite:
