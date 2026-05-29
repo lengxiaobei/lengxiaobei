@@ -1,85 +1,114 @@
-import { Network, Play, Route, ShieldCheck } from "lucide-react";
-import { useEffect } from "react";
+import { Activity, BookOpen, CheckCircle2, Clock, Network, Play, Route, ShieldCheck, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAutonomyStore } from "../stores/autonomyStore";
+
+type LastRun = Record<string, unknown>;
 
 export function AutonomyPage() {
   const { goals, run_count, last_run, audit, loading, load, tick } = useAutonomyStore();
+  const [tickResult, setTickResult] = useState<string | null>(null);
 
   useEffect(() => {
     load().catch(() => undefined);
   }, [load]);
 
+  async function runTick() {
+    setTickResult(null);
+    const ok = await tick();
+    setTickResult(ok ? "ok" : "fail");
+    setTimeout(() => setTickResult(null), 4000);
+  }
+
+  const lr = last_run as LastRun | undefined;
+  const lrGoal = (lr?.goal || {}) as Record<string, unknown>;
+  const lrLearning = (lr?.learning || []) as unknown[];
+  const lrChecks = (lr?.checks || {}) as Record<string, unknown>;
+  const lrSkill = (lr?.draft_skill || {}) as Record<string, unknown>;
+  const lrElapsed = Number(lr?.elapsed_ms || 0);
+  const learningOk = lrLearning.filter((l: unknown) => (l as Record<string, unknown>)?.ok).length;
+  const checksOk = !!lrChecks?.ok;
+
   return (
     <section className="page autonomy-page">
-      <header className="chat-header">
+      <header>
         <div>
           <h1>自治中枢</h1>
-          <p>自主目标、网络学习、项目内执行、验证、技能进化和审计日志在这里汇合。</p>
+          <p>目标 · 学习 · 执行 · 验证 · 进化</p>
         </div>
-        <button className="ghost-button" onClick={() => tick()} disabled={loading} title="手动运行一轮自治循环">
+        <button className="ghost-button" onClick={runTick} disabled={loading} title="手动运行一轮自治循环">
           <Play size={16} />
-          <span>{loading ? "运行中" : "运行一轮"}</span>
+          <span>{loading ? "运行中…" : "运行一轮"}</span>
         </button>
+        {tickResult && (
+          <span style={{ fontSize: 13, color: tickResult === "ok" ? "#8fffd7" : "#ff6b6b" }}>
+            {tickResult === "ok" ? "✓ 完成" : "✗ 失败"}
+          </span>
+        )}
       </header>
 
       <div className="metric-grid">
-        <div><span>自治运行</span><strong>{run_count}</strong></div>
-        <div><span>目标数</span><strong>{goals.length}</strong></div>
-        <div><span>最近目标</span><strong className="fit-text">{String((last_run?.goal as { id?: string } | undefined)?.id || "none")}</strong></div>
+        <div><span>累计运行</span><strong>{run_count}</strong></div>
+        <div><span>活跃目标</span><strong>{goals.filter(g => g.status !== "done").length}</strong></div>
+        <div><span>最近状态</span><strong className="fit-text">{lr ? String(lr.status || "—") : "未运行"}</strong></div>
+        <div><span>耗时</span><strong>{lr ? `${(lrElapsed / 1000).toFixed(1)}s` : "—"}</strong></div>
       </div>
 
-      <div className="split autonomy-split">
+      {/* 最近一轮详情 */}
+      {lr && (
+        <section style={{ marginBottom: 16 }}>
+          <h2><Activity size={16} /> 最近一轮</h2>
+          <div className="row">
+            <div className="row-title">
+              <strong>{String(lrGoal.title || lrGoal.id || "—")}</strong>
+              <span>{String(lrGoal.reference || "")}</span>
+            </div>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, marginTop: 6 }}>
+              <span>{checksOk ? <CheckCircle2 size={14} style={{ color: "#8fffd7" }} /> : <XCircle size={14} style={{ color: "#ff6b6b" }} />} 检查{checksOk ? "通过" : "未通过"}</span>
+              <span><BookOpen size={14} /> 学习 {learningOk}/{lrLearning.length} 条</span>
+              <span><Clock size={14} /> {(lrElapsed / 1000).toFixed(1)}s</span>
+              {lrSkill.name ? <span>技能: {String(lrSkill.name)}</span> : null}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className="split">
+        {/* 目标路线图 */}
         <section>
-          <h2><Route size={16} /> 目标路线图</h2>
+          <h2><Route size={16} /> 目标</h2>
           <div className="list scroll-list">
-            {goals.map((goal) => (
+            {goals.sort((a, b) => a.priority - b.priority).map((goal) => (
               <article className="row" key={goal.id}>
                 <div className="row-title">
                   <strong>{goal.title}</strong>
-                  <span>{goal.reference}</span>
+                  <span className={`badge badge-${goal.status === "in_progress" ? "approved" : "pending"}`}>{goal.status}</span>
                 </div>
-                <p>{goal.objective}</p>
-                <small>{goal.status} · attempts {goal.attempts} · priority {goal.priority}</small>
-                <div className="tool-list">
-                  {(goal.next_actions || []).map((action) => <span key={action}>{action}</span>)}
-                </div>
+                <p style={{ fontSize: 12, margin: "4px 0" }}>{goal.objective}</p>
+                <small>优先级 {goal.priority} · 尝试 {goal.attempts} 次</small>
               </article>
             ))}
           </div>
         </section>
 
-        <section>
-          <h2><Network size={16} /> 最近自治结果</h2>
-          {last_run ? (
-            <div className="list">
-              <article className="row">
-                <strong>{String((last_run.goal as { title?: string } | undefined)?.title || "最近目标")}</strong>
-                <p>{String((last_run.goal as { objective?: string } | undefined)?.objective || "已完成一轮自治检查。")}</p>
-                <small>{String(last_run.status || "completed")}</small>
-              </article>
-            </div>
-          ) : <div className="empty">尚未运行自治循环</div>}
-        </section>
-      </div>
-
-      <div className="split autonomy-split">
+        {/* 审计日志 */}
         <section>
           <h2><ShieldCheck size={16} /> 审计日志</h2>
           <div className="list scroll-list">
-            {audit.map((event, index) => (
-              <article className="row" key={`${event.type}-${event.ts}-${index}`}>
-                <strong>{event.type}</strong>
-                <p>{new Date(event.ts * 1000).toLocaleString()}</p>
-                <small>{JSON.stringify(event.payload).slice(0, 240)}</small>
-              </article>
-            ))}
-          </div>
-        </section>
-        <section>
-          <h2>权限边界</h2>
-          <div className="row">
-            <p>冷小北可以联网学习、写项目内文件、删除项目内文件、运行项目命令、写记忆、生成 pending 技能并留下 trace。</p>
-            <p>仍然禁止读写 `.env` 和项目外路径，避免把本地密钥和系统文件暴露给模型。</p>
+            {audit.map((event, i) => {
+              const p = event.payload || {};
+              const goalId = String((p.goal as Record<string, unknown>)?.id || (p as Record<string, unknown>).reason || "");
+              const checksInfo = p.checks as Record<string, unknown> | undefined;
+              return (
+                <article className="row" key={`${event.type}-${event.ts}-${i}`}>
+                  <div className="row-title">
+                    <strong style={{ fontSize: 12 }}>{event.type}</strong>
+                    <span style={{ fontSize: 11 }}>{new Date(event.ts * 1000).toLocaleTimeString()}</span>
+                  </div>
+                  {goalId && <small>{goalId}</small>}
+                  {checksInfo && <small>检查: {checksInfo.ok ? "✓" : "✗"}</small>}
+                </article>
+              );
+            })}
           </div>
         </section>
       </div>

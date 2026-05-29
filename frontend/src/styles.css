@@ -1349,6 +1349,12 @@ textarea {
   gap: 4px;
 }
 
+.btn-active {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+  background: rgba(47, 252, 255, 0.08);
+}
+
 .panel {
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid rgba(47, 252, 255, 0.15);

@@ -1,4 +1,4 @@
-import { Check, Play, Plus, X, TrendingDown, TrendingUp, AlertTriangle, ExternalLink } from "lucide-react";
+import { Check, Play, Plus, X, TrendingDown, AlertTriangle } from "lucide-react";
 import { FormEvent, useEffect, useState, useCallback } from "react";
 import { useSkillStore } from "../stores/skillStore";
 import { useSystemStore } from "../stores/systemStore";
@@ -15,16 +15,20 @@ interface FailurePattern {
   resolution?: string;
 }
 
+type FilterStatus = "all" | "pending" | "approved" | "rejected";
+
 export function SkillsPage() {
   const { items, load, draft, approve, reject, execute } = useSkillStore();
   const setActiveTab = useSystemStore((s) => s.setActiveTab);
   const [name, setName] = useState("example_skill");
   const [trigger, setTrigger] = useState("当用户提出重复任务时");
   const [steps, setSteps] = useState("记录用户目标\n调用合适工具\n总结执行结果");
-  const [lastResult, setLastResult] = useState<unknown>();
+  const [lastResult, setLastResult] = useState<string>("");
   const [failurePatterns, setFailurePatterns] = useState<FailurePattern[]>([]);
   const [showPatterns, setShowPatterns] = useState(false);
   const [demoting, setDemoting] = useState(false);
+  const [filter, setFilter] = useState<FilterStatus>("all");
+  const [executing, setExecuting] = useState<string | null>(null);
 
   useEffect(() => {
     load().catch(() => undefined);
@@ -32,7 +36,8 @@ export function SkillsPage() {
 
   const loadFailurePatterns = useCallback(async () => {
     try {
-      const resp = await fetch("/api/skills/failure-patterns?min_occurrences=1");
+      const apiBase = useSystemStore.getState().apiBase;
+      const resp = await fetch(`${apiBase}/api/skills/failure-patterns?min_occurrences=1`);
       const data = await resp.json();
       setFailurePatterns(data.items || []);
     } catch {
@@ -52,42 +57,63 @@ export function SkillsPage() {
   async function onAutoDemote() {
     setDemoting(true);
     try {
-      const resp = await fetch("/api/skills/auto-demote", { method: "POST" });
+      const apiBase = useSystemStore.getState().apiBase;
+      const resp = await fetch(`${apiBase}/api/skills/auto-demote`, { method: "POST" });
       const data = await resp.json();
       if (data.count > 0) {
-        alert(`已降权 ${data.count} 个低质量技能: ${data.demoted.join(", ")}`);
+        setLastResult(`已降权 ${data.count} 个低质量技能: ${data.demoted.join(", ")}`);
       } else {
-        alert("没有需要降权的技能");
+        setLastResult("没有需要降权的技能");
       }
       await load();
     } catch {
-      alert("降权操作失败");
+      setLastResult("降权操作失败");
     }
     setDemoting(false);
   }
 
-  function viewTrace(runId: string) {
-    sessionStorage.setItem("lengxiaobei-selected-run", runId);
-    setActiveTab("trace" as any);
+  async function runSkill(skillName: string) {
+    setExecuting(skillName);
+    try {
+      const result = await execute(skillName);
+      setLastResult(JSON.stringify(result, null, 2));
+    } catch (err) {
+      setLastResult(`执行失败: ${err}`);
+    }
+    setExecuting(null);
   }
 
-  const successRateColor = (rate: number) => {
-    if (rate >= 70) return "text-green";
-    if (rate >= 40) return "text-yellow";
-    return "text-red";
-  };
+  function goToTrace() {
+    setActiveTab("trace");
+  }
+
+  const filtered = filter === "all" ? items : items.filter(s => s.status === filter);
+  const pendingCount = items.filter(s => s.status === "pending").length;
+  const approvedCount = items.filter(s => s.status === "approved").length;
 
   return (
     <section className="page skills-page">
       <header>
         <h1>技能管理</h1>
-        <p>冷小北的技能库：自动生成的技能经过审核后才能被使用，系统会自动降权低质量技能。</p>
+        <p>{items.length} 个技能 · {approvedCount} 已审核 · {pendingCount} 待审核</p>
       </header>
       <div className="split">
         <section>
           <div className="flex-between" style={{ marginBottom: 12 }}>
-            <h2>技能列表</h2>
-            <div className="flex gap-8">
+            <div className="flex gap-6">
+              {(["all", "pending", "approved", "rejected"] as FilterStatus[]).map(f => (
+                <button
+                  key={f}
+                  className={`btn-sm ${filter === f ? "btn-active" : ""}`}
+                  onClick={() => setFilter(f)}
+                >
+                  {f === "all" ? `全部 (${items.length})` :
+                   f === "pending" ? `待审 (${pendingCount})` :
+                   f === "approved" ? `已审 (${approvedCount})` : "拒绝"}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-6">
               <button className="btn-sm" onClick={() => setShowPatterns(!showPatterns)}>
                 <AlertTriangle size={14} /> 失败模式 {failurePatterns.length > 0 && `(${failurePatterns.length})`}
               </button>
@@ -97,7 +123,6 @@ export function SkillsPage() {
             </div>
           </div>
 
-          {/* Failure Patterns Panel */}
           {showPatterns && (
             <div className="panel" style={{ marginBottom: 16 }}>
               <h3>失败模式库</h3>
@@ -123,29 +148,25 @@ export function SkillsPage() {
           )}
 
           <div className="list scroll-list">
-            {items.length === 0 && <div className="empty">暂无技能</div>}
-            {items.map((skill) => (
+            {filtered.length === 0 && <div className="empty">暂无技能</div>}
+            {filtered.map((skill) => (
               <article className="row" key={skill.name}>
                 <div className="flex-between">
-                  <strong>{skill.name}</strong>
+                  <strong style={{ fontSize: 13 }}>{skill.name}</strong>
                   <div className="flex gap-6">
                     {(skill.version ?? 0) > 1 && <span className="badge">v{skill.version}</span>}
-                    <span className={`badge ${successRateColor(skill.success_rate || 0)}`}>
-                      {skill.success_rate || 0}%
-                    </span>
                     <span className={`badge badge-${skill.status}`}>{skill.status}</span>
                   </div>
                 </div>
-                <p style={{ margin: "4px 0", fontSize: 13 }}>{skill.trigger || String(skill.body?.trigger || "manual")}</p>
-                <div className="flex-between" style={{ fontSize: 12, opacity: 0.6 }}>
+                <p style={{ margin: "4px 0", fontSize: 12, opacity: 0.7 }}>{skill.trigger || "manual"}</p>
+                <div className="flex-between" style={{ fontSize: 11, opacity: 0.5 }}>
                   <span>
-                    使用: {skill.total_uses || 0}次 · 成功: {skill.success_count || 0} · 失败: {skill.fail_count || 0}
+                    使用 {skill.total_uses || 0} 次 · 成功 {skill.success_count || 0} · 失败 {skill.fail_count || 0}
+                    {skill.success_rate !== undefined && skill.total_uses! > 0 && ` · ${skill.success_rate}%`}
                   </span>
-                  {skill.source_run_id ? (
-                    <button className="link-btn" onClick={() => viewTrace(String(skill.source_run_id))}>
-                      <ExternalLink size={12} /> 来源轨迹
-                    </button>
-                  ) : null}
+                  {skill.source_run_id && (
+                    <button className="link-btn" onClick={goToTrace}>来源轨迹</button>
+                  )}
                 </div>
                 <div className="actions">
                   {skill.status === "pending" && (
@@ -154,7 +175,12 @@ export function SkillsPage() {
                       <button onClick={() => reject(skill.name)}><X size={15} /> 拒绝</button>
                     </>
                   )}
-                  <button onClick={async () => setLastResult(await execute(skill.name))}><Play size={15} /> 运行</button>
+                  <button
+                    onClick={() => runSkill(skill.name)}
+                    disabled={executing === skill.name}
+                  >
+                    <Play size={15} /> {executing === skill.name ? "运行中…" : "运行"}
+                  </button>
                 </div>
               </article>
             ))}
@@ -165,10 +191,14 @@ export function SkillsPage() {
           <form className="stack" onSubmit={onDraft}>
             <input value={name} onChange={(event) => setName(event.target.value)} placeholder="技能名称" />
             <input value={trigger} onChange={(event) => setTrigger(event.target.value)} placeholder="触发条件" />
-            <textarea value={steps} onChange={(event) => setSteps(event.target.value)} placeholder="执行步骤（每行一步）" />
+            <textarea value={steps} onChange={(event) => setSteps(event.target.value)} placeholder="执行步骤（每行一步）" rows={4} />
             <button><Plus size={16} /> 创建 pending 技能</button>
           </form>
-          <pre className="editor small-editor">{lastResult ? JSON.stringify(lastResult, null, 2) : "等待执行结果"}</pre>
+          {lastResult && (
+            <pre className="editor small-editor" style={{ marginTop: 12, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+              {lastResult}
+            </pre>
+          )}
         </section>
       </div>
     </section>

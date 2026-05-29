@@ -27,7 +27,7 @@ type AutonomyState = {
   running?: boolean;
   loading: boolean;
   load: () => Promise<void>;
-  tick: (reason?: string) => Promise<void>;
+  tick: (reason?: string) => Promise<boolean>;
 };
 
 export const useAutonomyStore = create<AutonomyState>((set, get) => ({
@@ -51,12 +51,16 @@ export const useAutonomyStore = create<AutonomyState>((set, get) => ({
     const apiBase = useSystemStore.getState().apiBase;
     set({ loading: true });
     try {
-      await fetch(`${apiBase}/api/autonomy/tick`, {
+      const res = await fetch(`${apiBase}/api/autonomy/tick`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason })
       });
+      const data = await res.json();
       await get().load();
+      return data.status === "completed";
+    } catch {
+      return false;
     } finally {
       set({ loading: false });
     }
