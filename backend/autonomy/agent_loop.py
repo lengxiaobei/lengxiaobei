@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.memory.sqlite_backend import SQLiteMemoryBackend
-from backend.config import get_settings
 from backend.evolution.brain_hooks import BrainHooks
 
 

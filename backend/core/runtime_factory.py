@@ -24,8 +24,8 @@ from backend.memory.tree import MemoryTree
 from backend.memory.user_profile import UserProfileManager
 from backend.memory.vector_store import VectorStore
 from backend.tools.registry import ToolRegistry
-from backend.core.llm.router import get_router, ProviderRouter, ProviderConfig, ModelSpec
-from backend.tools.mcp_client import get_mcp_manager, MCPManager, init_mcp
+from backend.core.llm.router import get_router, ProviderRouter
+from backend.tools.mcp_client import get_mcp_manager, MCPManager
 from backend.memory.hooks import get_memory_hooks, MemoryHooks
 from backend.tools.skills_loader import get_skill_loader, SkillLoader
 from backend.autonomy.context_compressor import ContextCompressor
