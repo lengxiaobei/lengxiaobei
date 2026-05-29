@@ -1,4 +1,4 @@
-import { Check, Play, Plus, X, TrendingDown, AlertTriangle } from "lucide-react";
+import { Check, Play, Plus, X, TrendingDown, AlertTriangle, Code2, FileText } from "lucide-react";
 import { FormEvent, useEffect, useState, useCallback } from "react";
 import { useSkillStore } from "../stores/skillStore";
 import { useSystemStore } from "../stores/systemStore";
@@ -91,6 +91,12 @@ export function SkillsPage() {
   const pendingCount = items.filter(s => s.status === "pending").length;
   const approvedCount = items.filter(s => s.status === "approved").length;
 
+  function getStepInfo(skill: typeof items[0]) {
+    const steps = (skill.body?.steps || []) as unknown[];
+    const executable = steps.filter(s => typeof s === "object" && s !== null && (s as Record<string, unknown>).tool).length;
+    return { total: steps.length, executable, textOnly: steps.length - executable };
+  }
+
   return (
     <section className="page skills-page">
       <header>
@@ -149,11 +155,18 @@ export function SkillsPage() {
 
           <div className="list scroll-list">
             {filtered.length === 0 && <div className="empty">暂无技能</div>}
-            {filtered.map((skill) => (
+            {filtered.map((skill) => {
+              const stepInfo = getStepInfo(skill);
+              return (
               <article className="row" key={skill.name}>
                 <div className="flex-between">
                   <strong style={{ fontSize: 13 }}>{skill.name}</strong>
                   <div className="flex gap-6">
+                    {stepInfo.executable > 0 ? (
+                      <span className="badge" title="可执行步骤"><Code2 size={10} /> {stepInfo.executable}</span>
+                    ) : (
+                      <span className="badge badge-rejected" title="仅文本步骤，无法真正执行"><FileText size={10} /> 文本</span>
+                    )}
                     {(skill.version ?? 0) > 1 && <span className="badge">v{skill.version}</span>}
                     <span className={`badge badge-${skill.status}`}>{skill.status}</span>
                   </div>
@@ -183,7 +196,8 @@ export function SkillsPage() {
                   </button>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </section>
         <section>

@@ -117,8 +117,10 @@ class ToolRegistry:
             return {"ok": False, "error": f"skill not found: {name}"}
         results: list[Any] = []
         ok = True
+        has_executable = False
         for step in skill.get("steps") or []:
             if isinstance(step, dict) and step.get("tool"):
+                has_executable = True
                 tool = self.get(str(step["tool"]))
                 if not tool:
                     ok = False
@@ -136,7 +138,12 @@ class ToolRegistry:
                     ok = False
                     results.append({"ok": False, "tool": step["tool"], "error": str(exc)})
             else:
-                results.append({"ok": True, "instruction": str(step)})
+                # Text-only step — not actually executable, skip it
+                results.append({"ok": True, "instruction": str(step), "executed": False})
+        if not has_executable and (skill.get("steps") or []):
+            # Skill has only text steps — no real execution happened
+            ok = False
+            results.append({"ok": False, "error": "技能无可执行步骤（仅有文本描述），需要重新生成"})
         self.skill_store.record_result(name, ok)
         return {"ok": ok, "skill": name, "results": results}
 

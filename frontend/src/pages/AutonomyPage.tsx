@@ -1,4 +1,4 @@
-import { Activity, BookOpen, CheckCircle2, Clock, Network, Play, Route, ShieldCheck, XCircle } from "lucide-react";
+import { Activity, BookOpen, CheckCircle2, Clock, Network, Play, Route, ShieldCheck, XCircle, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAutonomyStore } from "../stores/autonomyStore";
 
@@ -24,6 +24,9 @@ export function AutonomyPage() {
   const lrLearning = (lr?.learning || []) as unknown[];
   const lrChecks = (lr?.checks || {}) as Record<string, unknown>;
   const lrSkill = (lr?.draft_skill || {}) as Record<string, unknown>;
+  const lrExecs = (lr?.skill_executions || []) as unknown[];
+  const lrPromoted = (lr?.skills_promoted || []) as unknown[];
+  const lrDemoted = (lr?.skills_demoted || []) as unknown[];
   const lrElapsed = Number(lr?.elapsed_ms || 0);
   const learningOk = lrLearning.filter((l: unknown) => (l as Record<string, unknown>)?.ok).length;
   const checksOk = !!lrChecks?.ok;
@@ -66,8 +69,19 @@ export function AutonomyPage() {
               <span>{checksOk ? <CheckCircle2 size={14} style={{ color: "#8fffd7" }} /> : <XCircle size={14} style={{ color: "#ff6b6b" }} />} 检查{checksOk ? "通过" : "未通过"}</span>
               <span><BookOpen size={14} /> 学习 {learningOk}/{lrLearning.length} 条</span>
               <span><Clock size={14} /> {(lrElapsed / 1000).toFixed(1)}s</span>
-              {lrSkill.name ? <span>技能: {String(lrSkill.name)}</span> : null}
+              <span><Zap size={14} /> 执行 {lrExecs.length} 个技能</span>
+              {lrSkill.name ? <span>草稿: {String(lrSkill.name)}</span> : null}
             </div>
+            {(lrPromoted.length > 0 || lrDemoted.length > 0) && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12, marginTop: 6 }}>
+                {lrPromoted.length > 0 && (
+                  <span style={{ color: "#8fffd7" }}>↑ 晋升: {(lrPromoted as string[]).join(", ")}</span>
+                )}
+                {lrDemoted.length > 0 && (
+                  <span style={{ color: "#ff6b6b" }}>↓ 降权: {(lrDemoted as string[]).join(", ")}</span>
+                )}
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -84,6 +98,11 @@ export function AutonomyPage() {
                   <span className={`badge badge-${goal.status === "in_progress" ? "approved" : "pending"}`}>{goal.status}</span>
                 </div>
                 <p style={{ fontSize: 12, margin: "4px 0" }}>{goal.objective}</p>
+                {goal.next_actions && goal.next_actions.length > 0 && (
+                  <div style={{ fontSize: 11, color: "#8ba8b8", margin: "4px 0" }}>
+                    下一步: {goal.next_actions[0]}
+                  </div>
+                )}
                 <small>优先级 {goal.priority} · 尝试 {goal.attempts} 次</small>
               </article>
             ))}
