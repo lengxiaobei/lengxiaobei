@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -121,7 +122,11 @@ class AutonomyEngine:
         promoted = self._auto_promote_skills(goal, checks)
 
         # ── Phase 6: Execute approved skills and record feedback ──
+        pre_snapshot = self._snapshot_project()
         skill_exec_results = await self._execute_approved_skills(goal)
+        post_snapshot = self._snapshot_project()
+        code_changed = pre_snapshot != post_snapshot
+        files_changed = self._diff_snapshots(pre_snapshot, post_snapshot)
 
         # ── Phase 7: Auto-demote failing skills ──
         demoted = self.skill_store.auto_demote(min_uses=3, min_success_rate=30.0)
@@ -137,6 +142,8 @@ class AutonomyEngine:
             f"- skills_executed: {len(skill_exec_results)}\n"
             f"- skills_promoted: {promoted}\n"
             f"- skills_demoted: {demoted}\n"
+            f"- code_changed: {code_changed}\n"
+            f"- files_changed: {files_changed}\n"
         )
 
         goal.attempts += 1
@@ -151,6 +158,8 @@ class AutonomyEngine:
                 "executed": len(skill_exec_results),
                 "promoted": promoted,
                 "reflection": (reflection or "")[:200],
+                "code_changed": code_changed,
+                "files_changed": files_changed,
             }
         )
         self._save_goal(goal)
@@ -197,12 +206,14 @@ class AutonomyEngine:
         learning_ok_total = sum(e.get("learning_ok", 0) for e in evidence)
         skills_used = list({e.get("skill") for e in evidence if e.get("skill")})
         executed_total = sum(e.get("executed", 0) for e in evidence)
+        code_changed_count = sum(1 for e in evidence if e.get("code_changed"))
 
         lines = [
             f"Past {total} attempts on '{goal.id}':",
             f"  checks passed: {checks_passed}/{total}",
             f"  learning nodes created: {learning_ok_total}",
             f"  skills executed: {executed_total}",
+            f"  code actually changed: {code_changed_count}/{total}",
             f"  skills drafted: {', '.join(skills_used) if skills_used else 'none'}",
         ]
 
@@ -210,24 +221,37 @@ class AutonomyEngine:
         recent = evidence[-3:]
         recent_ok = [e for e in recent if e.get("checks_ok")]
         recent_fail = [e for e in recent if not e.get("checks_ok")]
+        recent_changed = [e for e in recent if e.get("code_changed")]
 
         if len(recent_ok) == len(recent) and len(recent) >= 2:
             lines.append("  pattern: recent checks ALL pass — stable, try new approaches")
         elif len(recent_fail) == len(recent) and len(recent) >= 2:
             lines.append("  pattern: recent checks ALL fail — investigate root cause before proceeding")
 
+        if len(recent_changed) == 0 and len(recent) >= 2:
+            lines.append("  CRITICAL: recent ticks produced ZERO code changes — skill is idempotent, must evolve")
+
         # Check if skills are being executed (the key learning signal)
         if executed_total == 0 and total >= 3:
             lines.append("  warning: skills never executed — no feedback signal, promote and run skills")
 
-        goal.next_actions = self._derive_next_actions(goal, checks_passed, total, executed_total)
+        goal.next_actions = self._derive_next_actions(goal, checks_passed, total, executed_total, code_changed_count)
         return "\n".join(lines)
 
-    def _derive_next_actions(self, goal: AutonomyGoal, checks_passed: int, total: int, executed: int) -> list[str]:
+    def _derive_next_actions(
+        self,
+        goal: AutonomyGoal,
+        checks_passed: int,
+        total: int,
+        executed: int,
+        code_changed_count: int,
+    ) -> list[str]:
         """Derive actionable next steps based on evidence analysis."""
         actions = []
         if executed == 0 and total >= 2:
             actions.append("Promote pending skill to approved and execute it next tick")
+        if executed > 0 and code_changed_count == 0 and total >= 2:
+            actions.append("Evolve approved skills so they make a verifiable project change")
         if checks_passed < total // 2:
             actions.append("Investigate failing checks before drafting new skills")
         if checks_passed >= total - 1 and total >= 3:
@@ -399,7 +423,68 @@ class AutonomyEngine:
         used = int(budget.get("used") or 0) if budget.get("date") == today else 0
         self.state["daily_budget"] = {"date": today, "used": used + 1}
 
+    # ── File-change detection ────────────────────────────────────
+
+    _SNAPSHOT_DIRS = ("backend", "frontend/src", "frontend/public", "scripts", "data/autonomy")
+    _SNAPSHOT_ROOT_FILES = {
+        "CLAUDE.md",
+        "Dockerfile",
+        "Makefile",
+        "README.md",
+        "docker-compose.yml",
+        "package.json",
+        "pyproject.toml",
+        "requirements.txt",
+    }
+    _SNAPSHOT_EXTS = {
+        ".css",
+        ".html",
+        ".js",
+        ".json",
+        ".jsonl",
+        ".md",
+        ".py",
+        ".toml",
+        ".ts",
+        ".tsx",
+        ".txt",
+        ".yaml",
+        ".yml",
+    }
+
+    def _snapshot_project(self) -> dict[str, str]:
+        """Capture {relative_path: sha256} for project files that matter."""
+        snap: dict[str, str] = {}
+        root = self.data_dir.parent  # project root
+        for rel_path in self._SNAPSHOT_ROOT_FILES:
+            fp = root / rel_path
+            if fp.is_file():
+                try:
+                    snap[rel_path] = hashlib.sha256(fp.read_bytes()).hexdigest()[:16]
+                except OSError:
+                    pass
+        for rel_dir in self._SNAPSHOT_DIRS:
+            base = root / rel_dir
+            if not base.is_dir():
+                continue
+            for fp in base.rglob("*"):
+                if fp.is_file() and fp.suffix in self._SNAPSHOT_EXTS and "__pycache__" not in fp.parts:
+                    try:
+                        snap[str(fp.relative_to(root))] = hashlib.sha256(fp.read_bytes()).hexdigest()[:16]
+                    except OSError:
+                        pass
+        return snap
+
+    @staticmethod
+    def _diff_snapshots(before: dict[str, str], after: dict[str, str]) -> list[str]:
+        """Return list of paths that were added, removed, or modified."""
+        changed: list[str] = []
+        all_paths = set(before) | set(after)
+        for p in sorted(all_paths):
+            if before.get(p) != after.get(p):
+                changed.append(p)
+        return changed
+
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         if self.emit:
             self.emit(event_type, payload)
-

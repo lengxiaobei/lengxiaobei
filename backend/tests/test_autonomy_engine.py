@@ -122,3 +122,53 @@ def test_autonomy_scheduled_tick_respects_cooldown_and_budget(tmp_path: Path):
     budget = asyncio.run(engine.tick("scheduled autonomy loop"))
     assert budget["status"] == "skipped"
     assert budget["guard"]["reason"] == "daily_budget_exhausted"
+
+
+def test_autonomy_reflection_handles_code_change_evidence(tmp_path: Path):
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+    memory = MemoryTree(sqlite)
+    skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
+    tools = ToolRegistry(tmp_path, memory=memory, skill_store=skills)
+    dispatcher = Dispatcher(tools, get_logger("test-autonomy"), sqlite=sqlite)
+    engine = AutonomyEngine(
+        data_dir=tmp_path / "data",
+        memory=memory,
+        dispatcher=dispatcher,
+        skill_store=skills,
+        logger=get_logger("test-autonomy"),
+    )
+    goal = engine._select_goal()
+    goal.evidence = [
+        {"checks_ok": True, "learning_ok": 1, "executed": 1, "code_changed": False},
+        {"checks_ok": True, "learning_ok": 1, "executed": 1, "code_changed": False},
+    ]
+
+    reflection = engine._reflect_on_past(goal)
+
+    assert "code actually changed: 0/2" in reflection
+    assert "ZERO code changes" in reflection
+    assert any("verifiable project change" in action for action in goal.next_actions)
+
+
+def test_autonomy_snapshot_detects_frontend_and_root_files(tmp_path: Path):
+    engine = AutonomyEngine(
+        data_dir=tmp_path / "data",
+        memory=None,
+        dispatcher=None,
+        skill_store=None,
+        logger=get_logger("test-autonomy"),
+    )
+    frontend_file = tmp_path / "frontend" / "src" / "App.tsx"
+    frontend_file.parent.mkdir(parents=True)
+    frontend_file.write_text("export function App() { return null; }\n")
+    root_file = tmp_path / "package.json"
+    root_file.write_text('{"scripts":{}}\n')
+
+    before = engine._snapshot_project()
+    frontend_file.write_text("export function App() { return 'changed'; }\n")
+    root_file.write_text('{"scripts":{"test":"pytest"}}\n')
+    after = engine._snapshot_project()
+
+    changed = engine._diff_snapshots(before, after)
+    assert "frontend/src/App.tsx" in changed
+    assert "package.json" in changed

@@ -101,3 +101,12 @@ The memory layer uses `backend/memory/sqlite_backend.py` as primary persistence 
 The evolution and autonomy layers are separate from the core request path. `backend/evolution/reflector.py`, `skill_gen.py`, `evaluator.py`, and `skill_store.py` implement reflection, draft skill generation, evaluation, and storage. `backend/autonomy/` implements goal selection, auditing, learning, evolution, and periodic autonomous execution. The scheduler configured in `runtime_factory.py` periodically runs memory reindexing, reflection, and autonomy ticks.
 
 The frontend is a React 18 + TypeScript + Zustand app under `frontend/src`. `frontend/src/App.tsx` switches between major console tabs using `systemStore.activeTab`; tab pages live in `frontend/src/pages/`. State is mostly colocated in Zustand stores under `frontend/src/stores/`, while API helpers and WebSocket setup live under `frontend/src/api/`.
+
+## Working principles
+
+以第一性原理为核心——从原始需求和问题本质出发，不从惯例或模板出发。
+
+1. **不假设用户清楚自己想要什么**。动机或目标不清晰时，停下来讨论。
+2. **找到最短路径**。目标清晰但路径不是最短的，直接指出并建议更好的办法。
+3. **追根因，不打补丁**。每个决策都要能回答"为什么"。
+4. **输出说重点**。砍掉一切不改变决策的信息。
