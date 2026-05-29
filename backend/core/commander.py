@@ -503,7 +503,7 @@ class Commander:
             "gateway_restart",
             "system_status",
             "local_agents",
-            "chat",
+            "greeting",
         }
         return plan.intent not in deterministic_intents
 
@@ -779,8 +779,25 @@ def _check_local_agent(compact: str, norm: str) -> bool:
     return agent and (local or connect)
 
 
+def _check_greeting(compact: str, norm: str) -> bool:
+    """Detect simple greetings and casual chat that don't need tool access."""
+    short_greetings = {
+        "你好", "你好啊", "hello", "hi", "hey", "嗨",
+        "早上好", "晚上好", "下午好", "早安", "晚安",
+        "在吗", "在不在", "嗯", "嗯嗯", "好的", "ok", "thanks", "谢谢",
+        "哈哈", "呵呵", "嗯好", "好吧", "行",
+    }
+    if compact in short_greetings:
+        return True
+    # Very short messages (< 6 chars) that look like casual acknowledgments
+    if len(compact) < 6 and any(kw in compact for kw in ("你好", "hello", "hi", "嗨", "在吗", "早安", "晚安")):
+        return True
+    return False
+
+
 # Assign the intent table
 Commander._INTENT_TABLE = [
+    ("greeting", None, "简单问候或闲聊", _check_greeting),
     ("capability", None, "用户询问冷小北能做什么", _check_capability_question),
     ("self_activity", None, "用户询问冷小北近期活动和自我状态", _check_self_activity),
     ("self_capability", None, "用户询问自我修改或自我进化边界", _check_self_capability),
