@@ -398,8 +398,8 @@ class AgentLoop:
 
                 state.tool_observations.append({"tool": tc["name"], "args": tc["args"], "result": result})
                 result_text = json.dumps(result, ensure_ascii=False, default=str)
-                if len(result_text) > 4000:
-                    result_text = result_text[:4000] + "\n... (truncated)"
+                if len(result_text) > 1500:
+                    result_text = result_text[:1500] + "\n... (truncated)"
                 tool_results_text += TOOL_RESULT_TEMPLATE.format(
                     name=tc["name"], result=result_text
                 ) + "\n"

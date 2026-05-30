@@ -91,6 +91,7 @@ class SessionManager:
             max_context_tokens=max_context or self.default_max_context,
         )
         self._sessions[session_id] = session
+        self._active_session_id = session_id
 
         # Auto-cleanup if too many sessions
         if len(self._sessions) > self.max_sessions:
@@ -106,6 +107,10 @@ class SessionManager:
         """Get existing session or create new one."""
         if session_id and session_id in self._sessions:
             session = self._sessions[session_id]
+            session.updated_at = time.time()
+            return session
+        if session_id is None and self.active_session:
+            session = self.active_session
             session.updated_at = time.time()
             return session
         return self.create_session(**kwargs)

@@ -33,6 +33,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
 
     # Session management
     session_context = ""
+    session = None
     if rt.session_manager:
         try:
             session = rt.session_manager.get_or_create()
@@ -46,12 +47,16 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         except Exception as exc:
             logger.warning("Session context retrieval failed: %s", exc)
 
-    result = await rt.commander.handle_message(payload.message.strip(), channel=payload.channel)
+    result = await rt.commander.handle_message(
+        payload.message.strip(),
+        channel=payload.channel,
+        session_context=session_context,
+    )
 
     # Store assistant response in session
     if rt.session_manager:
         try:
-            session = rt.session_manager.get_or_create()
+            session = session or rt.session_manager.get_or_create()
             response_text = result.get("text", "")
             rt.session_manager.add_message(session.id, "assistant", response_text)
         except Exception as exc:

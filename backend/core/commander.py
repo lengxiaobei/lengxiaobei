@@ -38,7 +38,12 @@ class Commander:
         self.agent_loop = agent_loop
         self.autonomy = autonomy
 
-    async def handle_message(self, text: str, channel: str = "web") -> dict[str, Any]:
+    async def handle_message(
+        self,
+        text: str,
+        channel: str = "web",
+        session_context: str = "",
+    ) -> dict[str, Any]:
         """处理单轮消息。
 
         局部参考：OpenHuman 的"对话即记忆节点"；Hermes 的"执行轨迹可回放"。
@@ -50,7 +55,7 @@ class Commander:
             summary=text[:120],
         )
         recall = self._recall_context(text)
-        plan = self._plan(text)
+        plan = self._plan(text, session_context=session_context)
         observation = None
         settings = get_settings()
 
@@ -64,12 +69,16 @@ class Commander:
         if plan.tool:
             observation = await self.dispatcher.dispatch(plan.tool, plan.args)
             reply = self._summarize_tool_result(text, observation)
+        elif plan.intent == "greeting":
+            reply = self._greeting_reply()
         elif plan.intent == "capability":
             reply = self._capability_reply()
         elif plan.intent == "self_capability":
             reply = self._self_capability_reply()
         elif plan.intent == "self_activity":
             reply = self._self_activity_reply()
+        elif plan.intent == "terminal_interaction":
+            reply = self._terminal_interaction_reply()
         elif plan.intent == "ui_optimization":
             reply = self._ui_optimization_reply()
         elif plan.intent == "reference_gap":
@@ -81,7 +90,7 @@ class Commander:
         elif plan.intent == "code_modification":
             reply = self._code_modification_reply(text, observation)
         else:
-            system = self._system_prompt(recall)
+            system = self._system_prompt(recall, session_context=session_context)
             reply = await ollama_chat(text, system=system)
         reply = self._sanitize_assistant_reply(reply, text)
 
@@ -105,17 +114,21 @@ class Commander:
     # check_fn(norm: str, compact: str) -> bool
     _INTENT_TABLE: list[tuple[str, str | None, str, Any]] = []  # populated below
 
-    def _plan(self, text: str) -> TaskPlan:
+    def _plan(self, text: str, session_context: str = "") -> TaskPlan:
         """规则优先的轻量规划器。
 
         局部参考：OpenClaw 先用确定性 routing 处理系统/工具类请求，复杂任务再交给 LLM。
         """
         norm, compact = _normalize(text)
+        context_norm, context_compact = _normalize(session_context)
 
         # Check declarative intent table first
         for intent, tool, reason, check_fn in self._INTENT_TABLE:
             if check_fn(compact, norm):
                 return TaskPlan(intent, tool, {}, reason)
+
+        if self._is_terminal_interaction_clarification(compact, context_compact):
+            return TaskPlan("terminal_interaction", None, {}, "用户在终端上下文里追问交互式能力")
 
         # Code modification intent
         if self._is_code_modification_request(compact, norm):
@@ -271,6 +284,24 @@ class Commander:
     # ------------------------------------------------------------------
     # Static replies
     # ------------------------------------------------------------------
+
+    def _greeting_reply(self) -> str:
+        return "在，我是冷小北。当前前后端链路已连通，可以直接说要我检查或修改哪里。"
+
+    def _terminal_interaction_reply(self) -> str:
+        return (
+            "你说的是交互式终端，不是聊天 UI。\n\n"
+            "冷小北当前 Web 运行时暴露的是一次性 `shell_exec`：能执行命令并返回输出，"
+            "但还不能保持一个可持续 stdin/stdout 的交互式 PTY 会话，比如持续操作 `python` REPL、"
+            "`vim`、交互式安装器或长时间前台进程。\n\n"
+            "所以准确边界是：可以跑命令；还没有把真正的交互式终端接进冷小北聊天界面。"
+            "要补这个，需要后端新增 PTY session 管理，再通过 WebSocket 把输入输出流式接到前端。"
+        )
+
+    def _is_terminal_interaction_clarification(self, compact: str, context_compact: str) -> bool:
+        asks_interactive = "交互" in compact or "interactive" in compact or "pty" in compact or "stdin" in compact
+        terminal_context = any(marker in context_compact for marker in ("终端", "shell", "命令", "terminal", "本地终端"))
+        return asks_interactive and terminal_context
 
     def _ui_optimization_reply(self) -> str:
         return (
@@ -498,12 +529,14 @@ class Commander:
         deterministic_intents = {
             "self_capability",
             "self_activity",
+            "terminal_interaction",
             "capability",
             "model_info",
             "gateway_restart",
             "system_status",
             "local_agents",
             "greeting",
+            "chat",
         }
         return plan.intent not in deterministic_intents
 
@@ -538,7 +571,7 @@ class Commander:
     # Prompt / sanitize / summarize
     # ------------------------------------------------------------------
 
-    def _system_prompt(self, recall: list[dict[str, Any]]) -> str:
+    def _system_prompt(self, recall: list[dict[str, Any]], session_context: str = "") -> str:
         """把 OpenHuman 风格记忆召回 + Hermes 双层记忆注入系统提示。"""
         safe_recall = [item for item in recall if self._is_safe_recall(item)]
         base = (
@@ -555,6 +588,12 @@ class Commander:
         if safe_recall:
             snippets = "\n".join(f"- {item.get('summary') or item.get('content', '')[:160]}" for item in safe_recall)
             base += "\n相关记忆：\n" + snippets
+
+        if session_context.strip():
+            base += (
+                "\n\n最近对话上下文（用于理解省略、代词和追问；不要逐字复述）：\n"
+                + session_context.strip()[:2000]
+            )
 
         # Inject Hermes-style user profile + memory notes
         if self.user_profile:
@@ -761,10 +800,13 @@ def _check_self_activity(compact: str, norm: str) -> bool:
         "你学到了什么", "你学到什么",
         "你的状态", "你最近状态",
         "汇报一下", "汇报工作",
+        "优化了什么", "改了什么", "有什么优化", "改进了什么",
+        "有什么需要优化", "有什么需要改进",
     )) or any(kw in norm for kw in (
         "what have you done", "what did you do recently",
         "how are you doing lately", "your recent progress",
         "what have you learned",
+        "what did you optimize", "what improvements",
     ))
 
 
@@ -786,6 +828,7 @@ def _check_greeting(compact: str, norm: str) -> bool:
         "早上好", "晚上好", "下午好", "早安", "晚安",
         "在吗", "在不在", "嗯", "嗯嗯", "好的", "ok", "thanks", "谢谢",
         "哈哈", "呵呵", "嗯好", "好吧", "行",
+        "ping", "pong",
     }
     if compact in short_greetings:
         return True

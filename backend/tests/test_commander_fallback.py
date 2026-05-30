@@ -150,6 +150,45 @@ def test_open_ended_tool_intents_use_agent_loop():
         assert result["plan"]["intent"] == "agent_loop"
 
 
+def test_plain_chat_does_not_use_agent_loop():
+    commander = Commander(
+        dispatcher=None,
+        memory=_Memory(),
+        logger=None,
+        agent_loop=_AgentLoop(),
+    )
+    plan = commander._plan("随便聊点技术")
+
+    assert plan.intent == "chat"
+    assert commander._should_use_agent_loop(plan, settings=None) is False
+
+
+def test_ping_uses_deterministic_greeting_reply():
+    commander = Commander(
+        dispatcher=None,
+        memory=_Memory(),
+        logger=None,
+        agent_loop=_AgentLoop(),
+    )
+    plan = commander._plan("ping")
+
+    assert plan.intent == "greeting"
+    assert commander._greeting_reply().startswith("在，我是冷小北")
+
+
+def test_terminal_interaction_clarification_uses_recent_context():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    plan = commander._plan(
+        "我说的是交互",
+        session_context="[user] 你现在能控制本地终端了吗\n[assistant] 可以执行 shell 命令",
+    )
+
+    assert plan.intent == "terminal_interaction"
+    assert "交互式终端" in commander._terminal_interaction_reply()
+    assert "聊天 UI" in commander._terminal_interaction_reply()
+
+
 def test_gateway_restart_request_is_deterministic():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
