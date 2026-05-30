@@ -69,6 +69,7 @@ def test_autonomy_tick_learns_executes_and_generates_skill(tmp_path: Path):
     assert memory.search("autonomous learning", limit=1)
     assert (tmp_path / "data" / "autonomy" / "roadmap.md").exists()
     assert engine.status()["run_count"] == 1
+    assert engine.status()["running"] is False
     assert engine.status()["guards"]["daily_budget_used"] == 1
 
 

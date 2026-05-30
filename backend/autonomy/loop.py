@@ -50,12 +50,13 @@ class AutonomyEngine:
         self.executor = AutonomyExecutor(dispatcher)
         self.evolver = AutonomyEvolver(skill_store)
         self.state = self._load_state()
+        self._running = False
 
     def status(self) -> dict[str, Any]:
         return {
             **self.state,
             "audit": self.audit.recent(limit=20),
-            "running": True,
+            "running": self._running,
             "guards": self.guard_status(),
         }
 
@@ -84,6 +85,7 @@ class AutonomyEngine:
             self.audit.write("tick.skipped", skipped)
             self._emit("autonomy.tick.skipped", skipped)
             return skipped
+        self._running = True
         goal = self._select_goal()
         started = time.time()
         event_payload = {"reason": reason, "goal": goal.as_dict(), "guard": guard}
@@ -186,6 +188,7 @@ class AutonomyEngine:
         self._save_state()
         self.audit.write("tick.completed", result)
         self._emit("autonomy.tick.completed", result)
+        self._running = False
         return result
 
     def _select_goal(self) -> AutonomyGoal:

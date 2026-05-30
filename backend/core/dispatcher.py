@@ -48,7 +48,12 @@ class Dispatcher:
             result = tool(**args)
             if inspect.isawaitable(result):
                 result = await result
-            observation = ToolObservation(True, name, result=result, elapsed_ms=round((time.perf_counter() - started) * 1000, 3))
+            observation = ToolObservation(
+                self._result_ok(result),
+                name,
+                result=result,
+                elapsed_ms=round((time.perf_counter() - started) * 1000, 3),
+            )
         except Exception as exc:
             self.logger.exception("tool failed: %s", name)
             observation = ToolObservation(False, name, error=str(exc), elapsed_ms=round((time.perf_counter() - started) * 1000, 3))
@@ -67,3 +72,18 @@ class Dispatcher:
         self.trace = self.trace[-200:]  # Keep last 200 traces
         if self.sqlite:
             self.sqlite.record_tool_trace(trace)
+
+    @staticmethod
+    def _result_ok(result: Any) -> bool:
+        """Honor business-level failure payloads from tools.
+
+        A tool call is not successful merely because the Python function
+        returned. Tools such as skill_execute report semantic failure as
+        {"ok": false}; dispatcher traces and autonomy must preserve that.
+        """
+        if not isinstance(result, dict):
+            return True
+        if result.get("ok") is False:
+            return False
+        status = str(result.get("status") or "").lower()
+        return status not in {"error", "failed", "failure", "not_found", "unavailable"}
