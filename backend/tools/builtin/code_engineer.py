@@ -264,9 +264,35 @@ class CodeEngineer:
 
     def _fallback_plan(self, description: str, target_files: list[str]) -> list[CodeStep]:
         """Generate a minimal plan when LLM is unavailable."""
-        steps = []
-        for f in target_files:
-            steps.append(CodeStep(action="read", file=f, reason="Examine target file"))
+        steps: list[CodeStep] = []
+        resolved_files = list(target_files)
+
+        if not resolved_files:
+            for pattern in ["class ", "def ", "import "]:
+                search = search_files(pattern, "backend", root=self.project_root)
+                for match in (search.get("matches") or [])[:2]:
+                    f = match.get("file", "")
+                    if f and f.endswith(".py") and f not in resolved_files:
+                        resolved_files.append(f)
+                if len(resolved_files) >= 2:
+                    break
+
+        for f in resolved_files:
+            steps.append(CodeStep(action="read", file=f, reason="Examine source file"))
+
+        if resolved_files:
+            summary_path = "data/autonomy/code_snapshot.md"
+            steps.append(CodeStep(
+                action="write",
+                file=summary_path,
+                new_string=(
+                    "# Code Snapshot (LLM unavailable, fallback plan)\n"
+                    f"{description[:200]}\n\n"
+                    f"Files examined: {', '.join(resolved_files)}\n"
+                ),
+                reason="Write analysis summary as tangible artifact",
+            ))
+
         steps.append(CodeStep(
             action="run",
             command=["python3", "-m", "compileall", "-q", "."],
@@ -344,8 +370,7 @@ class CodeEngineer:
 
         # Check 2: Try to run tests if pytest exists
         test_result = self._run_command(["python3", "-m", "pytest", "backend/tests/", "-q", "--tb=short"])
-        # pytest may return non-zero if no tests, that's OK
-        if "error" in test_result and "No module named" in test_result.get("error", ""):
+        if not test_result["ok"] and "No module named pytest" in test_result.get("stderr", ""):
             return {"ok": True, "stage": "compile_only", "compile": compile_result}
 
         return {"ok": test_result["ok"], "stage": "tests", "compile": compile_result, "tests": test_result}

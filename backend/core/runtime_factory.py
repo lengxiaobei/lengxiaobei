@@ -133,6 +133,7 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
         return content
 
     agent_loop.llm_completer = _llm_complete
+    tools.llm_completer = _llm_complete
 
     # ── BrainHooks: Hermes Brain ↔ OpenClaw Body real-time integration ──
     brain_hooks = BrainHooks(

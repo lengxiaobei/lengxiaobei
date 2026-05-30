@@ -41,7 +41,10 @@ class SkillStore:
         body += json.dumps(skill, ensure_ascii=False, indent=2)
         path.write_text(body, encoding="utf-8")
         if self.sqlite:
-            self.sqlite.upsert_skill(name, str(skill.get("trigger") or "manual"), skill, str(skill.get("status") or "pending"))
+            try:
+                self.sqlite.upsert_skill(name, str(skill.get("trigger") or "manual"), skill, str(skill.get("status") or "pending"))
+            except Exception:
+                logger.exception("Failed to upsert skill %s to SQLite", name)
         return path
 
     def list(self, status: str | None = None) -> list[dict[str, Any]]:

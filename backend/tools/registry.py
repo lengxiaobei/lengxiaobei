@@ -9,7 +9,7 @@ from __future__ import annotations
 import inspect
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from backend.agents.local import LocalAgentHub
 from backend.tools.builtin import browser, filesystem, web
@@ -29,6 +29,7 @@ class ToolRegistry:
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
+        llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
     ):
         self.project_root = Path(project_root)
         self.memory = memory
@@ -37,6 +38,7 @@ class ToolRegistry:
         self.vector_store = vector_store
         self.agent_hub = agent_hub or LocalAgentHub()
         self.dispatcher = dispatcher
+        self.llm_completer = llm_completer
         self._tools: dict[str, Callable[..., Any]] = {}
         self.register("system_status", self._system_status)
         self.register("memory_search", self._memory_search)
@@ -170,11 +172,17 @@ class ToolRegistry:
 
     async def _code_engineer(self, task: str, target_files: list[str] | None = None, max_iterations: int = 3) -> dict[str, Any]:
         """Execute a code modification task using the CodeEngineer workflow."""
-        from backend.core.llm.ollama import chat as ollama_chat
         from backend.tools.builtin.code_engineer import CodeTask
+
+        if self.llm_completer is None:
+            from backend.core.llm.ollama import chat as ollama_chat
+            llm = ollama_chat
+        else:
+            llm = self.llm_completer
+
         engineer = CodeEngineer(
             project_root=self.project_root,
-            llm_chat=ollama_chat,
+            llm_chat=llm,
             dispatcher=self.dispatcher,
         )
         ct = CodeTask(description=task, target_files=target_files or [], max_iterations=max_iterations)

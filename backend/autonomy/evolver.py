@@ -428,7 +428,7 @@ class AutonomyEvolver:
                         "3) 缺少 docstring 的公共类/函数添加简要文档"
                         "只修复安全的问题，不改变业务逻辑。"
                     ),
-                    "target_files": [],
+                    "target_files": ["backend/autonomy/evolver.py", "backend/autonomy/loop.py", "backend/core/runtime_factory.py"],
                     "max_iterations": 2,
                 },
             },
@@ -463,7 +463,7 @@ class AutonomyEvolver:
                 "args": {
                     "task": f"针对目标 '{goal_id}': {goal.get('objective', '')[:200]}，"
                             f"找到相关代码并做最小改进（添加注释、补全类型注解、或补充测试）。",
-                    "target_files": [],
+                    "target_files": ["backend/core", "backend/memory", "backend/autonomy"],
                     "max_iterations": 1,
                 },
             },

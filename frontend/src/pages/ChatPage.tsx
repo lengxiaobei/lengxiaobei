@@ -1,4 +1,4 @@
-import { Bot, BrainCircuit, PlugZap, RotateCcw } from "lucide-react";
+import { Bot, BrainCircuit, PlugZap, RotateCcw, Search, Terminal, BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { InputArea } from "../components/Chat/InputArea";
@@ -36,8 +36,27 @@ export function ChatPage() {
       <div className="chat-log" ref={logRef}>
         {!hasMessages && !sending && (
           <div className="chat-empty">
-            <strong>和冷小北开始对话</strong>
-            <p>输入问题或任务，冷小北会用记忆、工具和技能链路来回答。</p>
+            <div className="chat-empty-wrapper">
+              <div className="chat-empty-avatar">
+                <Bot size={32} />
+              </div>
+              <h2 className="chat-empty-title">你好, 我是冷小北</h2>
+              <p className="chat-empty-desc">下方输入问题，我会用记忆、工具和技能来回答</p>
+              <div className="chat-empty-hints">
+                <div className="chat-empty-hint">
+                  <Search size={14} />
+                  <span>搜索记忆</span>
+                </div>
+                <div className="chat-empty-hint">
+                  <Terminal size={14} />
+                  <span>执行工具</span>
+                </div>
+                <div className="chat-empty-hint">
+                  <BookOpen size={14} />
+                  <span>调用技能</span>
+                </div>
+              </div>
+            </div>
           </div>
         )}
         <MessageList messages={messages} />
