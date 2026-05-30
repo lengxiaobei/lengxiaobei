@@ -6,7 +6,7 @@ export function MemoryPage() {
   const [query, setQuery] = useState("");
   const [content, setContent] = useState("");
   const [service, setService] = useState("manual");
-  const { items, tree, loading, syncStatus, search, loadTree, add, importText } = useMemoryStore();
+  const { items, tree, loading, syncStatus, error, search, loadTree, add, importText } = useMemoryStore();
 
   useEffect(() => {
     loadTree().catch(() => undefined);
@@ -14,19 +14,17 @@ export function MemoryPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    await search(query);
+    await search(query).catch(() => undefined);
   }
 
   async function onAdd(event: FormEvent) {
     event.preventDefault();
-    await add(content, "knowledge");
-    setContent("");
+    await add(content, "knowledge").then(() => setContent("")).catch(() => undefined);
   }
 
   async function onImport(event: FormEvent) {
     event.preventDefault();
-    await importText(service, content);
-    setContent("");
+    await importText(service, content).then(() => setContent("")).catch(() => undefined);
   }
 
   return (
@@ -38,6 +36,7 @@ export function MemoryPage() {
       <div className="split">
         <section>
           <h2><Search size={16} /> 搜索 / 树</h2>
+          {error ? <div className="monitor-error">{error}</div> : null}
           <form className="search-bar" onSubmit={onSubmit}>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索记忆节点" />
             <button title="搜索"><Search size={18} /></button>

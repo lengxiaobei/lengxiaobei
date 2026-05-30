@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { apiJson } from "../api/client";
 import { useSystemStore } from "./systemStore";
 
 export type Skill = {
@@ -19,6 +20,7 @@ export type Skill = {
 
 type SkillStore = {
   items: Skill[];
+  error?: string | null;
   loading: boolean;
   load: () => Promise<void>;
   draft: (name: string, trigger: string, steps: string) => Promise<void>;
@@ -29,45 +31,45 @@ type SkillStore = {
 
 export const useSkillStore = create<SkillStore>((set, get) => ({
   items: [],
+  error: null,
   loading: false,
   load: async () => {
     const apiBase = useSystemStore.getState().apiBase;
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
-      const res = await fetch(`${apiBase}/api/skills`);
-      const payload = await res.json();
+      const payload = await apiJson<{ items?: Skill[] }>("/api/skills", undefined, apiBase);
       set({ items: payload.items || [] });
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "技能列表加载失败" });
+      throw error;
     } finally {
       set({ loading: false });
     }
   },
   draft: async (name, trigger, steps) => {
     const apiBase = useSystemStore.getState().apiBase;
-    await fetch(`${apiBase}/api/skills/draft`, {
+    await apiJson<unknown>("/api/skills/draft", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, trigger, steps })
-    });
+    }, apiBase);
     await get().load();
   },
   approve: async (name) => {
     const apiBase = useSystemStore.getState().apiBase;
-    await fetch(`${apiBase}/api/skills/${encodeURIComponent(name)}/approve`, { method: "POST" });
+    await apiJson<unknown>(`/api/skills/${encodeURIComponent(name)}/approve`, { method: "POST" }, apiBase);
     await get().load();
   },
   reject: async (name) => {
     const apiBase = useSystemStore.getState().apiBase;
-    await fetch(`${apiBase}/api/skills/${encodeURIComponent(name)}/reject`, { method: "POST" });
+    await apiJson<unknown>(`/api/skills/${encodeURIComponent(name)}/reject`, { method: "POST" }, apiBase);
     await get().load();
   },
   execute: async (name) => {
     const apiBase = useSystemStore.getState().apiBase;
-    const res = await fetch(`${apiBase}/api/skills/${encodeURIComponent(name)}/execute`, {
+    const payload = await apiJson<unknown>(`/api/skills/${encodeURIComponent(name)}/execute`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ inputs: {} })
-    });
-    const payload = await res.json();
+    }, apiBase);
     await get().load();
     return payload;
   }

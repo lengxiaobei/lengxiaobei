@@ -86,6 +86,12 @@ class AutonomyEngine:
             self._emit("autonomy.tick.skipped", skipped)
             return skipped
         self._running = True
+        try:
+            return await self._run_tick(reason=reason, guard=guard, expensive_checks=expensive_checks, force=force)
+        finally:
+            self._running = False
+
+    async def _run_tick(self, reason: str, guard: dict[str, Any], expensive_checks: bool, force: bool) -> dict[str, Any]:
         goal = self._select_goal()
         started = time.time()
         event_payload = {"reason": reason, "goal": goal.as_dict(), "guard": guard}
@@ -178,6 +184,8 @@ class AutonomyEngine:
             "skill_executions": skill_exec_results,
             "skills_promoted": promoted,
             "skills_demoted": demoted,
+            "code_changed": code_changed,
+            "files_changed": files_changed,
             "changelog": changelog,
             "elapsed_ms": round((time.time() - started) * 1000, 3),
         }
@@ -188,7 +196,6 @@ class AutonomyEngine:
         self._save_state()
         self.audit.write("tick.completed", result)
         self._emit("autonomy.tick.completed", result)
-        self._running = False
         return result
 
     def _select_goal(self) -> AutonomyGoal:
@@ -428,7 +435,7 @@ class AutonomyEngine:
 
     # ── File-change detection ────────────────────────────────────
 
-    _SNAPSHOT_DIRS = ("backend", "frontend/src", "frontend/public", "scripts", "data/autonomy")
+    _SNAPSHOT_DIRS = ("backend", "frontend/src", "frontend/public", "scripts")
     _SNAPSHOT_ROOT_FILES = {
         "CLAUDE.md",
         "Dockerfile",

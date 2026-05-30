@@ -5,7 +5,7 @@ import { useAutonomyStore } from "../stores/autonomyStore";
 type LastRun = Record<string, unknown>;
 
 export function AutonomyPage() {
-  const { goals, run_count, last_run, audit, loading, load, tick } = useAutonomyStore();
+  const { goals, run_count, last_run, audit, loading, error, load, tick } = useAutonomyStore();
   const [tickResult, setTickResult] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,6 +47,7 @@ export function AutonomyPage() {
             {tickResult === "ok" ? "✓ 完成" : "✗ 失败"}
           </span>
         )}
+        {error ? <span style={{ fontSize: 13, color: "#ff6b6b" }}>{error}</span> : null}
       </header>
 
       <div className="metric-grid">

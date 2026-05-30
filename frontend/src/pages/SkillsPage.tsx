@@ -1,5 +1,6 @@
 import { Check, Play, Plus, X, TrendingDown, AlertTriangle, Code2, FileText } from "lucide-react";
 import { FormEvent, useEffect, useState, useCallback } from "react";
+import { apiJson } from "../api/client";
 import { useSkillStore } from "../stores/skillStore";
 import { useSystemStore } from "../stores/systemStore";
 
@@ -18,7 +19,7 @@ interface FailurePattern {
 type FilterStatus = "all" | "pending" | "approved" | "rejected";
 
 export function SkillsPage() {
-  const { items, load, draft, approve, reject, execute } = useSkillStore();
+  const { items, error, load, draft, approve, reject, execute } = useSkillStore();
   const setActiveTab = useSystemStore((s) => s.setActiveTab);
   const [name, setName] = useState("example_skill");
   const [trigger, setTrigger] = useState("当用户提出重复任务时");
@@ -37,11 +38,10 @@ export function SkillsPage() {
   const loadFailurePatterns = useCallback(async () => {
     try {
       const apiBase = useSystemStore.getState().apiBase;
-      const resp = await fetch(`${apiBase}/api/skills/failure-patterns?min_occurrences=1`);
-      const data = await resp.json();
+      const data = await apiJson<{ items?: FailurePattern[] }>("/api/skills/failure-patterns?min_occurrences=1", undefined, apiBase);
       setFailurePatterns(data.items || []);
-    } catch {
-      // ignore
+    } catch (err) {
+      setLastResult(`失败模式加载失败: ${err instanceof Error ? err.message : String(err)}`);
     }
   }, []);
 
@@ -51,17 +51,19 @@ export function SkillsPage() {
 
   async function onDraft(event: FormEvent) {
     event.preventDefault();
-    await draft(name, trigger, steps);
+    await draft(name, trigger, steps).catch((err) => {
+      setLastResult(`草稿创建失败: ${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 
   async function onAutoDemote() {
     setDemoting(true);
     try {
       const apiBase = useSystemStore.getState().apiBase;
-      const resp = await fetch(`${apiBase}/api/skills/auto-demote`, { method: "POST" });
-      const data = await resp.json();
-      if (data.count > 0) {
-        setLastResult(`已降权 ${data.count} 个低质量技能: ${data.demoted.join(", ")}`);
+      const data = await apiJson<{ count?: number; demoted?: string[] }>("/api/skills/auto-demote", { method: "POST" }, apiBase);
+      const count = data.count || 0;
+      if (count > 0) {
+        setLastResult(`已降权 ${count} 个低质量技能: ${(data.demoted || []).join(", ")}`);
       } else {
         setLastResult("没有需要降权的技能");
       }
@@ -76,15 +78,29 @@ export function SkillsPage() {
     setExecuting(skillName);
     try {
       const result = await execute(skillName);
-      setLastResult(JSON.stringify(result, null, 2));
+      setLastResult(`执行完成\n${JSON.stringify(result, null, 2)}`);
     } catch (err) {
-      setLastResult(`执行失败: ${err}`);
+      setLastResult(`执行失败: ${err instanceof Error ? err.message : String(err)}`);
     }
     setExecuting(null);
   }
 
   function goToTrace() {
     setActiveTab("trace");
+  }
+
+  async function reviewSkill(action: "approve" | "reject", skillName: string) {
+    try {
+      if (action === "approve") {
+        await approve(skillName);
+        setLastResult(`已通过技能: ${skillName}`);
+      } else {
+        await reject(skillName);
+        setLastResult(`已拒绝技能: ${skillName}`);
+      }
+    } catch (err) {
+      setLastResult(`审核失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   const filtered = filter === "all" ? items : items.filter(s => s.status === filter);
@@ -103,6 +119,7 @@ export function SkillsPage() {
         <h1>技能管理</h1>
         <p>{items.length} 个技能 · {approvedCount} 已审核 · {pendingCount} 待审核</p>
       </header>
+      {error ? <div className="monitor-error">{error}</div> : null}
       <div className="split">
         <section>
           <div className="flex-between" style={{ marginBottom: 12 }}>
@@ -184,8 +201,8 @@ export function SkillsPage() {
                 <div className="actions">
                   {skill.status === "pending" && (
                     <>
-                      <button onClick={() => approve(skill.name)}><Check size={15} /> 通过</button>
-                      <button onClick={() => reject(skill.name)}><X size={15} /> 拒绝</button>
+                      <button onClick={() => reviewSkill("approve", skill.name)}><Check size={15} /> 通过</button>
+                      <button onClick={() => reviewSkill("reject", skill.name)}><X size={15} /> 拒绝</button>
                     </>
                   )}
                   <button
