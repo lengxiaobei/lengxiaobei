@@ -97,6 +97,7 @@ _ENV_MAP: dict[str, str] = {
 _LIST_FIELDS = frozenset({"backend_cors_origins", "local_agent_roots"})
 _PATH_FIELDS = frozenset({"project_root", "data_dir", "local_agents_config", "chroma_path"})
 _INT_FIELDS = frozenset({"backend_port", "llm_claude_thinking_budget"})
+_BOOL_FIELDS = frozenset({"llm_claude_enable_tools", "llm_claude_enable_caching", "skill_require_approval"})
 
 
 # -- try pydantic-settings first -----------------------------------------------
@@ -128,6 +129,10 @@ try:
         llm_claude_enable_tools: bool = False
         llm_claude_enable_caching: bool = False
         llm_claude_thinking_budget: int = 0
+        # Hermes-style mode: when False, skills that pass the quality gate are
+        # auto-approved without manual review (only the quality gate decides).
+        # Set to True to require human approval before execution.
+        skill_require_approval: bool = False
 
         @field_validator("backend_cors_origins", mode="before")
         @classmethod
@@ -167,6 +172,8 @@ except Exception:
                     return _split_csv(raw)
                 if name in _INT_FIELDS:
                     return int(raw)
+                if name in _BOOL_FIELDS:
+                    return str(raw).lower() in ("true", "1", "yes", "on")
                 if name in _PATH_FIELDS:
                     return Path(raw)
                 return raw

@@ -33,6 +33,7 @@ env/
 *.swo
 *~
 .trae/
+.claude/
 
 # Testing
 .pytest_cache/
@@ -94,6 +95,7 @@ data/memory.db-shm
 data/memory.db-wal
 data/agent_tasks/
 data/openclaw_*_backup_*/
+data/burn_pending.json
 frontend/data/
 !data/README.md
 !data/chroma/.gitkeep

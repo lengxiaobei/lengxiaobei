@@ -37,12 +37,11 @@ async def _build_status(rt) -> dict:
             "fallback": _model_fallback_label(settings.llm_provider),
         },
         "tools": rt.tools.list(),
-        "burn": rt.burn.status() if hasattr(rt, "burn") else None,
+        "burn": None,  # merged into autonomy
         "local_agents": rt.tools.get("local_agent_list")(),
         "scheduler": rt.scheduler.describe(),
         "autonomy": {
-            "run_count": rt.autonomy.status().get("run_count"),
-            "last_goal": (rt.autonomy.status().get("last_run") or {}).get("goal", {}).get("id"),
+            **rt.autonomy.status(),
         },
         "references": {
             "gateway": "LengXiaobei native channels",
@@ -125,9 +124,30 @@ async def burn_sprint(payload: dict | None = None, rt=Depends(runtime)) -> dict:
     payload = payload or {}
     cycles = max(1, min(12, int(payload.get("cycles") or 3)))
     force = bool(payload.get("force", True))
-    return await rt.burn.sprint(cycles=cycles, force=force)
+    dry_run = bool(payload.get("dry_run", True))
+    return await rt.autonomy.sprint(cycles=cycles, force=force, dry_run=dry_run)
 
 
 @router.get("/burn")
 async def burn_status(rt=Depends(runtime)) -> dict:
-    return rt.burn.status()
+    return rt.autonomy.status()
+
+
+@router.get("/burn/pending")
+async def burn_pending(rt=Depends(runtime)) -> dict:
+    return {"items": rt.autonomy.pending_review()}
+
+
+@router.post("/burn/approve")
+async def burn_approve(payload: dict | None = None, rt=Depends(runtime)) -> dict:
+    payload = payload or {}
+    indices = payload.get("indices")
+    confirm_all = bool(payload.get("confirm_all", False))
+    return await rt.autonomy.approve(indices=indices, confirm_all=confirm_all)
+
+
+@router.post("/burn/reject")
+async def burn_reject(payload: dict | None = None, rt=Depends(runtime)) -> dict:
+    payload = payload or {}
+    indices = payload.get("indices")  # None = reject all
+    return await rt.autonomy.reject(indices=indices)

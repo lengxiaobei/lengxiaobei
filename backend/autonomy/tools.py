@@ -22,6 +22,23 @@ from backend.config import PROJECT_ROOT
 
 # ── Filesystem ─────────────────────────────────────────────────────────
 
+# Files that must never be read/written/deleted via agent tools
+_PROTECTED_NAMES = {".env", ".env.local", ".env.production", ".env.development"}
+_PROTECTED_SUFFIXES = (".key", ".pem", ".secret")
+
+
+def _is_protected(path: Path) -> bool:
+    """Check if a path is a protected file (secrets, env, keys)."""
+    name = path.name
+    if name in _PROTECTED_NAMES:
+        return True
+    if name.startswith(".env"):
+        return True
+    if any(name.endswith(suffix) for suffix in _PROTECTED_SUFFIXES):
+        return True
+    return False
+
+
 async def filesystem_write(args: dict[str, Any]) -> dict[str, Any]:
     path = args.get("path", "")
     content = args.get("content", "")
@@ -30,6 +47,8 @@ async def filesystem_write(args: dict[str, Any]) -> dict[str, Any]:
     safe_path = _safe_path(path)
     if safe_path is None:
         return {"error": "unsafe path"}
+    if _is_protected(safe_path):
+        return {"error": f"refusing to write protected file: {path}"}
     safe_path.write_text(content, encoding="utf-8")
     return {"ok": True, "path": str(safe_path)}
 
@@ -41,6 +60,8 @@ async def filesystem_read(args: dict[str, Any]) -> dict[str, Any]:
     safe_path = _safe_path(path)
     if safe_path is None:
         return {"error": "unsafe path"}
+    if _is_protected(safe_path):
+        return {"error": f"refusing to read protected file: {path}"}
     if not safe_path.exists():
         return {"error": f"file not found: {path}"}
     text = safe_path.read_text(encoding="utf-8")
@@ -54,6 +75,8 @@ async def filesystem_delete(args: dict[str, Any]) -> dict[str, Any]:
     safe_path = _safe_path(path)
     if safe_path is None:
         return {"error": "unsafe path"}
+    if _is_protected(safe_path):
+        return {"error": f"refusing to delete protected file: {path}"}
     if safe_path.is_file():
         safe_path.unlink()
     elif safe_path.is_dir():
@@ -357,96 +380,36 @@ async def list_files(args: dict[str, Any]) -> dict[str, Any]:
 
 # ── Tool registry ─────────────────────────────────────────────────────
 
-def register_all(agent_loop: Any) -> None:
-    """Register all tools with the agent loop."""
-    # Reuse the agent loop's own memory backend instead of creating a new one per call
-    _agent_memory = getattr(agent_loop, "memory", None)
+def register_all(commander: Any) -> None:
+    """Register unique tools on the Commander.
 
-    async def _memory_search(args: dict[str, Any]) -> dict[str, Any]:
-        query = args.get("query", "")
-        if not query:
-            return {"error": "query required"}
-        try:
-            if _agent_memory:
-                results = _agent_memory.search(query, limit=5)
-            else:
-                from backend.memory.sqlite_backend import SQLiteMemoryBackend
-                mem = SQLiteMemoryBackend()
-                results = mem.search(query, limit=5)
-            return {"ok": True, "results": results}
-        except Exception as exc:
-            return {"error": str(exc)}
-
-    async def _memory_recall(args: dict[str, Any]) -> dict[str, Any]:
-        limit = args.get("limit", 10)
-        try:
-            if _agent_memory:
-                recent = _agent_memory.list_recent(limit=limit)
-            else:
-                from backend.memory.sqlite_backend import SQLiteMemoryBackend
-                mem = SQLiteMemoryBackend()
-                recent = mem.list_recent(limit=limit)
-            return {"ok": True, "recent": recent}
-        except Exception as exc:
-            return {"error": str(exc)}
-
-    async def _system_status(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            if _agent_memory:
-                count = _agent_memory.count()
-            else:
-                from backend.memory.sqlite_backend import SQLiteMemoryBackend
-                mem = SQLiteMemoryBackend()
-                count = mem.count()
-            return {"ok": True, "memory_nodes": count, "session_uptime": "N/A"}
-        except Exception as exc:
-            return {"error": str(exc)}
-
-    async def _reflect(args: dict[str, Any]) -> dict[str, Any]:
-        topic = args.get("topic", "")
-        try:
-            if _agent_memory:
-                recent = _agent_memory.list_recent(limit=20)
-            else:
-                from backend.memory.sqlite_backend import SQLiteMemoryBackend
-                mem = SQLiteMemoryBackend()
-                recent = mem.list_recent(limit=20)
-            summary_text = "\n".join(f"[{n.get('node_type')}] {n.get('content','')[:200]}" for n in recent)
-            reflection = (
-                f"关于「{topic}」的反思：\n"
-                f"近期相关记忆 {len(recent)} 条：\n{summary_text[:1000]}\n"
-                "基于以上事实，给出诚实、有主见的反思，不要泛泛而谈。"
-            )
-            return {"ok": True, "reflection": reflection, "recent_count": len(recent)}
-        except Exception as exc:
-            return {"error": str(exc)}
-
-    # Goals tool — will be wired when autonomy engine is passed via register_goals_tool
+    Standard tools (filesystem, shell, memory_search, etc.) are bridged from
+    ToolRegistry via register_dispatcher_tools() to avoid duplication.
+    Only tools that don't exist in ToolRegistry are registered here.
+    """
+    # Goals tool — will be overridden when autonomy engine is passed via register_goals_tool
     async def _goals_stub(args: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "message": "目标追踪尚未接入，请使用自治页面查看目标状态。"}
 
     tools = [
-        ("filesystem_write", filesystem_write, "filesystem", {"path": "str", "content": "str"}),
-        ("filesystem_read", filesystem_read, "filesystem", {"path": "str"}),
-        ("filesystem_edit", filesystem_edit, "filesystem", {"path": "str", "old_string": "str", "new_string": "str"}),
-        ("filesystem_delete", filesystem_delete, "filesystem", {"path": "str"}),
-        ("shell_exec", shell_exec, "execution", {"command": "list[str] | str"}),
-        ("code_search", code_search, "code", {"pattern": "str", "path": "str optional"}),
-        ("list_files", list_files, "code", {"path": "str optional", "recursive": "bool optional"}),
-        ("web_search", web_search, "web", {"query": "str"}),
-        ("memory_search", _memory_search, "memory", {"query": "str"}),
-        ("memory_recall", _memory_recall, "memory", {"limit": "int optional"}),
-        ("system_status", _system_status, "runtime", {}),
-        ("code_quality", code_quality, "code", {}),
-        ("reflect", _reflect, "reflection", {"topic": "str optional"}),
-        ("goals", _goals_stub, "planning", {}),
-        ("skill_list", skill_list, "skills", {}),
+        ("memory_recall", memory_recall, "memory",
+         "回忆最近的对话记忆",
+         {"limit": "int, 可选, 默认10"}),
+        ("code_quality", code_quality, "code",
+         "运行代码质量检查：编译、测试、缺失测试、大文件、反模式",
+         {}),
+        ("web_search", web_search, "web",
+         "搜索互联网信息，返回搜索结果",
+         {"query": "str, 搜索关键词"}),
+        ("goals", _goals_stub, "planning",
+         "查看或管理自主目标",
+         {"action": "str, 可选: list/status/guards"}),
     ]
-    for name, fn, category, schema in tools:
-        agent_loop.register_tool(name, fn, category=category, input_schema=schema)
+    for name, fn, category, desc, schema in tools:
+        commander.register_tool(name, fn, description=desc, category=category, input_schema=schema)
 
 
-def register_goals_tool(agent_loop: Any, autonomy: Any) -> None:
+def register_goals_tool(commander: Any, autonomy: Any) -> None:
     """Replace the goals stub with a real implementation backed by the AutonomyEngine."""
 
     async def _goals(args: dict[str, Any]) -> dict[str, Any]:
@@ -468,37 +431,86 @@ def register_goals_tool(agent_loop: Any, autonomy: Any) -> None:
         except Exception as exc:
             return {"error": str(exc)}
 
-    # Override the stub registered in register_all
-    agent_loop.register_tool(
+    commander.register_tool(
         "goals", _goals, category="planning",
         input_schema={"action": "str optional (list|status|guards)"},
     )
 
 
-def register_dispatcher_tools(agent_loop: Any, dispatcher: Any, tool_registry: Any) -> None:
-    """Expose ToolRegistry entries to AgentLoop through the Dispatcher.
+def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: Any) -> None:
+    """Expose ToolRegistry entries to Commander through the Dispatcher.
 
-    This follows OpenClaw's runtime tool-set idea: the loop should discover tools
-    from the active runtime instead of depending only on a hand-maintained list.
-    Builtin AgentLoop tools keep precedence so their argument shape stays stable.
+    The Commander discovers tools from the active runtime instead of depending
+    only on a hand-maintained list.  Commander's own tools keep precedence so
+    their argument shape stays stable.
     """
     if not dispatcher or not tool_registry:
         return
+
+    # Tool descriptions and schemas for better LLM understanding
+    TOOL_DOCS = {
+        "shell_readonly": {
+            "desc": "执行只读 shell 命令（不会修改文件），用于查询信息、运行检查等。示例：curl wttr.in/城市",
+            "schema": {"command": "str, shell命令，如 'curl wttr.in/Zhengzhou'"},
+        },
+        "shell_exec": {
+            "desc": "执行 shell 命令（可修改文件），用于运行测试、安装依赖等",
+            "schema": {"command": "str, shell命令，如 'python3 -m pytest'"},
+        },
+        "filesystem_read": {
+            "desc": "读取项目内文件内容，返回前5000字符",
+            "schema": {"path": "str, 文件路径，如 'backend/core/commander.py'"},
+        },
+        "filesystem_write": {
+            "desc": "写入文件（会覆盖已有内容），用于创建新文件",
+            "schema": {"path": "str, 文件路径", "content": "str, 文件内容"},
+        },
+        "filesystem_edit": {
+            "desc": "精确替换文件中的文本，用于修改已有文件（推荐用这个而不是 write）",
+            "schema": {"path": "str, 文件路径", "old_string": "str, 要替换的原文", "new_string": "str, 替换后的内容"},
+        },
+        "code_search": {
+            "desc": "在项目源码中搜索文本模式，返回匹配的文件和行号",
+            "schema": {"pattern": "str, 搜索模式（支持正则）", "path": "str, 可选, 搜索目录"},
+        },
+        "list_files": {
+            "desc": "列出项目内的文件和目录",
+            "schema": {"path": "str, 可选, 目录路径", "recursive": "bool, 可选, 是否递归"},
+        },
+        "web_fetch": {
+            "desc": "获取网页内容，返回HTML文本",
+            "schema": {"url": "str, 网页URL"},
+        },
+        "memory_search": {
+            "desc": "从长期记忆中搜索相关信息",
+            "schema": {"query": "str, 搜索关键词", "limit": "int, 可选, 返回数量"},
+        },
+    }
 
     async def _dispatch(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return await dispatcher.dispatch(name, args or {})
 
     for item in tool_registry.describe():
         name = str(item.get("name") or "")
-        if not name or name in agent_loop.tools:
+        if not name or name in commander.tools:
             continue
 
         async def _tool(args: dict[str, Any], _name: str = name) -> dict[str, Any]:
             return await _dispatch(_name, args)
 
-        agent_loop.register_tool(
+        # Use custom description if available, otherwise fallback
+        doc = TOOL_DOCS.get(name)
+        if doc:
+            desc = doc["desc"]
+            schema = doc["schema"]
+        else:
+            desc = f"工具: {item.get('callable') or name}"
+            schema = {}
+
+        commander.register_tool(
             name,
             _tool,
-            description=f"Runtime ToolRegistry tool: {item.get('callable') or name}",
+            description=desc,
             category="runtime",
+            input_schema=schema,
         )

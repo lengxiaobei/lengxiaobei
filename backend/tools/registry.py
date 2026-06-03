@@ -175,14 +175,11 @@ class ToolRegistry:
         from backend.tools.builtin.code_engineer import CodeTask
 
         if self.llm_completer is None:
-            from backend.core.llm.ollama import chat as ollama_chat
-            llm = ollama_chat
-        else:
-            llm = self.llm_completer
+            return {"ok": False, "error": "llm_completer not configured — code_engineer requires LLM"}
 
         engineer = CodeEngineer(
             project_root=self.project_root,
-            llm_chat=llm,
+            llm_chat=self.llm_completer,
             dispatcher=self.dispatcher,
         )
         ct = CodeTask(description=task, target_files=target_files or [], max_iterations=max_iterations)

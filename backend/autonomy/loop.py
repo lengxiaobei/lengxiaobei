@@ -1,9 +1,16 @@
-"""Autonomous learning and self-improvement loop."""
+"""Autonomous learning and self-improvement loop.
+
+Combines goal-driven autonomy (learn, plan, execute, verify, evolve) with
+intensive burn-style self-evolution cycles (code review, LLM skill generation,
+pending review queue).  The former is triggered by ``tick()``, the latter by
+``sprint()``.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -14,6 +21,14 @@ from backend.autonomy.evolver import AutonomyEvolver
 from backend.autonomy.executor import AutonomyExecutor
 from backend.autonomy.goals import AutonomyGoal, default_goal_dicts
 from backend.autonomy.learner import NetworkLearner
+from backend.evolution.pending_review import PendingReviewQueue
+
+# Default quality threshold for auto-approving generated skills.
+DEFAULT_QUALITY_THRESHOLD = 0.6
+
+
+def _estimate_tokens(text: str) -> int:
+    return max(1, len(text) // 3)
 
 
 class AutonomyEngine:
@@ -31,6 +46,8 @@ class AutonomyEngine:
         idle_seconds: int = 10 * 60,
         cooldown_seconds: int = 60 * 60,
         daily_budget: int = 4,
+        llm_completer: Any | None = None,
+        quality_threshold: float = DEFAULT_QUALITY_THRESHOLD,
     ):
         self.data_dir = Path(data_dir)
         self.root = self.data_dir / "autonomy"
@@ -45,12 +62,16 @@ class AutonomyEngine:
         self.idle_seconds = idle_seconds
         self.cooldown_seconds = cooldown_seconds
         self.daily_budget = daily_budget
+        self.llm_completer = llm_completer
+        self.quality_threshold = quality_threshold
         self.audit = AutonomyAudit(self.root / "audit.jsonl")
         self.learner = NetworkLearner()
         self.executor = AutonomyExecutor(dispatcher)
         self.evolver = AutonomyEvolver(skill_store)
+        self.review_queue = PendingReviewQueue(self.data_dir / "burn_pending.json")
         self.state = self._load_state()
         self._running = False
+        self.total_tokens: int = 0
 
     def status(self) -> dict[str, Any]:
         return {
@@ -58,6 +79,8 @@ class AutonomyEngine:
             "audit": self.audit.recent(limit=20),
             "running": self._running,
             "guards": self.guard_status(),
+            "total_tokens": self.total_tokens,
+            "pending_review_count": len(self.review_queue.pending()),
         }
 
     def guard_status(self) -> dict[str, Any]:
@@ -199,7 +222,12 @@ class AutonomyEngine:
         return result
 
     def _select_goal(self) -> AutonomyGoal:
-        goals = [AutonomyGoal.from_dict(item) for item in self.state["goals"]]
+        # Skip paused and completed goals
+        all_goals = [AutonomyGoal.from_dict(item) for item in self.state["goals"]]
+        goals = [g for g in all_goals if g.status not in ("paused", "completed")]
+        if not goals:
+            # All goals paused or completed — fall back to any goal so manual ticks still work
+            goals = all_goals
         min_attempts = min(g.attempts for g in goals)
         candidates = [g for g in goals if g.attempts == min_attempts]
         candidates.sort(key=lambda g: g.priority)
@@ -410,6 +438,8 @@ class AutonomyEngine:
 
     def _guard(self, reason: str, force: bool) -> dict[str, Any]:
         now = time.time()
+        if self.state.get("paused"):
+            return {"allowed": False, "reason": "paused", **self.guard_status()}
         if force or reason.startswith("manual"):
             return {"allowed": True, "reason": "manual_or_forced", **self.guard_status()}
         idle_for = self.idle_check() if self.idle_check else None
@@ -498,3 +528,517 @@ class AutonomyEngine:
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         if self.emit:
             self.emit(event_type, payload)
+
+    # ── Sprint (intensive burn-style cycles) ───────────────────────
+
+    async def sprint(self, cycles: int = 3, force: bool = True, dry_run: bool = True) -> dict[str, Any]:
+        """Run intensive self-evolution cycles (formerly BurnEngine.sprint)."""
+        started = time.time()
+        session_id = f"burn_{int(started)}"
+        cycle_results = []
+        estimated_tokens = 0
+
+        for i in range(cycles):
+            cycle = await self._run_burn_cycle(i + 1, cycles, force=force, dry_run=dry_run)
+            cycle_results.append(cycle)
+            estimated_tokens += cycle.get("estimated_tokens", 0)
+
+        self.total_tokens += estimated_tokens
+
+        result = {
+            "id": session_id,
+            "started_at": started,
+            "cycles": cycle_results,
+            "estimated_tokens": estimated_tokens,
+            "status": "completed",
+            "elapsed_ms": round((time.time() - started) * 1000),
+        }
+        self.audit.write("sprint.completed", result)
+        self._emit("autonomy.sprint.completed", result)
+        return result
+
+    async def _run_burn_cycle(self, index: int, total: int, force: bool, dry_run: bool = True) -> dict[str, Any]:
+        cycle_start = time.time()
+        results: dict[str, Any] = {"index": index, "steps": {}, "dry_run": dry_run}
+        estimated_tokens = 0
+
+        try:
+            review = await self._code_review_and_fix(dry_run=dry_run)
+            results["steps"]["code_review_and_fix"] = review
+            estimated_tokens += review.get("estimated_tokens", 0)
+
+            gen = await self._generate_skill_with_llm(dry_run=dry_run)
+            results["steps"]["skill_gen_approve_execute"] = gen
+            estimated_tokens += gen.get("estimated_tokens", 0)
+
+            deep = await self._deep_reflection_and_approve(dry_run=dry_run)
+            results["steps"]["deep_reflection_approve"] = deep
+            estimated_tokens += deep.get("estimated_tokens", 0)
+
+            plan = await self._plan_and_inject_goals(dry_run=dry_run)
+            results["steps"]["goal_planning_inject"] = plan
+            estimated_tokens += plan.get("estimated_tokens", 0)
+        except Exception as exc:
+            self.logger.exception("burn cycle %s failed", index)
+            results["error"] = str(exc)
+
+        results["estimated_tokens"] = estimated_tokens
+        results["elapsed_ms"] = round((time.time() - cycle_start) * 1000)
+        return results
+
+    # ── Code review → generate diff → apply to files ──────────────
+
+    async def _code_review_and_fix(self, dry_run: bool = True) -> dict[str, Any]:
+        project_root = self.data_dir.parent
+        py_files = sorted(project_root.rglob("backend/**/*.py"))[:15]
+        file_map: dict[str, str] = {}
+        for path in py_files[:6]:
+            try:
+                file_map[path.name] = path.read_text()
+            except Exception:
+                continue
+
+        if not file_map:
+            return {"ok": False, "summary": "无代码可分析", "estimated_tokens": 0}
+
+        code_block = "\n\n".join(f"### {name}\n{content[:2000]}" for name, content in file_map.items())
+        prompt = f"""你是冷小北的代码改进引擎。审查以下文件，找出可以立即改进的地方，给出具体的修改方案。
+
+{code_block[:8000]}
+
+返回 JSON（只返回 JSON）：
+{{
+  "changes": [
+    {{
+      "file": "文件名",
+      "reason": "改进原因",
+      "old_lines": "需要替换的原始代码（精确匹配）",
+      "new_lines": "替换后的新代码"
+    }}
+  ]
+}}
+
+只返回可以安全自动应用的改进：添加错误处理、改进日志、优化性能、修复小bug。不要改核心架构。"""
+
+        try:
+            reply = await self._call_llm(prompt, system="你是冷小北的代码改进引擎。给出精确、安全、可自动应用的代码修改。")
+            tokens = _estimate_tokens(prompt) + _estimate_tokens(reply)
+            parsed = self._safe_json(reply)
+            changes = parsed.get("changes", [])
+
+            if dry_run:
+                for change in changes:
+                    self.review_queue.add("code_change", change)
+                summary = f"代码审查完成（dry-run）：{len(changes)} 个改进点已加入待审队列"
+                self.memory.add_node(content=summary, node_type="burn_code_fix_dry", metadata={"changes": changes}, summary=summary[:180])
+                return {"ok": True, "summary": summary, "changes": changes, "dry_run": True, "estimated_tokens": tokens}
+
+            applied = []
+            for change in changes:
+                result = self._apply_code_change(change)
+                applied.append(result)
+            ok_count = sum(1 for item in applied if item.get("ok"))
+            summary = f"代码审查完成：{len(applied)} 个改进点，成功应用 {ok_count} 个"
+            self.memory.add_node(content=summary, node_type="burn_code_fix", metadata={"changes": applied}, summary=summary[:180])
+            return {"ok": True, "summary": summary, "changes": applied, "estimated_tokens": tokens}
+        except Exception as exc:
+            return {"ok": False, "summary": str(exc), "estimated_tokens": _estimate_tokens(prompt)}
+
+    def _apply_code_change(self, change: dict[str, Any]) -> dict[str, Any]:
+        project_root = self.data_dir.parent
+        filename = str(change.get("file", "")).strip()
+        old_lines = str(change.get("old_lines", "")).strip()
+        new_lines = str(change.get("new_lines", "")).strip()
+        if not filename or not old_lines:
+            return {"ok": False, "file": filename, "reason": "missing file or old_lines"}
+
+        target = None
+        for p in project_root.rglob(f"backend/**/{filename}"):
+            target = p
+            break
+        if not target:
+            return {"ok": False, "file": filename, "reason": "file not found"}
+
+        try:
+            content = target.read_text()
+            if old_lines not in content:
+                return {"ok": False, "file": filename, "reason": "old_lines not found in file"}
+            new_content = content.replace(old_lines, new_lines, 1)
+            if new_content == content:
+                return {"ok": False, "file": filename, "reason": "no change made"}
+            target.write_text(new_content)
+            return {"ok": True, "file": str(target.relative_to(project_root)), "reason": change.get("reason", "auto-fix")}
+        except Exception as exc:
+            return {"ok": False, "file": filename, "reason": str(exc)}
+
+    # ── LLM-based skill generation ────────────────────────────────
+
+    async def _generate_skill_with_llm(self, dry_run: bool = True) -> dict[str, Any]:
+        existing = self.skill_store.list()
+        names = [item.get("name", "") for item in existing[:15]]
+        trace_text = json.dumps(self.dispatcher.recent_traces(limit=10), ensure_ascii=False, indent=2)
+
+        prompt = f"""现有技能：{json.dumps(names, ensure_ascii=False)}
+最近执行轨迹：{trace_text[:3000]}
+
+根据轨迹中的失败和成功模式，生成一个可执行的技能。技能步骤只能使用以下工具：filesystem_read, filesystem_write, filesystem_append, shell_readonly, shell_exec, memory_search, skill_list, system_status。
+
+返回 JSON（只返回 JSON）：
+{{
+  "name": "技能名",
+  "trigger": "触发词",
+  "steps": [{{"tool": "工具名", "args": {{"参数": "值"}}}}],
+  "description": "技能说明"
+}}"""
+
+        try:
+            reply = await self._call_llm(prompt, system="你是冷小北的技能生成器。生成可用系统工具立即执行的技能。")
+            tokens = _estimate_tokens(prompt) + _estimate_tokens(reply)
+            parsed = self._safe_json(reply)
+            if not parsed.get("name") or not parsed.get("steps"):
+                return {"ok": False, "summary": "未生成有效技能", "estimated_tokens": tokens}
+
+            evaluation = self._evaluate_skill_quality(parsed)
+            score = evaluation["score"]
+            passed = evaluation["passed"]
+            reason = evaluation["reason"]
+            self.logger.info(
+                "burn skill quality gate: name=%s score=%.2f passed=%s — %s",
+                parsed.get("name"), score, passed, reason,
+            )
+
+            name = self._safe_name(parsed["name"])
+            steps = parsed["steps"]
+
+            if dry_run:
+                self.review_queue.add("skill", {
+                    "name": name, "trigger": parsed.get("trigger", "manual"),
+                    "steps": steps, "description": parsed.get("description", ""),
+                    "quality_score": score, "quality_reason": reason,
+                })
+                summary = f"技能 {name} 已生成（dry-run），评分 {score:.0%}，已加入待审队列"
+                self.memory.add_node(
+                    content=json.dumps(evaluation, ensure_ascii=False),
+                    node_type="burn_skill_dry",
+                    metadata={"skill": name, "score": score},
+                    summary=summary[:180],
+                )
+                return {
+                    "ok": True, "skill": name, "queued_for_review": True, "dry_run": True,
+                    "evaluation": evaluation, "summary": summary, "estimated_tokens": tokens,
+                }
+
+            if not passed:
+                skill = {
+                    "name": name, "trigger": parsed.get("trigger", "manual"),
+                    "steps": steps, "status": "pending",
+                    "reference_agent": "MiMo-Burn", "description": parsed.get("description", ""),
+                    "quality_score": score, "quality_reason": reason,
+                }
+                self.skill_store.save(skill)
+                self.skill_store.set_status(name, "pending")
+                summary = f"技能 {name} 已生成但未通过质量门控（{reason}），已加入审查队列"
+                self.memory.add_node(
+                    content=json.dumps(evaluation, ensure_ascii=False),
+                    node_type="burn_skill_queued",
+                    metadata={"skill": name, "score": score},
+                    summary=summary[:180],
+                )
+                return {
+                    "ok": True, "skill": name, "queued_for_review": True,
+                    "evaluation": evaluation, "summary": summary, "estimated_tokens": tokens,
+                }
+
+            skill = {
+                "name": name, "trigger": parsed.get("trigger", "manual"),
+                "steps": steps, "status": "approved",
+                "reference_agent": "MiMo-Burn", "description": parsed.get("description", ""),
+                "quality_score": score, "quality_reason": reason,
+            }
+            self.skill_store.save(skill)
+            self.skill_store.set_status(name, "approved")
+
+            exec_result = await self._execute_skill_steps(steps)
+            summary = f"技能 {name} 通过质量门控（评分 {score:.0%}）已审批并执行：{'成功' if exec_result.get('ok') else '部分失败'}"
+            self.memory.add_node(content=json.dumps(exec_result, ensure_ascii=False), node_type="burn_skill_exec", metadata={"skill": name, "score": score}, summary=summary[:180])
+            return {"ok": True, "skill": name, "executed": exec_result, "evaluation": evaluation, "estimated_tokens": tokens}
+        except Exception as exc:
+            return {"ok": False, "summary": str(exc), "estimated_tokens": 0}
+
+    async def _execute_skill_steps(self, steps: list[dict[str, Any]]) -> dict[str, Any]:
+        results = []
+        ok = True
+        for step in steps:
+            tool = str(step.get("tool", ""))
+            args = dict(step.get("args", {}))
+            if not tool:
+                results.append({"ok": False, "error": "no tool specified"})
+                ok = False
+                continue
+            try:
+                obs = await self.dispatcher.dispatch(tool, args)
+                results.append(obs)
+                if not obs.get("ok"):
+                    ok = False
+            except Exception as exc:
+                results.append({"ok": False, "error": str(exc)})
+                ok = False
+        return {"ok": ok, "results": results}
+
+    # ── Deep reflection → auto-approve pending skills ─────────────
+
+    async def _deep_reflection_and_approve(self, dry_run: bool = True) -> dict[str, Any]:
+        pending = self.skill_store.list(status="pending")
+        traces = self.dispatcher.recent_traces(limit=20)
+        trace_text = json.dumps(traces, ensure_ascii=False, indent=2)
+
+        pending_list = [
+            {
+                "name": s.get("name"),
+                "trigger": s.get("trigger"),
+                "steps": str(s.get("body", s).get("steps", "")[:200]),
+            }
+            for s in pending[:8]
+        ]
+        prompt = f"""审查以下 pending 技能，决定哪些可以自动审批执行。
+
+Pending 技能：{json.dumps(pending_list, ensure_ascii=False)}
+最近轨迹：{trace_text[:2000]}
+
+返回 JSON（只返回 JSON）：
+{{
+  "approve": ["可以审批的技能名列表"],
+  "reject": ["应该拒绝的技能名列表"],
+  "reason": "审批理由"
+}}"""
+
+        try:
+            reply = await self._call_llm(prompt, system="你是冷小北的技能审批引擎。安全第一，只审批低风险技能。")
+            tokens = _estimate_tokens(prompt) + _estimate_tokens(reply)
+            parsed = self._safe_json(reply)
+            approved_names = parsed.get("approve", [])
+            reason = parsed.get("reason", "")
+
+            if dry_run:
+                summary = f"深度反思完成（dry-run）：建议审批 {len(approved_names)} 个技能，理由：{reason}"
+                self.memory.add_node(
+                    content=json.dumps(parsed, ensure_ascii=False),
+                    node_type="burn_reflection_dry",
+                    metadata={"approved": approved_names},
+                    summary=summary[:180],
+                )
+                return {"ok": True, "summary": summary, "would_approve": approved_names, "dry_run": True, "estimated_tokens": tokens}
+
+            results = []
+            for name in approved_names:
+                skill = self.skill_store.load(name)
+                if not skill:
+                    results.append({"name": name, "ok": False, "reason": "not found"})
+                    continue
+                self.skill_store.set_status(name, "approved")
+                exec_r = await self._execute_skill_steps(skill.get("steps", []))
+                results.append({"name": name, "ok": True, "executed": exec_r})
+            summary = f"自动审批 {len(approved_names)} 个技能，执行完成"
+            return {"ok": True, "summary": summary, "approved": results, "estimated_tokens": tokens}
+        except Exception as exc:
+            return {"ok": False, "summary": str(exc), "estimated_tokens": 0}
+
+    # ── Plan goals → inject into autonomy state ───────────────────
+
+    async def _plan_and_inject_goals(self, dry_run: bool = True) -> dict[str, Any]:
+        current_goals = self.state.get("goals", [])
+
+        prompt = f"""当前自治目标：{json.dumps([g.get('id','') for g in current_goals[:10]], ensure_ascii=False)}
+
+你是冷小北的进化规划器。基于当前项目状态，提出 2 个新的自治目标。
+
+当前项目是 LengXiaobei，一个本地 Agent 总控系统。项目结构：backend/（Python FastAPI），frontend/（React TypeScript），对接 OpenClaw/Hermes/OpenHuman。
+
+返回 JSON（只返回 JSON）：
+{{
+  "goals": [
+    {{"id": "goal-id", "title": "目标标题", "objective": "目标描述", "reference": "OpenClaw/Hermes/OpenHuman", "priority": 10, "next_actions": ["具体可执行步骤"]}}
+  ]
+}}"""
+
+        try:
+            reply = await self._call_llm(prompt, system="你是冷小北的进化规划器。生成具体、可执行的自治目标。")
+            tokens = _estimate_tokens(prompt) + _estimate_tokens(reply)
+            parsed = self._safe_json(reply)
+            new_goals = parsed.get("goals", [])
+            if not new_goals:
+                return {"ok": False, "summary": "未生成新目标", "estimated_tokens": tokens}
+
+            if dry_run:
+                for goal in new_goals:
+                    self.review_queue.add("goal", goal)
+                summary = f"目标规划完成（dry-run）：{len(new_goals)} 个目标已加入待审队列"
+                self.memory.add_node(content=json.dumps(new_goals, ensure_ascii=False), node_type="burn_goals_dry", metadata={"source": "autonomy"}, summary=summary[:180])
+                return {"ok": True, "summary": summary, "goals": new_goals, "dry_run": True, "estimated_tokens": tokens}
+
+            existing_ids = {g.get("id") for g in self.state.get("goals", [])}
+            for goal in new_goals:
+                goal.setdefault("status", "pending")
+                goal.setdefault("attempts", 0)
+                goal.setdefault("evidence", [])
+                if goal["id"] not in existing_ids:
+                    self.state["goals"].append(goal)
+                    existing_ids.add(goal["id"])
+            self._save_state()
+
+            summary = f"已注入 {len(new_goals)} 个新自治目标"
+            self.memory.add_node(content=json.dumps(new_goals, ensure_ascii=False), node_type="burn_goals", metadata={"source": "autonomy"}, summary=summary[:180])
+            return {"ok": True, "summary": summary, "goals": new_goals, "estimated_tokens": tokens}
+        except Exception as exc:
+            return {"ok": False, "summary": str(exc), "estimated_tokens": 0}
+
+    # ── Pending review queue (approve / reject) ───────────────────
+
+    def pending_review(self) -> list[dict[str, Any]]:
+        """Return all pending changes for human review."""
+        return self.review_queue.pending()
+
+    async def approve(self, indices: list[int] | None = None, confirm_all: bool = False) -> dict[str, Any]:
+        """Apply pending changes. Must pass explicit indices or confirm_all=True."""
+        try:
+            to_apply, remaining = self.review_queue.approve(indices=indices, confirm_all=confirm_all)
+        except ValueError as exc:
+            return {"ok": False, "summary": str(exc), "pending_count": len(self.review_queue.pending())}
+
+        if not to_apply:
+            return {"ok": True, "summary": "无待审项目", "applied": 0}
+
+        applied = []
+        final_remaining = list(remaining)
+        for i, item in enumerate(to_apply):
+            try:
+                result = await self._apply_pending_item(item)
+                applied.append({"type": item["type"], "result": result})
+            except Exception as exc:
+                applied.append({"type": item["type"], "ok": False, "error": str(exc)})
+                final_remaining.append(item)
+
+        self.review_queue.save(final_remaining)
+        summary = f"审批完成：{len(applied)} 个项目已处理，{len(final_remaining)} 个仍在队列"
+        return {"ok": True, "summary": summary, "applied": applied, "remaining": len(final_remaining)}
+
+    async def reject(self, indices: list[int] | None = None) -> dict[str, Any]:
+        """Reject (remove) pending changes without applying."""
+        removed = self.review_queue.reject(indices=indices)
+        return {"ok": True, "summary": f"已拒绝 {removed} 个项目"}
+
+    async def _apply_pending_item(self, item: dict[str, Any]) -> dict[str, Any]:
+        """Apply a single pending review item."""
+        item_type = item["type"]
+        data = item["data"]
+
+        if item_type == "code_change":
+            return self._apply_code_change(data)
+
+        elif item_type == "skill":
+            name = data["name"]
+            skill = {
+                "name": name, "trigger": data.get("trigger", "manual"),
+                "steps": data.get("steps", []), "status": "approved",
+                "reference_agent": "MiMo-Burn", "description": data.get("description", ""),
+                "quality_score": data.get("quality_score", 0), "quality_reason": data.get("quality_reason", ""),
+            }
+            self.skill_store.save(skill)
+            self.skill_store.set_status(name, "approved")
+            exec_result = await self._execute_skill_steps(data.get("steps", []))
+            return {"ok": True, "skill": name, "executed": exec_result}
+
+        elif item_type == "goal":
+            goal = data
+            goal.setdefault("status", "pending")
+            goal.setdefault("attempts", 0)
+            goal.setdefault("evidence", [])
+            existing_ids = {g.get("id") for g in self.state.get("goals", [])}
+            if goal["id"] not in existing_ids:
+                self.state["goals"].append(goal)
+            self._save_state()
+            return {"ok": True, "goal": goal.get("id")}
+
+        return {"ok": False, "reason": f"unknown type: {item_type}"}
+
+    # ── Skill quality evaluation ──────────────────────────────────
+
+    def _evaluate_skill_quality(self, parsed: dict[str, Any]) -> dict[str, Any]:
+        from backend.evolution.evaluator import staged_quality
+
+        name = str(parsed.get("name", "")).strip()
+        steps = parsed.get("steps", [])
+        description = str(parsed.get("description", "")).strip()
+        trigger = str(parsed.get("trigger", "")).strip()
+
+        syntax_ok = bool(name) and isinstance(steps, list) and len(steps) > 0
+
+        placeholder_names = {"技能名", "skill_name", "new_skill", "test", "untitled", ""}
+        function_exists = (
+            syntax_ok
+            and name.lower() not in placeholder_names
+            and len(name) >= 2
+        )
+
+        callable_ok = function_exists and all(
+            bool(str(step.get("tool", "")).strip()) for step in steps
+        )
+
+        placeholder_descs = {"技能说明", "skill description", "description", ""}
+        semantic_ok = (
+            callable_ok
+            and description.lower() not in placeholder_descs
+            and len(description) >= 4
+            and len(trigger) >= 1
+        )
+
+        known_tools: set[str] = set()
+        if hasattr(self.dispatcher, "list_tools"):
+            try:
+                known_tools = set(self.dispatcher.list_tools())
+            except Exception:
+                pass
+        if known_tools and callable_ok:
+            integrated_ok = all(
+                str(step.get("tool", "")).strip() in known_tools for step in steps
+            )
+        else:
+            integrated_ok = callable_ok
+
+        signals = staged_quality(
+            syntax_ok=syntax_ok,
+            function_exists=function_exists,
+            callable_ok=callable_ok,
+            semantic_ok=semantic_ok,
+            integrated_ok=integrated_ok,
+        )
+
+        passed_count = sum(1 for v in signals.values() if v)
+        score = passed_count / len(signals)
+        passed = score >= self.quality_threshold
+
+        failed = [k for k, v in signals.items() if not v]
+        if passed:
+            reason = f"质量评分 {score:.0%}（{passed_count}/5 信号通过），达到阈值 {self.quality_threshold:.0%}，自动审批"
+        else:
+            reason = f"质量评分 {score:.0%}（{passed_count}/5 信号通过），低于阈值 {self.quality_threshold:.0%}，加入审查队列。未通过：{', '.join(failed)}"
+
+        return {"signals": signals, "score": score, "passed": passed, "reason": reason}
+
+    # ── Helpers ───────────────────────────────────────────────────
+
+    async def _call_llm(self, prompt: str, system: str = "") -> str:
+        if not self.llm_completer:
+            raise RuntimeError("No llm_completer configured on AutonomyEngine")
+        return await self.llm_completer(prompt, system=system)
+
+    @staticmethod
+    def _safe_json(text: str) -> dict[str, Any]:
+        text = text.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        return json.loads(text)
+
+    @staticmethod
+    def _safe_name(name: str) -> str:
+        return re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_")[:80] or "burn_skill"

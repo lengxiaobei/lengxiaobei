@@ -112,6 +112,62 @@ async def resolve_failure_pattern(pattern_id: str, resolution: str = "", rt=Depe
     return {"status": "resolved", "pattern_id": pattern_id}
 
 
+@router.post("/bulk-approve")
+async def bulk_approve(rt=Depends(runtime)) -> dict:
+    """Approve all pending skills at once (Hermes-style one-click cleanup).
+
+    Only approves skills that pass the quality gate. Skills that fail the gate
+    remain in the review queue.
+    """
+    pending = rt.skill_store.list(status="pending")
+    if not pending:
+        return {"approved": [], "skipped": [], "count": 0}
+
+    approved = []
+    skipped = []
+    for skill in pending:
+        name = skill.get("name")
+        if not name:
+            continue
+        # Re-evaluate quality gate
+        body = skill.get("body") or skill
+        steps = body.get("steps") or []
+        if not steps:
+            skipped.append({"name": name, "reason": "no steps"})
+            continue
+        if hasattr(rt.autonomy, "_evaluate_skill_quality"):
+            evaluation = rt.autonomy._evaluate_skill_quality({
+                "name": name,
+                "steps": steps,
+                "description": body.get("description", ""),
+                "trigger": body.get("trigger", ""),
+            })
+            if not evaluation.get("passed"):
+                skipped.append({"name": name, "reason": evaluation.get("reason", "quality gate failed")})
+                continue
+        rt.skill_store.review(name=name, status="approved", reviewer="bulk-approve", notes="Bulk approved via Hermes-style cleanup")
+        approved.append(name)
+
+    return {"approved": approved, "skipped": skipped, "count": len(approved)}
+
+
+@router.post("/auto-approve-all")
+async def auto_approve_all(rt=Depends(runtime)) -> dict:
+    """Force-approve ALL pending skills regardless of quality gate.
+
+    Use only for full cleanup. Logs the action for audit.
+    """
+    pending = rt.skill_store.list(status="pending")
+    approved = []
+    for skill in pending:
+        name = skill.get("name")
+        if not name:
+            continue
+        rt.skill_store.review(name=name, status="approved", reviewer="auto-approve-all", notes="Force approved via auto-approve-all endpoint")
+        approved.append(name)
+    return {"approved": approved, "count": len(approved)}
+
+
 @router.post("/{name}/execute")
 async def execute_skill(name: str, payload: dict | None = None, rt=Depends(runtime)) -> dict:
     fn = rt.tools.get("skill_execute")

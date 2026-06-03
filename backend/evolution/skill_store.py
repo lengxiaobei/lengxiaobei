@@ -24,25 +24,43 @@ class SkillStore:
         self.skills_dir.mkdir(parents=True, exist_ok=True)
         self.sqlite = sqlite
 
-    def save(self, skill: dict[str, Any], *, source_run_id: str | None = None) -> Path:
-        """保存 pending 技能草稿，局部参考 Hermes skill_store。"""
+    def save(self, skill: dict[str, Any], *, source_run_id: str | None = None, status: str | None = None) -> Path:
+        """保存技能。
+
+        Hermes 模式（默认）：通过质量门的技能直接 approved，不需人工审批。
+        设置 `SKILL_REQUIRE_APPROVAL=true` 可恢复人工审批模式。
+
+        注意：会就地修改调用方传入的 skill dict，确保 draft_skill 默认写入的
+        "status": "pending" 被覆盖后，调用方也能看到正确的最终状态。
+        """
         import time
 
         name = self._safe_name(str(skill.get("name") or "skill"))
-        skill = dict(skill)
-        now = time.time()
+
+        # Determine initial status: explicit > setting > caller default
+        if status is None:
+            try:
+                from backend.config import get_settings
+                require_approval = get_settings().skill_require_approval
+            except Exception:
+                require_approval = False
+            status = "pending" if require_approval else "approved"
+
+        # Mutate the caller's dict in place so callers see the authoritative status.
+        skill["status"] = status
         skill["name"] = name
+        now = time.time()
         skill.setdefault("created_at", now)
         skill["updated_at"] = now
         if source_run_id:
             skill["source_run_id"] = source_run_id
         path = self.skills_dir / f"{name}.yaml"
-        body = "# Reference: Hermes skill-store; pending by default for human review\n"
+        body = f"# Reference: Hermes-style skill-store; status={status}\n"
         body += json.dumps(skill, ensure_ascii=False, indent=2)
         path.write_text(body, encoding="utf-8")
         if self.sqlite:
             try:
-                self.sqlite.upsert_skill(name, str(skill.get("trigger") or "manual"), skill, str(skill.get("status") or "pending"))
+                self.sqlite.upsert_skill(name, str(skill.get("trigger") or "manual"), skill, status)
             except Exception:
                 logger.exception("Failed to upsert skill %s to SQLite", name)
         return path

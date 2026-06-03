@@ -44,20 +44,25 @@ async def list_mcp_tools(rt=Depends(runtime)) -> dict:
 
 @router.post("/connect")
 async def connect_server(name: str, rt=Depends(runtime)) -> dict:
-    """Connect to a specific MCP server."""
+    """Connect to a specific MCP server and register its tools."""
     if not rt.mcp_manager:
         return {"error": "MCP manager not available"}
     ok = await rt.mcp_manager.connect_server(name)
+    if ok:
+        from backend.core.runtime_factory import _register_mcp_tools
+        _register_mcp_tools(rt.mcp_manager, rt.tools)
     return {"ok": ok, "server": name}
 
 
 @router.post("/connect-all")
 async def connect_all(rt=Depends(runtime)) -> dict:
-    """Connect to all registered MCP servers."""
+    """Connect to all registered MCP servers and register their tools."""
     if not rt.mcp_manager:
         return {"error": "MCP manager not available"}
     results = await rt.mcp_manager.connect_all()
-    return {"results": results}
+    from backend.core.runtime_factory import _register_mcp_tools
+    _register_mcp_tools(rt.mcp_manager, rt.tools)
+    return {"results": results, "tools_registered": len(rt.mcp_manager.get_tools())}
 
 
 @router.post("/call-tool")

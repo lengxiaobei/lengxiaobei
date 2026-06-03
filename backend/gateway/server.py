@@ -35,11 +35,14 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _start_scheduler() -> None:
         runtime.scheduler.start()
-        # Initialize MCP connections
+        # Initialize MCP connections and register discovered tools
         if runtime.mcp_manager:
             try:
                 from backend.tools.mcp_client import init_mcp
+                from backend.core.runtime_factory import _register_mcp_tools
                 await init_mcp()
+                _register_mcp_tools(runtime.mcp_manager, runtime.tools)
+                runtime.logger.info("MCP tools registered: %d", len(runtime.mcp_manager.get_tools()))
             except Exception as exc:
                 runtime.logger.warning("Failed to initialize MCP connections on startup: %s", exc, exc_info=True)
 
@@ -152,11 +155,11 @@ def create_app() -> FastAPI:
                         "type": "chat.response",
                         "payload": {
                             "text": reply_text,
+                            "plan": result.get("plan"),
                             "tool_calls": tool_calls,
-                            "recall_count": len(recall),
-                            "goals_updated": False,
+                            "iterations": result.get("iterations", 0),
                             "elapsed_ms": result.get("elapsed_ms", 0),
-                            "runtime": result.get("plan", {}).get("intent", "unknown"),
+                            "run_id": result.get("run_id", ""),
                         },
                     }
                 )

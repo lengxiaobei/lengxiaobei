@@ -10,7 +10,8 @@ from backend.tools.registry import ToolRegistry
 from backend.utils.logger import get_logger
 
 
-def test_reflector_generates_pending_skill_from_trace(tmp_path: Path):
+def test_reflector_auto_approves_skill_from_trace(tmp_path: Path):
+    """Hermes-style: skills are auto-approved when the quality gate passes."""
     sqlite = SQLiteBackend(tmp_path / "agent.db")
     memory = MemoryTree(sqlite)
     skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
@@ -29,7 +30,28 @@ def test_reflector_generates_pending_skill_from_trace(tmp_path: Path):
     assert reflection["status"] == "recorded"
     assert reflection["draft_skill"] is not None
     assert reflection["skipped_reason"] is None
+    # Hermes mode default: auto-approve, no manual review needed
+    assert skills.list()[0]["status"] == "approved"
+
+
+def test_reflector_pending_when_approval_required(tmp_path: Path, monkeypatch):
+    """When SKILL_REQUIRE_APPROVAL is set, skills stay pending for human review."""
+    from backend.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setenv("SKILL_REQUIRE_APPROVAL", "true")
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+    memory = MemoryTree(sqlite)
+    skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
+    tools = ToolRegistry(tmp_path, memory=memory, skill_store=skills)
+    dispatcher = Dispatcher(tools, get_logger("test"), sqlite=sqlite)
+    reflector = Reflector(tmp_path, memory, get_logger("test"), dispatcher=dispatcher, skill_store=skills)
+
+    # Save a skill directly with approval required
+    from backend.evolution.skill_gen import draft_skill
+    skill = draft_skill(name="test_skill", trigger="manual", steps=[{"tool": "system_status", "args": {}}])
+    path = skills.save(skill)
     assert skills.list()[0]["status"] == "pending"
+    get_settings.cache_clear()
 
 
 def test_reflector_skips_when_no_successful_trace(tmp_path: Path):

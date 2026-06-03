@@ -1,4 +1,4 @@
-import { Check, Play, Plus, X, TrendingDown, AlertTriangle, Code2, FileText } from "lucide-react";
+import { Check, CheckCircle2, Play, Plus, X, TrendingDown, AlertTriangle, Code2, FileText, Zap } from "lucide-react";
 import { FormEvent, useEffect, useState, useCallback } from "react";
 import { apiJson } from "../api/client";
 import { useSkillStore } from "../stores/skillStore";
@@ -74,6 +74,29 @@ export function SkillsPage() {
     setDemoting(false);
   }
 
+  const [bulkApproving, setBulkApproving] = useState(false);
+  async function onBulkApprove(force: boolean = false) {
+    setBulkApproving(true);
+    try {
+      const apiBase = useSystemStore.getState().apiBase;
+      const endpoint = force ? "/api/skills/auto-approve-all" : "/api/skills/bulk-approve";
+      const data = await apiJson<{ count?: number; approved?: string[]; skipped?: {name: string; reason: string}[] }>(endpoint, { method: "POST" }, apiBase);
+      const count = data.count || 0;
+      const skipped = data.skipped || [];
+      if (count > 0) {
+        setLastResult(`已批量审批 ${count} 个待审技能${skipped.length > 0 ? `，跳过 ${skipped.length} 个` : ""}`);
+      } else if (skipped.length > 0) {
+        setLastResult(`没有可审批的技能；${skipped.length} 个因质量门被跳过`);
+      } else {
+        setLastResult("没有待审批的技能");
+      }
+      await load();
+    } catch (err) {
+      setLastResult(`批量审批失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    setBulkApproving(false);
+  }
+
   async function runSkill(skillName: string) {
     setExecuting(skillName);
     try {
@@ -143,6 +166,16 @@ export function SkillsPage() {
               <button className="btn-sm" onClick={onAutoDemote} disabled={demoting}>
                 <TrendingDown size={14} /> {demoting ? "降权中..." : "自动降权"}
               </button>
+              {pendingCount > 0 && (
+                <>
+                  <button className="btn-sm" onClick={() => onBulkApprove(false)} disabled={bulkApproving} title="按质量门批量审批">
+                    <CheckCircle2 size={14} /> {bulkApproving ? "审批中..." : `批量审批 (${pendingCount})`}
+                  </button>
+                  <button className="btn-sm" onClick={() => onBulkApprove(true)} disabled={bulkApproving} title="跳过质量门强制全部通过" style={{ color: "#ff9d4d" }}>
+                    <Zap size={14} /> 强制全部
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

@@ -398,6 +398,8 @@ class BrainHooks:
 
     def _make_skill_callable(self, name: str, steps: list[dict]) -> Callable:
         """Create a callable wrapper that executes skill steps through dispatcher."""
+        skill_store = self.skill_store
+        skill_name = name
 
         async def _execute(args: dict[str, Any] | None = None) -> dict[str, Any]:
             results = []
@@ -415,10 +417,27 @@ class BrainHooks:
                     obs = await dispatcher.dispatch(tool, step_args)
                     results.append(obs)
                     if not obs.get("ok"):
+                        # Record failure and return
+                        if skill_store:
+                            try:
+                                skill_store.record_result(skill_name, False)
+                            except Exception:
+                                pass
                         return {"ok": False, "error": f"step failed: {tool}", "results": results}
                 except Exception as exc:
+                    if skill_store:
+                        try:
+                            skill_store.record_result(skill_name, False)
+                        except Exception:
+                            pass
                     return {"ok": False, "error": str(exc), "results": results}
 
+            # Record success
+            if skill_store:
+                try:
+                    skill_store.record_result(skill_name, True)
+                except Exception:
+                    pass
             return {"ok": True, "results": results}
 
         _execute.__name__ = name

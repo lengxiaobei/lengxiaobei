@@ -1,20 +1,46 @@
-"""Task planner and conversation commander.
+"""Unified commander — the single conversation handler for LengXiaobei.
+
+Replaces the split Commander + AgentLoop architecture with a single
+Hermes-style loop:
+
+    message → intent routing → [static reply | multi-turn LLM loop] → memory → response
+
+Static intents (greeting, capability, etc.) get deterministic replies.
+Everything else enters a multi-turn loop where the LLM calls tools,
+sees results, and iterates until done.
 
 参考来源：
 - OpenClaw：Gateway 将多渠道消息交给 Commander，Commander 规划再交给 Dispatcher。
 - OpenHuman：规划前先检索长期记忆，把记忆树作为上下文血脉。
-- Hermes：把成功/失败轨迹写入记忆，供后续 reflector/skill_gen 生成技能。
+- Hermes：单循环 — 感知→思考→行动→反思→技能沉淀。
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import inspect
+import json
 import re
+import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from backend.config import PROJECT_ROOT, get_settings
-from backend.core.llm.ollama import chat as ollama_chat
+from backend.core.agent_types import (
+    AgentConfig, Phase, RunState, ToolSpec, TurnResult,
+    TOOL_CALL_RE, XML_TOOL_CALL_RE, LEGACY_FUNCTION_TOOL_CALL_RE,
+    TOOL_RESULT_TEMPLATE, PHASE_TRANSITIONS,
+)
 from backend.core.llm import claude_adapter
+
+
+class LLMCallFailedError(Exception):
+    """Raised when the LLM completer call fails."""
+
+    def __init__(self, message: str, original_error: Exception | None = None) -> None:
+        super().__init__(message)
+        self.original_error = original_error
 
 
 @dataclass
@@ -27,16 +53,66 @@ class TaskPlan:
     reason: str
 
 
-class Commander:
-    """把用户输入翻译成计划、工具调用和最终回复。"""
+# Intents that always get deterministic replies (never enter LLM loop)
+DETERMINISTIC_INTENTS = {
+    "greeting", "capability", "self_capability", "self_activity",
+    "terminal_interaction", "ui_optimization", "reference_gap",
+    "model_info", "gateway_restart", "local_agents",
+    "self_evolve", "autonomy_tick",
+}
 
-    def __init__(self, dispatcher: Any, memory: Any, logger: Any, user_profile: Any | None = None, agent_loop: Any | None = None, autonomy: Any | None = None):
+
+
+def _is_tool_failure(obs: dict[str, Any]) -> bool:
+    """Check if a tool observation represents a failure."""
+    result = obs.get("result", {})
+    return isinstance(result, dict) and bool(result.get("error"))
+
+
+class Commander:
+    """Unified conversation handler with integrated multi-turn agent loop."""
+
+    def __init__(
+        self,
+        dispatcher: Any,
+        memory: Any,
+        logger: Any,
+        *,
+        user_profile: Any | None = None,
+        autonomy: Any | None = None,
+        tools: dict[str, Any] | None = None,
+        tool_registry: Any | None = None,
+        llm_completer: Any = None,
+        brain_hooks: Any = None,
+        trace_backend: Any = None,
+        context_compressor: Any = None,
+        fact_extractor: Any = None,
+        config: AgentConfig | None = None,
+    ):
         self.dispatcher = dispatcher
         self.memory = memory
-        self.logger = logger
+        self.logger = logger or logging.getLogger("commander")
         self.user_profile = user_profile
-        self.agent_loop = agent_loop
         self.autonomy = autonomy
+
+        # Agent loop infrastructure
+        self.tool_registry = tool_registry
+        self.tools: dict[str, Any] = tools or {}
+        self.tool_specs: dict[str, ToolSpec] = {}
+        self.llm_completer = llm_completer
+        self.brain_hooks = brain_hooks
+        self.trace = trace_backend
+        self.context_compressor = context_compressor
+        self.fact_extractor = fact_extractor
+        self.config = config or AgentConfig()
+
+        # Session state
+        self._turn_count: int = 0
+        self._active_goals: list[dict[str, Any]] = []
+
+        # System prompt cache (stable tier — rebuilt only when tools change)
+        self._cached_prompt_stable: str = ""
+        self._cached_tool_count: int = 0
 
     async def handle_message(
         self,
@@ -44,32 +120,102 @@ class Commander:
         channel: str = "web",
         session_context: str = "",
     ) -> dict[str, Any]:
-        """处理单轮消息。
+        """处理单轮消息 — 唯一入口。
 
-        局部参考：OpenHuman 的"对话即记忆节点"；Hermes 的"执行轨迹可回放"。
+        静态意图直接回复；其他进入 Hermes 风格多轮 LLM 循环。
         """
+        started = time.time()
+        self._turn_count += 1
+
+        # 1. Write user message to memory
         self.memory.add_node(
             content=text,
             node_type="conversation",
-            metadata={"role": "user", "channel": channel},
+            metadata={"role": "user", "channel": channel, "turn": self._turn_count},
             summary=text[:120],
         )
+
+        # 1.5. Process user feedback → adjust autonomy goals
+        self._process_user_feedback(text)
+
+        # 2. Recall relevant memory
         recall = self._recall_context(text)
+
+        # 3. BrainHooks refresh
+        if self.brain_hooks:
+            self.brain_hooks.bind_tool_catalog(self.tools)
+            new_skills = self.brain_hooks.refresh_skills()
+            if new_skills:
+                for skill_name, skill_fn in new_skills.items():
+                    self.register_tool(skill_name, skill_fn, category="dynamic_skill",
+                                       description=f"动态进化技能: {skill_name}")
+
+        # 4. Intent routing
         plan = self._plan(text, session_context=session_context)
-        observation = None
         settings = get_settings()
 
-        # Agent Loop path — multi-turn tool-calling for complex requests
-        # This is LengXiaobei's OWN ability: read → plan → edit → verify → fix
-        # Works with ANY configured LLM (Ollama, token-plan, anthropic, etc.)
-        if self._should_use_agent_loop(plan, settings):
-            result = await self._agent_loop_reply(text, channel)
-            return result
+        # 5. Dispatch
+        tool_obs: list[dict[str, Any]] = []
+        if plan.intent in DETERMINISTIC_INTENTS:
+            # Truly static intents get deterministic replies without LLM
+            reply, observation = await self._deterministic_dispatch(plan, text, recall, session_context)
+            tool_calls = []
+            iterations = 0
+            run_id = ""
+        else:
+            # Everything else enters the multi-turn LLM loop — the model
+            # decides what tools to use via the system prompt.
+            reply, tool_calls, iterations, run_id, tool_obs = await self._run_llm_loop(
+                text, recall, channel, session_context,
+            )
+            observation = None
 
-        if plan.tool:
-            observation = await self.dispatcher.dispatch(plan.tool, plan.args)
-            reply = self._summarize_tool_result(text, observation)
-        elif plan.intent == "greeting":
+        reply = self._sanitize_assistant_reply(reply, text)
+
+        # 6. Write assistant reply to memory
+        self.memory.add_node(
+            content=reply,
+            node_type="conversation",
+            metadata={"role": "assistant", "channel": channel, "intent": plan.intent,
+                       "tool_calls": tool_calls, "iterations": iterations},
+            summary=reply[:120],
+        )
+
+        # 7. Extract facts (synchronous — results feed into reflection)
+        extracted_facts = []
+        if self.fact_extractor and reply:
+            try:
+                extracted_facts = await self.fact_extractor.maybe_extract(text, reply[:1000])
+            except Exception:
+                pass
+
+        # 8. Post-interaction reflection → close the loop
+        #    Analyze tool observations, detect patterns, evolve skills if needed.
+        all_observations = tool_obs if observation is None else [{"tool": plan.tool, "result": observation}]
+        reflection = await self._post_interaction_reflect(
+            text, reply, plan, all_observations, extracted_facts,
+        )
+
+        elapsed_ms = (time.time() - started) * 1000
+        return {
+            "text": reply,
+            "plan": asdict(plan),
+            "observation": observation,
+            "recall": recall,
+            "tool_calls": tool_calls,
+            "iterations": iterations,
+            "elapsed_ms": elapsed_ms,
+            "run_id": run_id,
+            "reflection": reflection,
+        }
+
+    async def _deterministic_dispatch(
+        self, plan: TaskPlan, text: str, recall: list[dict[str, Any]], session_context: str,
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Handle deterministic intents and single-tool dispatch."""
+        observation = None
+
+        if plan.intent == "greeting":
             reply = self._greeting_reply()
         elif plan.intent == "capability":
             reply = self._capability_reply()
@@ -87,20 +233,1122 @@ class Commander:
             reply = self._model_info_reply()
         elif plan.intent == "gateway_restart":
             reply = self._gateway_restart_reply()
-        elif plan.intent == "code_modification":
-            reply = self._code_modification_reply(text, observation)
+        elif plan.intent == "self_evolve":
+            reply = await self._self_evolve_reply()
+        elif plan.intent == "autonomy_tick":
+            reply = await self._autonomy_tick_reply()
         else:
-            system = self._system_prompt(recall, session_context=session_context)
-            reply = await ollama_chat(text, system=system)
-        reply = self._sanitize_assistant_reply(reply, text)
+            # Should not reach here — all non-deterministic intents go to LLM loop
+            reply = self._greeting_reply()
 
-        self.memory.add_node(
-            content=reply,
-            node_type="conversation",
-            metadata={"role": "assistant", "channel": channel, "intent": plan.intent},
-            summary=reply[:120],
+        return reply, observation
+
+    # ------------------------------------------------------------------
+    # Multi-turn agent loop (migrated from AgentLoop)
+    # ------------------------------------------------------------------
+
+    async def _run_llm_loop(
+        self,
+        text: str,
+        recall: list[dict[str, Any]],
+        channel: str,
+        session_context: str,
+    ) -> tuple[str, list[dict[str, Any]], int, str, list[dict[str, Any]]]:
+        """Run the multi-turn LLM loop.
+
+        The model calls tools, sees results, and iterates until it produces
+        a final text reply with no tool calls.  Phase transitions are soft
+        guidance — the model decides when to stop.
+
+        Returns (final_reply, tool_calls, iterations, run_id, tool_observations).
+        """
+        started = time.time()
+        state = RunState(phase=Phase.DIAGNOSE, max_phase_failures=self.config.max_phase_failures)
+
+        # Trace: start run
+        if self.trace:
+            state.run_id = self.trace.trace_start_run(text, channel)
+
+        state.conversation = [{"role": "user", "content": text}]
+        llm_response = ""
+
+        while state.round_num < self.config.max_tool_rounds:
+            state.round_num += 1
+
+            # Preflight: compress context if too many messages or tokens
+            should_compress = False
+            if self.context_compressor:
+                if len(state.conversation) > 10:
+                    should_compress = True
+                elif self._estimate_conversation_tokens(state.conversation) > 8000:
+                    should_compress = True
+            if should_compress:
+                state.conversation = await self.context_compressor.maybe_compress(state.conversation)
+
+            # Build system prompt
+            system_prompt = self._build_agent_system_prompt(recall, phase=state.phase, state=state, session_context=session_context)
+
+            # Call LLM with error classification and recovery
+            llm_call_failed = False
+            llm_response = ""
+            for _attempt in range(3):  # Max 3 retries for recoverable errors
+                try:
+                    llm_response = await self._call_llm(state.conversation, system_prompt)
+                    break  # Success
+                except LLMCallFailedError as exc:
+                    from backend.core.llm.error_classifier import classify_api_error
+                    classified = classify_api_error(exc.original_error or exc, 0)
+                    self.logger.warning(
+                        "LLM call failed (attempt %d): %s — %s",
+                        _attempt + 1, classified.reason.value, classified.message[:100],
+                    )
+
+                    if classified.should_compress and self.context_compressor:
+                        # Context overflow — compress and retry
+                        self.logger.info("Triggering context compression due to %s", classified.reason.value)
+                        state.conversation = await self.context_compressor.maybe_compress(state.conversation)
+                        system_prompt = self._build_agent_system_prompt(recall, phase=state.phase, state=state, session_context=session_context)
+                        continue
+
+                    if classified.retryable and classified.retry_after_seconds > 0:
+                        await asyncio.sleep(min(classified.retry_after_seconds, 30))
+                        continue
+
+                    if not classified.retryable:
+                        llm_call_failed = True
+                        break
+
+                    llm_call_failed = True
+                    break
+
+            # Handle empty response
+            if not llm_response:
+                if state.round_num == 1 and state.tool_observations:
+                    # Had tool results but model returned empty — ask for summary
+                    summary_conv = list(state.conversation)
+                    summary_conv.append({"role": "user", "content": "请基于上方工具执行结果，用中文给出简洁的总结和结论。"})
+                    try:
+                        retry = await self._call_llm(summary_conv, system_prompt)
+                    except LLMCallFailedError:
+                        retry = ""
+                    if retry and retry.strip():
+                        state.final_reply = retry.strip()
+                        break
+                state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
+                if not state.final_reply:
+                    state.final_reply = "模型调用失败，请稍后重试。" if llm_call_failed else "模型返回了空内容。"
+                break
+
+            # Parse tool calls
+            tool_calls = self._parse_tool_calls(llm_response)
+
+            # Trace: record step
+            step_id = ""
+            if self.trace and state.run_id:
+                step_id = self.trace.trace_add_step(
+                    state.run_id, state.round_num,
+                    phase=state.phase.value,
+                    tool_calls_count=len(tool_calls),
+                )
+
+            # ── No tool calls → model produced a text reply ──────────
+            if not tool_calls:
+                state.final_reply = self._strip_tool_tags(llm_response)
+
+                # If we already have tool results, the model's text reply IS the answer — done
+                if state.tool_observations:
+                    break
+
+                # No tool results yet — model replied without using tools.
+                # For first round, this is fine (greeting, chat, etc.) — done.
+                if state.round_num == 1:
+                    break
+
+                # Subsequent round with no tools and no prior results — done
+                break
+
+            # ── Model emitted tool calls — record its reasoning ───────
+            # IMPORTANT: Append the assistant's tool-call turn so the model
+            # sees its own reasoning on the next iteration.
+            state.conversation.append({"role": "assistant", "content": llm_response})
+
+            # ── Execute tool calls (parallel when safe) ───────────────
+            # Mutating tools must be sequential; read-only tools can run in parallel.
+            MUTATING_TOOLS = {"shell_exec", "filesystem_write", "filesystem_edit", "filesystem_delete", "filesystem_append"}
+            tool_results_text = ""
+            has_failures = False
+
+            # Split into sequential groups: mutating tools block, read-only tools parallel
+            async def _exec_one(tc: dict) -> tuple[dict, Any, bool, float]:
+                """Execute a single tool call and return (tc, result, ok, elapsed_ms)."""
+                started = time.time()
+                result = await self._execute_tool(tc["name"], tc["args"])
+                elapsed = (time.time() - started) * 1000
+                ok = not (isinstance(result, dict) and result.get("error"))
+                return tc, result, ok, elapsed
+
+            # Group consecutive read-only calls for parallel execution
+            groups: list[list[dict]] = []
+            current_group: list[dict] = []
+            for tc in tool_calls:
+                if tc["name"] in MUTATING_TOOLS:
+                    if current_group:
+                        groups.append(current_group)
+                        current_group = []
+                    groups.append([tc])  # Mutating tool runs alone
+                else:
+                    current_group.append(tc)
+            if current_group:
+                groups.append(current_group)
+
+            for group in groups:
+                if len(group) == 1:
+                    # Single tool — execute directly
+                    results = [await _exec_one(group[0])]
+                else:
+                    # Multiple read-only tools — execute in parallel
+                    results = await asyncio.gather(*[_exec_one(tc) for tc in group])
+
+                for tc, result, ok, tool_elapsed in results:
+                    state.all_tool_calls.append(tc)
+
+                    if not ok:
+                        has_failures = True
+                        state.record_failure()
+
+                    # Trace
+                    if self.trace and state.run_id:
+                        error_msg = str(result.get("error", "")) if (not ok and isinstance(result, dict)) else ""
+                        self.trace.trace_add_tool_call(
+                            state.run_id, tc["name"], tc["args"], result,
+                            step_id=step_id, ok=ok, error=error_msg,
+                            elapsed_ms=tool_elapsed,
+                        )
+                        if not ok and error_msg:
+                            try:
+                                self.trace.record_failure_pattern(
+                                    pattern=f"tool:{tc['name']}:{error_msg[:100]}",
+                                    tool=tc["name"], error_signature=error_msg[:200],
+                                )
+                            except Exception:
+                                pass
+
+                    # BrainHooks
+                    if self.brain_hooks:
+                        await self.brain_hooks.on_tool_result(tc["name"], tc["args"], result, tool_elapsed, ok)
+                        if not ok:
+                            error_text = str(result.get("error", "unknown")) if isinstance(result, dict) else str(result)
+                            recovery = await self.brain_hooks.on_tool_failure(tc["name"], tc["args"], error_text)
+                            if recovery and recovery.retry_ok:
+                                result = recovery.retry_result
+                                ok = True
+                                has_failures = False
+
+                    state.tool_observations.append({"tool": tc["name"], "args": tc["args"], "result": result})
+
+                    # Guardrail: record tool call and check for stuck loops
+                    state.record_tool_call(tc["name"], tc["args"], ok)
+
+                    result_text = json.dumps(result, ensure_ascii=False, default=str)
+                    if len(result_text) > 4000:
+                        result_text = result_text[:4000] + "\n... (truncated)"
+                    tool_results_text += TOOL_RESULT_TEMPLATE.format(name=tc["name"], result=result_text) + "\n"
+
+            # Guardrail: check if model is stuck
+            stuck_msg = state.check_stuck()
+            if stuck_msg:
+                tool_results_text += f"\n⚠️ {stuck_msg}\n"
+
+            # ── Feed tool results back as user message ────────────────
+            # Keep tool results clean — no phase-transition nudges mixed in.
+            # The system prompt already guides the model on what to do next.
+            state.conversation.append({"role": "user", "content": tool_results_text})
+
+            # Soft phase transition (doesn't inject extra messages)
+            if has_failures and state.phase == Phase.VERIFY:
+                if state.should_force_reflect:
+                    exploration = await self._explore_when_stuck(text, state.tool_observations)
+                    state.transition(Phase.REFLECT)
+                else:
+                    state.transition(Phase.DIAGNOSE)
+            elif not has_failures and state.phase == Phase.VERIFY:
+                state.transition(Phase.REFLECT)
+            else:
+                next_phase = PHASE_TRANSITIONS.get(state.phase, Phase.EXECUTE)
+                state.transition(next_phase)
+
+        # Finalize
+        if not state.final_reply:
+            state.final_reply = self._strip_tool_tags(llm_response) if llm_response else ""
+        if not state.final_reply:
+            state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
+        if not state.final_reply:
+            state.final_reply = "模型接口已连通，但最终回复为空。"
+        state.final_reply = state.final_reply.strip()
+
+        # Trace: finish run
+        elapsed_ms = (time.time() - started) * 1000
+        if self.trace and state.run_id:
+            status = "completed" if not state.failure_count else "completed_with_errors"
+            self.trace.trace_finish_run(
+                state.run_id, status=status, final_reply=state.final_reply[:500],
+                total_tool_calls=len(state.all_tool_calls), total_steps=state.round_num,
+                elapsed_ms=elapsed_ms,
+            )
+            if state.failure_count > 0:
+                self.trace.trace_add_reflection(
+                    state.run_id,
+                    diagnosis=f"任务完成但有 {state.failure_count} 个工具调用失败",
+                    kind="auto", trigger="tool_failure",
+                    lesson=f"共 {len(state.all_tool_calls)} 次工具调用，{state.failure_count} 次失败",
+                )
+
+        return state.final_reply, state.all_tool_calls, state.round_num, state.run_id, state.tool_observations
+
+    # ── User feedback → goal adjustment ───────────────────────────
+
+    def _process_user_feedback(self, text: str) -> None:
+        """Detect feedback signals in user messages and adjust autonomy goals."""
+        if not self.autonomy or not hasattr(self.autonomy, "state"):
+            return
+
+        goals = self.autonomy.state.get("goals", [])
+        if not goals:
+            return
+
+        compact = text.strip().lower()
+
+        # Negative feedback signals
+        negative = any(kw in compact for kw in (
+            "不好", "不对", "不行", "错了", "重来", "重新", "不是这样",
+            "不满意", "没用", "太差", "垃圾", "不对劲", "有问题",
+            "wrong", "bad", "not right", "try again", "redo",
+        ))
+
+        # Positive feedback signals
+        positive = any(kw in compact for kw in (
+            "好", "对", "不错", "很好", "完美", "可以", "厉害",
+            "就这样", "没问题", "满意", "棒", "优秀",
+            "good", "great", "perfect", "nice", "awesome",
+        ))
+
+        if not negative and not positive:
+            return
+
+        # Find the most recently active goal (last one with evidence)
+        target = None
+        for g in reversed(goals):
+            if g.get("evidence"):
+                target = g
+                break
+        if not target:
+            target = goals[0]
+
+        # Adjust priority
+        if negative:
+            target["priority"] = max(1, target.get("priority", 100) - 5)
+            signal = "negative"
+        else:
+            target["priority"] = min(200, target.get("priority", 100) + 2)
+            signal = "positive"
+
+        # Record feedback as evidence
+        target.setdefault("evidence", []).append({
+            "ts": time.time(),
+            "source": "user_feedback",
+            "signal": signal,
+            "message": text[:200],
+        })
+        target["evidence"] = target["evidence"][-20:]
+
+    # ── Autonomous exploration when stuck ─────────────────────────
+
+    async def _explore_when_stuck(
+        self, user_text: str, tool_observations: list[dict[str, Any]],
+    ) -> str:
+        """When the agent loop is stuck (VERIFY fails repeatedly), trigger
+        an autonomy tick to explore solutions and return the findings."""
+        if not self.autonomy or not hasattr(self.autonomy, "tick"):
+            return ""
+
+        try:
+            # Summarize what failed for the exploration context
+            failures = [obs for obs in tool_observations if _is_tool_failure(obs)]
+            failure_summary = "; ".join(
+                f"{obs.get('tool', '?')}: {obs.get('result', {}).get('error', '?')}"
+                for obs in failures[-3:]
+            )
+            reason = f"stuck:user_task={user_text[:100]}:failures={failure_summary[:200]}"
+
+            result = await self.autonomy.tick(reason, force=True)
+            if result.get("status") == "skipped":
+                return ""
+
+            # Extract useful findings
+            parts = []
+            goal = result.get("goal", {})
+            if goal:
+                parts.append(f"探索目标: {goal.get('id', '?')}")
+
+            learning = result.get("learning", [])
+            for item in learning[:2]:
+                summary = item.get("summary", "")
+                if summary:
+                    parts.append(f"学习: {summary[:150]}")
+
+            reflection = result.get("reflection", "")
+            if reflection:
+                parts.append(f"反思: {reflection[:200]}")
+
+            checks = result.get("checks", {})
+            if checks:
+                parts.append(f"检查: {'通过' if checks.get('ok') else '失败'}")
+
+            return "\n".join(parts) if parts else ""
+        except Exception as exc:
+            self.logger.debug("explore_when_stuck failed: %s", exc)
+            return ""
+
+    # ── Post-interaction reflection (closes the loop) ─────────────
+
+    async def _post_interaction_reflect(
+        self,
+        user_text: str,
+        reply: str,
+        plan: Any,
+        tool_observations: list[dict[str, Any]],
+        extracted_facts: list[Any],
+    ) -> dict[str, Any]:
+        """Post-interaction reflection — closes the loop.
+
+        1. Analyze tool observations from this interaction
+        2. Check recent memory for repeated failure patterns
+        3. If repeated failures → force skill evolution (skip LLM ask)
+        4. Otherwise → LLM decides if a skill is worth creating
+        5. Update autonomy goal evidence with interaction outcome
+        """
+        result: dict[str, Any] = {"ok": True}
+
+        # Only reflect when tools were actually used
+        if not tool_observations:
+            return {"skipped": True, "reason": "no tool observations"}
+
+        failures = [obs for obs in tool_observations if _is_tool_failure(obs)]
+        successes = [obs for obs in tool_observations if not _is_tool_failure(obs)]
+
+        # Skip reflection when everything succeeded and there are few observations
+        if not failures and len(successes) <= 1:
+            return {"skipped": True, "reason": "trivial success"}
+
+        # ── Check for repeated failure patterns in recent memory ──
+        repeated = self._check_repeated_failures(failures)
+
+        if repeated:
+            # Known repeated failure → force skill evolution without asking LLM
+            self.logger.info("repeated failure pattern detected: %s", repeated)
+            proposal = {
+                "should_create_skill": True,
+                "skill_name": f"fix_{repeated['tool']}_failure",
+                "skill_trigger": f"{repeated['tool']} 失败时自动修复",
+                "skill_description": f"处理 {repeated['tool']} 的 {repeated['error_type']} 错误",
+                "skill_steps": repeated.get("fix_steps", []),
+                "reason": f"重复失败模式：{repeated['tool']} 连续 {repeated['count']} 次 {repeated['error_type']}",
+            }
+            if proposal["skill_steps"]:
+                result = await self._evolve_and_register_skill(proposal, failures)
+            else:
+                # Can't auto-fix, but record the pattern
+                result = {"ok": True, "created_skill": False, "reason": f"repeated failure: {repeated['tool']}:{repeated['error_type']}", "pattern": repeated}
+        elif failures and self.llm_completer:
+            # New failure → ask LLM if a skill would help
+            result = await self._llm_reflect_on_failures(user_text, reply, tool_observations, failures)
+        elif len(successes) > 2 and self.llm_completer:
+            # Many successes → ask LLM if we can generalize into a skill
+            result = await self._llm_reflect_on_successes(user_text, reply, tool_observations)
+
+        # ── Update autonomy goal evidence ──
+        self._update_goal_evidence(plan, tool_observations, failures)
+
+        # ── Periodic skill auto-demotion ──
+        self._maybe_auto_demote_skills()
+
+        return result
+
+    def _maybe_auto_demote_skills(self) -> None:
+        """Run auto-demotion every 10 interactions to clean up failing skills."""
+        if not self.autonomy or not hasattr(self.autonomy, "skill_store"):
+            return
+        if self._turn_count % 10 != 0:
+            return
+        try:
+            demoted = self.autonomy.skill_store.auto_demote(min_uses=3, min_success_rate=30.0)
+            if demoted:
+                self.logger.info("auto-demoted %d skills: %s", len(demoted), demoted)
+        except Exception as exc:
+            self.logger.debug("auto_demote failed: %s", exc)
+
+    def _check_repeated_failures(self, failures: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Check recent memory for repeated failure patterns matching current failures."""
+        if not failures or not self.memory:
+            return None
+
+        for obs in failures:
+            tool_name = obs.get("tool", "")
+            result = obs.get("result", {})
+            error = result.get("error", "") if isinstance(result, dict) else ""
+            if not tool_name or not error:
+                continue
+
+            # Search memory for recent failures with the same tool
+            try:
+                recent = self.memory.search(f"error {tool_name}", limit=10, node_types=["micro_reflection"])
+            except Exception:
+                continue
+
+            match_count = 0
+            for node in recent:
+                meta = node.get("metadata", {})
+                if meta.get("tool") == tool_name and not meta.get("ok"):
+                    match_count += 1
+
+            if match_count >= 2:
+                return {
+                    "tool": tool_name,
+                    "error_type": error[:100],
+                    "count": match_count + 1,  # +1 for current failure
+                    "fix_steps": [],  # Can't auto-generate fix steps without LLM
+                }
+
+        return None
+
+    async def _llm_reflect_on_failures(
+        self,
+        user_text: str,
+        reply: str,
+        observations: list[dict[str, Any]],
+        failures: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Ask LLM if failures warrant creating a skill."""
+        obs_summary = []
+        for obs in observations[-5:]:
+            name = obs.get("tool", "unknown")
+            result = obs.get("result", {})
+            ok = not (isinstance(result, dict) and result.get("error"))
+            status = "ok" if ok else f"error: {result.get('error', 'unknown')}"
+            obs_summary.append(f"- {name}: {status}")
+
+        prompt = (
+            "分析以下交互中的工具调用结果，判断是否值得创建一个新技能来改善未来的表现。\n\n"
+            f"用户请求：{user_text[:300]}\n"
+            f"回复摘要：{reply[:300]}\n"
+            f"工具调用结果：\n" + "\n".join(obs_summary) + "\n\n"
+            "返回 JSON（只返回 JSON）：\n"
+            '{"should_create_skill": false}\n'
+            '或\n'
+            '{"should_create_skill": true, "skill_name": "技能名", "skill_trigger": "触发条件", '
+            '"skill_description": "技能说明", "skill_steps": [{"tool": "工具名", "args": {}}], '
+            '"reason": "创建原因"}'
         )
-        return {"text": reply, "plan": asdict(plan), "observation": observation, "recall": recall}
+
+        try:
+            response = await self.llm_completer(prompt, system=(
+                "你是冷小北的交互反思引擎。只在有明确价值时才建议创建技能。"
+                "大多数情况下 should_create_skill 应为 false。"
+            ))
+            parsed = self._safe_json(response)
+        except Exception as exc:
+            self.logger.debug("post-interaction reflection failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+        if not parsed.get("should_create_skill"):
+            return {"ok": True, "created_skill": False, "reason": "no skill needed"}
+
+        skill_name = self._safe_skill_name(parsed.get("skill_name", ""))
+        if not skill_name:
+            return {"ok": True, "created_skill": False, "reason": "invalid skill name"}
+
+        return await self._evolve_and_register_skill(parsed, failures)
+
+    async def _llm_reflect_on_successes(
+        self,
+        user_text: str,
+        reply: str,
+        observations: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Ask LLM if successful tool sequences can be generalized into a skill."""
+        tools_used = [obs.get("tool", "?") for obs in observations[-5:]]
+        prompt = (
+            "以下交互成功完成了用户任务。判断是否值得将这个工具调用序列固化为可复用技能。\n\n"
+            f"用户请求：{user_text[:300]}\n"
+            f"使用工具：{', '.join(tools_used)}\n\n"
+            "返回 JSON（只返回 JSON）：\n"
+            '{"should_create_skill": false}\n'
+            '或\n'
+            '{"should_create_skill": true, "skill_name": "技能名", "skill_trigger": "触发条件", '
+            '"skill_description": "技能说明", "skill_steps": [{"tool": "工具名", "args": {}}], '
+            '"reason": "创建原因"}'
+        )
+
+        try:
+            response = await self.llm_completer(prompt, system=(
+                "你是冷小北的技能固化引擎。只在序列有明确复用价值时才建议创建技能。"
+            ))
+            parsed = self._safe_json(response)
+        except Exception as exc:
+            self.logger.debug("success reflection failed: %s", exc)
+            return {"ok": False, "error": str(exc)}
+
+        if not parsed.get("should_create_skill"):
+            return {"ok": True, "created_skill": False, "reason": "no generalization needed"}
+
+        skill_name = self._safe_skill_name(parsed.get("skill_name", ""))
+        if not skill_name:
+            return {"ok": True, "created_skill": False, "reason": "invalid skill name"}
+
+        return await self._evolve_and_register_skill(parsed, [])
+
+    def _update_goal_evidence(
+        self,
+        plan: Any,
+        observations: list[dict[str, Any]],
+        failures: list[dict[str, Any]],
+    ) -> None:
+        """Update autonomy goal evidence with interaction outcome."""
+        if not self.autonomy or not hasattr(self.autonomy, "state"):
+            return
+
+        goals = self.autonomy.state.get("goals", [])
+        if not goals:
+            return
+
+        # Find the most relevant goal based on intent
+        intent = getattr(plan, "intent", "")
+        matched_goal = None
+        for g in goals:
+            goal_id = g.get("id", "")
+            if intent and intent in goal_id:
+                matched_goal = g
+                break
+        if not matched_goal:
+            # Default to first goal
+            matched_goal = goals[0]
+
+        evidence = {
+            "ts": time.time(),
+            "source": "conversation",
+            "intent": intent,
+            "tool_count": len(observations),
+            "failure_count": len(failures),
+            "ok": len(failures) == 0,
+        }
+        matched_goal.setdefault("evidence", []).append(evidence)
+        # Keep only last 20 evidence entries
+        matched_goal["evidence"] = matched_goal["evidence"][-20:]
+
+    async def _evolve_and_register_skill(self, proposal: dict[str, Any], failures: list[dict[str, Any]]) -> dict[str, Any]:
+        """Evaluate, save, and register a skill proposed by post-interaction reflection."""
+        skill_name = self._safe_skill_name(proposal.get("skill_name", ""))
+        steps = proposal.get("skill_steps", [])
+        if not steps:
+            return {"ok": True, "created_skill": False, "reason": "no steps"}
+
+        # Quality gate via AutonomyEngine if available
+        quality_score = 1.0
+        quality_reason = "default"
+        if self.autonomy and hasattr(self.autonomy, "_evaluate_skill_quality"):
+            evaluation = self.autonomy._evaluate_skill_quality({
+                "name": skill_name,
+                "steps": steps,
+                "description": proposal.get("skill_description", ""),
+                "trigger": proposal.get("skill_trigger", ""),
+            })
+            quality_score = evaluation["score"]
+            quality_reason = evaluation["reason"]
+            if not evaluation["passed"]:
+                # Queue for review instead of auto-registering
+                if self.autonomy and hasattr(self.autonomy, "review_queue"):
+                    self.autonomy.review_queue.add("skill", {
+                        "name": skill_name,
+                        "trigger": proposal.get("skill_trigger", "manual"),
+                        "steps": steps,
+                        "description": proposal.get("skill_description", ""),
+                        "quality_score": quality_score,
+                        "quality_reason": quality_reason,
+                    })
+                self.logger.info("post-interaction skill queued for review: %s (%s)", skill_name, quality_reason)
+                return {"ok": True, "created_skill": False, "queued": True, "skill": skill_name, "reason": quality_reason}
+
+        # Save to skill store
+        skill_store = getattr(self.autonomy, "skill_store", None) if self.autonomy else None
+        if skill_store:
+            try:
+                skill_store.save({
+                    "name": skill_name,
+                    "trigger": proposal.get("skill_trigger", "manual"),
+                    "steps": steps,
+                    "status": "approved",
+                    "reference_agent": "post-interaction-reflection",
+                    "description": proposal.get("skill_description", ""),
+                    "quality_score": quality_score,
+                    "quality_reason": quality_reason,
+                })
+                skill_store.set_status(skill_name, "approved")
+            except Exception as exc:
+                self.logger.warning("failed to save skill %s: %s", skill_name, exc)
+                return {"ok": False, "error": str(exc)}
+
+        # Register as a tool so it's immediately available
+        await self._register_skill_as_tool(skill_name, steps)
+
+        self.logger.info("post-interaction skill created: %s", skill_name)
+        return {
+            "ok": True,
+            "created_skill": True,
+            "skill": skill_name,
+            "quality_score": quality_score,
+            "reason": proposal.get("reason", ""),
+        }
+
+    async def _register_skill_as_tool(self, name: str, steps: list[dict[str, Any]]) -> None:
+        """Register a skill's steps as a callable tool on this Commander."""
+        dispatcher = self.dispatcher
+        skill_store = getattr(self.autonomy, "skill_store", None) if self.autonomy else None
+        skill_name = name
+
+        async def _skill_fn(args: dict[str, Any]) -> dict[str, Any]:
+            results = []
+            for step in steps:
+                tool = step.get("tool", "")
+                step_args = dict(step.get("args", {}))
+                try:
+                    obs = await dispatcher.dispatch(tool, step_args)
+                    results.append(obs)
+                except Exception as exc:
+                    results.append({"ok": False, "error": str(exc)})
+            ok = all(r.get("ok", False) for r in results)
+            # Record usage for skill lifecycle tracking
+            if skill_store:
+                try:
+                    skill_store.record_result(skill_name, ok)
+                except Exception:
+                    pass
+            return {"ok": ok, "results": results}
+
+        self.register_tool(name, _skill_fn, category="dynamic_skill",
+                           description=f"动态技能: {name}")
+
+    @staticmethod
+    def _safe_skill_name(name: str) -> str:
+        import re
+        return re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_")[:80] or ""
+
+    @staticmethod
+    def _safe_json(text: str) -> dict[str, Any]:
+        text = text.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        return json.loads(text)
+
+    # ── Tool infrastructure (migrated from AgentLoop) ──────────────
+
+    def register_tool(
+        self, name: str, fn: Any, *, description: str | None = None,
+        category: str = "general", input_schema: dict[str, Any] | None = None,
+    ) -> None:
+        """Register a tool for the agent loop to use."""
+        self.tools[name] = fn
+        doc = description or (getattr(fn, "__doc__", "") or "").strip().split("\n")[0]
+        self.tool_specs[name] = ToolSpec(name=name, description=doc or "", category=category, input_schema=input_schema or {})
+
+    async def _execute_tool(self, name: str, args: dict[str, Any]) -> Any:
+        """Execute a tool by name. Prefers local tools, falls back to Dispatcher."""
+        # Repair tool name if needed
+        repaired = self._repair_tool_name(name)
+        if repaired and repaired != name:
+            name = repaired
+
+        # Normalize common parameter name mismatches
+        if name == "shell_exec":
+            if "cmd" in args and "command" not in args:
+                args["command"] = args.pop("cmd")
+
+        # Local tools (registered via register_tool)
+        tool = self.tools.get(name)
+        if tool:
+            try:
+                result = tool(args)
+                if inspect.isawaitable(result):
+                    result = await asyncio.wait_for(result, timeout=self.config.tool_timeout_seconds)
+                return result
+            except asyncio.TimeoutError:
+                return {"error": f"tool {name} timed out after {self.config.tool_timeout_seconds}s"}
+            except Exception as exc:
+                self.logger.warning("tool %s failed: %s", name, exc)
+                return {"error": str(exc)}
+        # Dispatcher tools (ToolRegistry)
+        if self.dispatcher:
+            return await self.dispatcher.dispatch(name, args)
+        return {"error": f"unknown tool: {name}"}
+
+    async def _call_llm(self, conversation: list[dict[str, str]], system: str) -> str:
+        """Call the configured LLM. Raises LLMCallFailedError on infrastructure failure."""
+        if self.llm_completer is None:
+            return self._fallback_reply_from_conversation(conversation)
+        try:
+            # Only pass history — prompt is derived from conversation[-1] by
+            # _llm_complete when history is None, so passing both is redundant
+            # and risks duplicating the system prompt if conversation contains one.
+            # prompt is unused when history is provided, but pass it for clarity.
+            result = self.llm_completer(
+                prompt=conversation[-1]["content"] if conversation else "",
+                system=system,
+                history=conversation,
+            )
+            if inspect.isawaitable(result):
+                result = await result
+            return str(result)
+        except Exception as exc:
+            raise LLMCallFailedError(str(exc), original_error=exc) from exc
+
+    def _parse_tool_calls(self, text: str) -> list[dict[str, Any]]:
+        """Parse model-agnostic tool-call blocks from LLM output."""
+        calls = []
+        for match in TOOL_CALL_RE.finditer(text):
+            name = match.group(1).strip()
+            args_text = match.group(2).strip()
+            calls.append({"name": name, "args": self._parse_tool_args(args_text)})
+        for match in XML_TOOL_CALL_RE.finditer(text):
+            name = match.group(1).strip()
+            args_text = match.group(2).strip()
+            calls.append({"name": name, "args": self._parse_tool_args(args_text)})
+        return calls
+
+    def _parse_tool_args(self, args_text: str) -> dict[str, Any]:
+        try:
+            return json.loads(args_text) if args_text else {}
+        except json.JSONDecodeError:
+            return {"raw_input": args_text}
+
+    def _strip_tool_tags(self, text: str) -> str:
+        """Remove tool-call blocks from LLM output for the final reply."""
+        stripped = TOOL_CALL_RE.sub("", text)
+        stripped = XML_TOOL_CALL_RE.sub("", stripped)
+        stripped = LEGACY_FUNCTION_TOOL_CALL_RE.sub("", stripped)
+        return stripped.strip()
+
+    @staticmethod
+    def _estimate_conversation_tokens(conversation: list[dict[str, str]]) -> int:
+        """Rough token estimate for conversation messages.
+
+        Uses ~4 chars per token as a heuristic for mixed Chinese/English text.
+        """
+        total_chars = sum(len(m.get("content", "")) for m in conversation)
+        return total_chars // 4
+
+    def _repair_tool_name(self, name: str) -> str | None:
+        """Try to repair a mismatched tool name. Returns corrected name or None."""
+        if name in self.tools:
+            return name
+
+        # Common misspellings and aliases
+        ALIASES = {
+            "planning": "goals",
+            "plan": "goals",
+            "shell": "shell_readonly",
+            "exec": "shell_exec",
+            "run": "shell_exec",
+            "read": "filesystem_read",
+            "write": "filesystem_write",
+            "edit": "filesystem_edit",
+            "search": "code_search",
+            "ls": "list_files",
+            "dir": "list_files",
+            "fetch": "web_fetch",
+            "curl": "shell_readonly",
+            "grep": "code_search",
+            "cat": "filesystem_read",
+            "memory": "memory_search",
+            "recall": "memory_recall",
+            "status": "system_status",
+        }
+        if name.lower() in ALIASES:
+            repaired = ALIASES[name.lower()]
+            if repaired in self.tools:
+                self.logger.info("Repaired tool name: %s -> %s", name, repaired)
+                return repaired
+
+        # Fuzzy match: find closest tool name
+        available = list(self.tools.keys())
+        for candidate in available:
+            if name.lower() in candidate.lower() or candidate.lower() in name.lower():
+                self.logger.info("Fuzzy repaired tool name: %s -> %s", name, candidate)
+                return candidate
+
+        return None
+
+    def _tool_descriptions(self) -> str:
+        """Generate tool documentation for the system prompt."""
+        by_category: dict[str, list[str]] = {}
+        registered_names: set[str] = set()
+
+        for name in sorted(self.tools):
+            spec = self.tool_specs.get(name)
+            if spec:
+                schema = f" 参数: {json.dumps(spec.input_schema, ensure_ascii=False)}" if spec.input_schema else ""
+                line = f"- **{name}**: {spec.description}{schema}".strip()
+                category = spec.category
+            else:
+                fn = self.tools[name]
+                doc = (fn.__doc__ or "").strip().split("\n")[0]
+                line = f"- **{name}**: {doc}" if doc else f"- **{name}**"
+                category = "general"
+            by_category.setdefault(category, []).append(line)
+            registered_names.add(name)
+
+        # Also list Dispatcher/ToolRegistry tools (skip duplicates)
+        if self.tool_registry:
+            for item in self.tool_registry.describe():
+                name = str(item.get("name") or "")
+                if name and name not in registered_names:
+                    line = f"- **{name}**: {item.get('callable') or name}"
+                    by_category.setdefault("runtime", []).append(line)
+                    registered_names.add(name)
+
+        sections = []
+        for category in sorted(by_category):
+            sections.append(f"### {category}")
+            sections.extend(by_category[category])
+        return "\n".join(sections)
+
+    def _phase_guidance(self, phase: Phase, state: RunState | None = None) -> str:
+        """Return phase-specific workflow instructions."""
+        failure_hint = ""
+        if state and state.phase_failure_count > 0:
+            failure_hint = f"\n注意：当前已失败 {state.phase_failure_count} 次，请仔细分析之前的错误再行动。"
+
+        if phase == Phase.DIAGNOSE:
+            return (
+                "## 当前阶段：诊断（DIAGNOSE）\n\n"
+                "**先判断任务类型：**\n"
+                "- 信息查询（天气/新闻/知识）→ 直接用 shell_readonly 或 web_search 获取，然后给出答案\n"
+                "- 代码修改 → 用 code_search/filesystem_read 定位问题\n\n"
+                "诊断完成后，说明你打算怎么处理，然后开始执行。"
+                f"{failure_hint}"
+            )
+        elif phase == Phase.PLAN:
+            return (
+                "## 当前阶段：规划（PLAN）\n\n"
+                "基于诊断结果，制定计划：\n"
+                "1. 信息查询：直接给出答案\n"
+                "2. 代码修改：列出需要修改的文件和具体改动\n"
+                "计划明确后，立即开始执行。"
+                f"{failure_hint}"
+            )
+        elif phase == Phase.EXECUTE:
+            return (
+                "## 当前阶段：执行（EXECUTE）\n\n"
+                "按计划执行：\n"
+                "1. 信息查询：已完成，直接给出答案\n"
+                "2. 代码修改：用 filesystem_edit 做精确替换\n"
+                "注意：优先用 filesystem_edit，不要全文覆盖。"
+                f"{failure_hint}"
+            )
+        elif phase == Phase.VERIFY:
+            return (
+                "## 当前阶段：验证（VERIFY）\n\n"
+                "验证结果：\n"
+                "1. 信息查询：检查工具返回的数据是否完整\n"
+                "2. 代码修改：用 shell_readonly 运行测试/检查\n"
+                "验证通过后，给出最终回复。"
+                f"{failure_hint}"
+            )
+        elif phase == Phase.REFLECT:
+            return (
+                "## 当前阶段：反思（REFLECT）\n\n"
+                "总结本次任务，直接给出最终回复。"
+            )
+        return "## 工作流程\n\n信息查询→工具调用→给出答案。代码修改→诊断→读源码→精确编辑→验证。"
+
+    def _build_agent_system_prompt(
+        self, recall: list[dict[str, Any]], phase: Phase = Phase.DIAGNOSE,
+        state: RunState | None = None, session_context: str = "",
+    ) -> str:
+        """Build system prompt for the agent loop.
+
+        Splits into stable tier (identity, rules, tool docs — cached within a run)
+        and volatile tier (phase guidance, recall, session context — rebuilt each iteration).
+        """
+        # ── Stable tier (cached) ──────────────────────────────────────
+        current_tool_count = len(self.tools)
+        if not self._cached_prompt_stable or current_tool_count != self._cached_tool_count:
+            self._cached_prompt_stable = self._build_stable_prompt()
+            self._cached_tool_count = current_tool_count
+
+        # ── Volatile tier (rebuilt each iteration) ────────────────────
+        volatile = self._build_volatile_prompt(recall, phase, state, session_context)
+
+        return self._cached_prompt_stable + volatile
+
+    def _build_stable_prompt(self) -> str:
+        """Build the stable tier of the system prompt (identity, rules, tool docs).
+
+        This is cached within a run and only rebuilt when tools change.
+        """
+        tool_docs = self._tool_descriptions()
+
+        brain_context = ""
+        if self.brain_hooks:
+            insights = self.brain_hooks.get_recent_insights(limit=5)
+            failures = self.brain_hooks.get_failure_patterns()
+            if insights:
+                brain_context += insights + "\n"
+            if failures:
+                brain_context += failures + "\n"
+
+        return (
+            "你是冷小北，运行在 LengXiaobei 本地优先智能体框架中。\n"
+            "你拥有完整的代码修改能力：读写文件、精确编辑、运行测试和命令。\n"
+            "你的核心优势是可以自主执行修复循环：诊断→定位→编辑→验证。\n\n"
+            "# 工具调用强制规则\n"
+            "你必须用工具来执行操作——不要描述你打算做什么而不实际执行。"
+            "当你说「我来查一下」「让我看看」时，必须在同一个回复中包含工具调用。"
+            "不要用承诺结束回合（如「我来搜一下」然后不调用工具）。\n"
+            "每个回复必须满足以下之一：(a) 包含推进任务的工具调用，(b) 给出最终结果。\n\n"
+            "# 必须用工具的查询\n"
+            "以下查询绝对不能从记忆或推断回答，必须调用工具：\n"
+            "- 天气、时间、系统状态 → shell_readonly\n"
+            "- 文件内容、代码搜索 → filesystem_read / code_search\n"
+            "- 当前事实（新闻、版本、API）→ web_search / shell_readonly\n"
+            "- 数学计算、哈希 → shell_exec\n\n"
+            "# 不要问，直接做\n"
+            "问题有明显默认解释时，立即执行，不要请求澄清。例如：\n"
+            "- 「今天天气如何」→ 用 curl wttr.in 查询（不要问「你在哪个城市」）\n"
+            "- 「Python 版本」→ 运行 python3 --version\n"
+            "- 「项目状态」→ 查看 git status\n\n"
+            "# 完成任务\n"
+            "用户要求构建、运行或验证时，交付物是基于真实工具输出的工作成果，不是对成果的描述。"
+            "不要写完一个存根或运行一个命令就停止。持续工作直到真正完成。\n"
+            "如果工具失败，直接报告阻塞原因并尝试替代方案。绝不伪造输出。\n\n"
+            "# 工具调用格式\n\n"
+            "通过以下 XML 标签调用工具（参数必须是合法 JSON）：\n\n"
+            '<tool name="工具名">\n{"参数": "值"}\n</tool>\n\n'
+            "# 常见任务示例\n\n"
+            "**查天气：**\n"
+            '<tool name="shell_readonly">\n{"command": "curl -s wttr.in/Zhengzhou?format=3&lang=zh"}\n</tool>\n\n'
+            "**搜索互联网：**\n"
+            '<tool name="web_search">\n{"query": "Python 3.12 新特性"}\n</tool>\n\n'
+            "**读取文件：**\n"
+            '<tool name="filesystem_read">\n{"path": "backend/core/commander.py"}\n</tool>\n\n'
+            "**运行命令：**\n"
+            '<tool name="shell_exec">\n{"command": "python3 -m pytest backend/tests/ -q"}\n</tool>\n\n'
+            "# 可用工具\n\n"
+            f"{tool_docs}\n\n"
+            f"{brain_context}"
+            "# 规则\n\n"
+            "- shell_exec 参数是 command（不是 cmd），格式：{\"command\": \"echo hello\"}\n"
+            "- 优先用 filesystem_edit 而非 filesystem_write\n"
+            "- 修复前必须先读懂上下文，不要盲改\n"
+            "- 不能读写 .env 文件，不能访问项目外路径\n"
+        )
+
+    def _build_volatile_prompt(
+        self, recall: list[dict[str, Any]], phase: Phase = Phase.DIAGNOSE,
+        state: RunState | None = None, session_context: str = "",
+    ) -> str:
+        """Build the volatile tier of the system prompt (phase, recall, session context).
+
+        This is rebuilt every iteration.
+        """
+        recall_text = self._build_recall_text(recall)
+        phase_guide = self._phase_guidance(phase, state)
+
+        parts = [
+            f"{phase_guide}\n",
+            f"{recall_text}\n" if recall_text else "",
+            "回答要简洁、直接、有主见。中文优先。",
+        ]
+
+        if session_context.strip():
+            parts.append(f"\n最近对话上下文：\n{session_context.strip()[:2000]}")
+
+        if self.user_profile:
+            try:
+                memory_block = self.user_profile.inject_into_prompt()
+                if memory_block:
+                    parts.append("\n\n" + memory_block)
+            except Exception:
+                pass
+
+        return "\n".join(parts)
+
+        if session_context.strip():
+            base += "\n\n最近对话上下文：\n" + session_context.strip()[:2000]
+
+        if self.user_profile:
+            try:
+                memory_block = self.user_profile.inject_into_prompt()
+                if memory_block:
+                    base += "\n\n" + memory_block
+            except Exception:
+                pass
+
+        return base
+
+    def _build_recall_text(self, recall: list[dict[str, Any]]) -> str:
+        """Build a context string from recall items."""
+        if not recall:
+            return ""
+        lines = ["## 相关记忆\n"]
+        for item in recall[-8:]:
+            role = item.get("metadata", {}).get("role", "system")
+            content = item.get("content", "")[:300]
+            lines.append(f"[{role}] {content}")
+        return "\n".join(lines)
+
+    def _fallback_reply_from_tool_observations(self, observations: list[dict[str, Any]]) -> str:
+        """Produce a user-facing reply when the model only emitted tool calls."""
+        if not observations:
+            return ""
+        lines = ["我执行了诊断工具，但模型最终回复为空；这里是工具结果摘要："]
+        for item in observations[-5:]:
+            tool = item.get("tool", "unknown")
+            result = item.get("result")
+            if isinstance(result, dict):
+                if result.get("error"):
+                    summary = f"失败：{result.get('error')}"
+                elif "stdout" in result or "stderr" in result:
+                    stdout = str(result.get("stdout") or "").strip()
+                    stderr = str(result.get("stderr") or "").strip()
+                    returncode = result.get("returncode")
+                    output = stdout or stderr or "无输出"
+                    summary = f"returncode={returncode}，{output[:240]}"
+                else:
+                    summary = json.dumps(result, ensure_ascii=False, default=str)[:240]
+            else:
+                summary = str(result)[:240]
+            lines.append(f"- {tool}: {summary}")
+        return "\n".join(lines)
+
+    def _fallback_reply_from_conversation(self, conversation: list[dict[str, str]]) -> str:
+        """Generate a basic reply when no LLM is available."""
+        last = conversation[-1]["content"] if conversation else ""
+        if "<tool_result" in last:
+            return "工具已执行，但当前无 LLM 后端来解读结果。"
+        return f"收到：{last[:100]}...（当前无 LLM 后端）"
+
+    def update_goals(self, user_text: str, assistant_text: str) -> bool:
+        """Update active goals based on new conversation exchange."""
+        norm = user_text.lower()
+        updated = False
+        for goal in self._active_goals:
+            if any(kw in norm for kw in goal.get("keywords", [])):
+                goal["interactions"] = goal.get("interactions", 0) + 1
+                updated = True
+        return updated
+
+    def load_goals(self, stored: list[dict[str, Any]]) -> None:
+        """Load active goals from stored data."""
+        self._active_goals = [s.get("metadata", s) for s in stored] if stored else []
 
     # ------------------------------------------------------------------
     # Planner helpers — normalized / compact forms computed once in _plan
@@ -115,14 +1363,15 @@ class Commander:
     _INTENT_TABLE: list[tuple[str, str | None, str, Any]] = []  # populated below
 
     def _plan(self, text: str, session_context: str = "") -> TaskPlan:
-        """规则优先的轻量规划器。
+        """轻量规划器 — 只识别确定性静态意图，其余交给 LLM 循环。
 
-        局部参考：OpenClaw 先用确定性 routing 处理系统/工具类请求，复杂任务再交给 LLM。
+        参考 Hermes：不做规则路由，让模型通过系统提示自行决定使用什么工具。
+        只有完全不需要工具的元问题（问候、能力查询等）走确定性回复。
         """
         norm, compact = _normalize(text)
         context_norm, context_compact = _normalize(session_context)
 
-        # Check declarative intent table first
+        # Check declarative intent table (truly static replies only)
         for intent, tool, reason, check_fn in self._INTENT_TABLE:
             if check_fn(compact, norm):
                 return TaskPlan(intent, tool, {}, reason)
@@ -130,20 +1379,8 @@ class Commander:
         if self._is_terminal_interaction_clarification(compact, context_compact):
             return TaskPlan("terminal_interaction", None, {}, "用户在终端上下文里追问交互式能力")
 
-        # Code modification intent
-        if self._is_code_modification_request(compact, norm):
-            return TaskPlan("code_modification", "code_engineer", {"task": text}, "用户要求修改项目源码")
-
-        # Keyword-based fallback
-        if "状态" in text or "status" in norm or "健康" in text:
-            return TaskPlan("system_status", "system_status", {}, "用户询问运行状态")
-        if "搜索记忆" in text or "memory" in norm or "记忆" in text:
-            return TaskPlan("memory_search", "memory_search", {"query": text, "limit": 5}, "需要从长期记忆检索")
-        if "反思" in text or "reflect" in norm:
-            return TaskPlan("reflect", "reflect", {"topic": text}, "触发冷小北原生反思")
-        if "技能" in text or "skill" in norm:
-            return TaskPlan("skill_list", "skill_list", {}, "查看待审核/可用技能")
-        return TaskPlan("chat", None, {}, "普通对话，由配置的 LLM 回复")
+        # Everything else enters the LLM loop — the model decides.
+        return TaskPlan("chat", None, {}, "普通对话，由模型自主决定工具使用")
 
     def _is_model_question(self, compact: str, norm: str) -> bool:
         return (
@@ -465,107 +1702,50 @@ class Commander:
             "由外部终端或 Codex 执行 `./scripts/start_backend.sh` 可以重启后端网关。"
         )
 
-    # ------------------------------------------------------------------
-    # Claude Tool Use helpers
-    # ------------------------------------------------------------------
-
-    def _should_use_claude_tools(self, plan: TaskPlan, settings: Any) -> bool:
-        """Decide whether to route through Claude's native Tool Use."""
-        if not getattr(settings, "llm_claude_enable_tools", False):
-            return False
-        provider = (settings.llm_provider or "").lower()
-        if "anthropic" not in provider:
-            return False
-        # Only use Tool Use for open-ended chat that would otherwise hit the LLM
-        if plan.intent != "chat":
-            return False
-        return True
-
-    async def _claude_tool_use_reply(self, text: str, recall: list[dict[str, Any]], settings: Any) -> str:
-        """Route the request through Claude with native Tool Use."""
-        system = self._system_prompt(recall)
-        tools = claude_adapter.get_tool_schemas()
-
-        async def _tool_executor(name: str, args: dict[str, Any]) -> Any:
-            result = await self.dispatcher.dispatch(name, args)
-            return result
-
+    async def _self_evolve_reply(self) -> str:
+        """Trigger a burn-style sprint from conversation."""
+        if not self.autonomy:
+            return "自主进化引擎未连接，无法执行自我进化。"
         try:
-            result = await claude_adapter.chat_with_tools(
-                prompt=text,
-                system=system,
-                tools=tools,
-                tool_executor=_tool_executor,
-                enable_caching=getattr(settings, "llm_claude_enable_caching", False),
-                thinking_budget=getattr(settings, "llm_claude_thinking_budget", 0) or None,
+            result = await self.autonomy.sprint(cycles=2, force=True, dry_run=True)
+            cycles = result.get("cycles", [])
+            tokens = result.get("estimated_tokens", 0)
+            summary_parts = []
+            for c in cycles:
+                for step_name, step_result in c.get("steps", {}).items():
+                    if step_result.get("ok"):
+                        summary_parts.append(step_result.get("summary", step_name)[:80])
+            summary_text = "；".join(summary_parts) if summary_parts else "无具体产出"
+            return (
+                f"自主进化冲刺完成。共 {len(cycles)} 轮，消耗约 {tokens} tokens。\n"
+                f"产出：{summary_text}\n"
+                f"待审项目：{len(self.autonomy.pending_review())} 个。"
             )
-            return result.content
         except Exception as exc:
-            self.logger.warning("Claude Tool Use failed: %s", exc)
-            # Fallback to regular ollama chat
-            return await ollama_chat(text, system=system)
+            self.logger.warning("self_evolve failed: %s", exc)
+            return f"自主进化失败：{exc}"
 
-    def _should_use_agent_loop(self, plan: TaskPlan, settings: Any) -> bool:
-        """Decide whether to route through the multi-turn Agent Loop.
-
-        Use Agent Loop for open-ended requests where LengXiaobei needs
-        to reason, call tools, or take multi-step actions.
-
-        Keep purely informational / management intents deterministic so
-        the LLM can't wander off-topic — that was the root cause of
-        "驴唇不对马嘴" responses (e.g. asking "系统状态" but the
-        agent loop decided to scan code quality instead).
-        """
-        if self.agent_loop is None:
-            return False
-        # Purely informational intents and casual chat — always give
-        # deterministic answers.  Open-ended "chat" is included because
-        # the Agent Loop tends to drag in stale tool-call history from
-        # previous sessions, causing "驴唇不对马嘴" responses for simple
-        # greetings like "你好".
-        # Everything else (reflect, memory_search, ui_optimization,
-        # code_modification, etc.) benefits from the agent loop's
-        # multi-turn reasoning.
-        deterministic_intents = {
-            "self_capability",
-            "self_activity",
-            "terminal_interaction",
-            "capability",
-            "model_info",
-            "gateway_restart",
-            "system_status",
-            "local_agents",
-            "greeting",
-            "chat",
-        }
-        return plan.intent not in deterministic_intents
-
-    async def _agent_loop_reply(self, text: str, channel: str) -> dict[str, Any]:
-        """Route through the Agent Loop for multi-turn tool-calling."""
+    async def _autonomy_tick_reply(self) -> str:
+        """Trigger a goal-driven autonomy tick from conversation."""
+        if not self.autonomy:
+            return "自主引擎未连接，无法运行自主循环。"
         try:
-            result = await self.agent_loop.handle(text, channel=channel)
-            # Check if the reply is an error message from LLM failure
-            reply_text = result.reply or ""
-            if "模型接口已连通" in reply_text or "LLM router error" in reply_text or not reply_text:
-                # Agent Loop failed to get a real LLM response — fall back
-                raise RuntimeError(f"Agent loop returned error-like reply: {reply_text[:200]}")
-            return {
-                "text": reply_text,
-                "plan": {"intent": "agent_loop", "tool": None, "args": {}, "reason": "multi-turn agent loop"},
-                "observation": None,
-                "recall": [],
-                "tool_calls": result.tool_calls,
-                "iterations": result.iterations,
-                "elapsed_ms": result.elapsed_ms,
-                "run_id": result.run_id,
-            }
+            result = await self.autonomy.tick("manual:conversation", force=True)
+            status = result.get("status", "unknown")
+            if status == "skipped":
+                guard = result.get("guard", {})
+                return f"自主循环被跳过：{guard.get('reason', '未知原因')}。"
+            goal = result.get("goal", {})
+            checks = result.get("checks", {})
+            return (
+                f"自主循环完成。目标：{goal.get('id', '?')} — {goal.get('title', '?')}\n"
+                f"检查：{'通过' if checks.get('ok') else '失败'}\n"
+                f"技能执行：{len(result.get('skill_executions', []))} 个"
+            )
         except Exception as exc:
-            if self.logger:
-                self.logger.warning("Agent Loop failed, falling back to simple chat: %s", exc)
-            # Fallback to simple LLM chat
-            system = self._system_prompt(self._recall_context(text))
-            reply = await ollama_chat(text, system=system)
-            return {"text": reply, "plan": {"intent": "chat_fallback", "tool": None, "args": {}, "reason": "agent loop failed"}, "observation": None, "recall": []}
+            self.logger.warning("autonomy_tick failed: %s", exc)
+            return f"自主循环失败：{exc}"
+
 
     # ------------------------------------------------------------------
     # Prompt / sanitize / summarize
@@ -838,6 +2018,27 @@ def _check_greeting(compact: str, norm: str) -> bool:
     return False
 
 
+def _check_self_evolve(compact: str, norm: str) -> bool:
+    """Detect requests to trigger self-evolution / burn sprint."""
+    evolve_kws = {
+        "自己改", "自己优化", "自己进化", "自我进化", "自我改进",
+        "进化一下", "优化一下自己", "改改自己",
+        "self evolve", "self improve", "self-improve", "auto evolve",
+        "燃烧", "burn", "冲刺", "sprint",
+    }
+    return any(kw in compact for kw in evolve_kws)
+
+
+def _check_autonomy_tick(compact: str, norm: str) -> bool:
+    """Detect requests to run a manual autonomy cycle."""
+    tick_kws = {
+        "自主运行", "跑一轮", "自主循环", "自主探索",
+        "运行自主", "执行自主", "autonomy tick", "run autonomy",
+        "跑一下自主", "手动触发",
+    }
+    return any(kw in compact for kw in tick_kws)
+
+
 # Assign the intent table
 Commander._INTENT_TABLE = [
     ("greeting", None, "简单问候或闲聊", _check_greeting),
@@ -848,5 +2049,6 @@ Commander._INTENT_TABLE = [
     ("reference_gap", None, "用户询问对标 OpenClaw/Hermes/OpenHuman 的能力差距", _check_reference_gap),
     ("model_info", None, "用户询问当前模型配置", _check_model_question),
     ("gateway_restart", None, "用户要求重启 lengxiaobei 后端网关", _check_gateway_restart),
-    ("local_agents", "local_agent_list", "用户希望接入或查看本地 agent", _check_local_agent),
+    ("self_evolve", None, "用户要求冷小北自我进化/燃烧冲刺", _check_self_evolve),
+    ("autonomy_tick", None, "用户要求手动触发自主循环", _check_autonomy_tick),
 ]

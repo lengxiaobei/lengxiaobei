@@ -1,16 +1,41 @@
 """Shared runtime context for the YourAgent refactor.
 
 参考来源：
-- OpenClaw：把入口、会话、工具注册表和调度器收束到一个 runtime boundary。
+- OpenClaw：把入口、会话、工具注册表和收束到一个 runtime boundary。
 - OpenHuman：把 memory tree / vector / graph / sync 作为长期记忆血脉挂入上下文。
 - Hermes：把 reflector / skill store / evaluator 作为持续学习与技能进化组件挂入上下文。
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+if False:  # TYPE_CHECKING
+    from backend.autonomy.context_compressor import ContextCompressor
+    from backend.autonomy.fact_extractor import FactExtractor
+    from backend.autonomy.loop import AutonomyEngine
+    from backend.autonomy.review_engine import ReviewEngine
+    from backend.core.commander import Commander
+    from backend.core.dispatcher import Dispatcher
+    from backend.core.llm.router import ProviderRouter
+    from backend.core.session import SessionManager
+    from backend.evolution.brain_hooks import BrainHooks
+    from backend.evolution.reflector import Reflector
+    from backend.evolution.skill_store import SkillStore
+    from backend.memory.curator import MemoryCurator
+    from backend.memory.graph_store import GraphStore
+    from backend.memory.hooks import MemoryHooks
+    from backend.memory.sqlite_backend import SQLiteBackend
+    from backend.memory.sync.manager import SyncManager
+    from backend.memory.tree import MemoryTree
+    from backend.memory.vector_store import VectorStore
+    from backend.tools.mcp_client import MCPManager
+    from backend.tools.registry import ToolRegistry
+    from backend.tools.skills_loader import SkillLoader
+    from backend.utils.task_queue import RuntimeScheduler
 
 
 @dataclass
@@ -32,31 +57,30 @@ class RuntimeContext:
 
     project_root: Path
     data_dir: Path
-    sqlite: Any
-    memory: Any
-    vector_store: Any
-    graph_store: Any
-    sync_manager: Any
-    tools: Any
-    dispatcher: Any
-    commander: Any
-    autonomy: Any
-    reflector: Any
-    skill_store: Any
-    scheduler: Any
-    burn: Any
+    sqlite: SQLiteBackend
+    memory: MemoryTree
+    vector_store: VectorStore
+    graph_store: GraphStore
+    sync_manager: SyncManager
+    tools: ToolRegistry
+    dispatcher: Dispatcher
+    commander: Commander
+    autonomy: AutonomyEngine
+    reflector: Reflector
+    skill_store: SkillStore
+    scheduler: RuntimeScheduler
     started_at: float
-    logger: Any
-    llm_router: Any = None
-    mcp_manager: Any = None
-    memory_hooks: Any = None
-    session_manager: Any = None
-    skill_loader: Any = None
-    agent_loop: Any = None
-    brain_hooks: Any = None
-    context_compressor: Any = None
-    fact_extractor: Any = None
-    review_engine: Any = None
+    logger: logging.Logger
+    llm_router: ProviderRouter | None = None
+    mcp_manager: MCPManager | None = None
+    memory_hooks: MemoryHooks | None = None
+    session_manager: SessionManager | None = None
+    skill_loader: SkillLoader | None = None
+    brain_hooks: BrainHooks | None = None
+    context_compressor: ContextCompressor | None = None
+    fact_extractor: FactExtractor | None = None
+    review_engine: ReviewEngine | None = None
+    memory_curator: MemoryCurator | None = None
     last_activity_at: float = 0.0
     events: list[RuntimeEvent] = field(default_factory=list)
 

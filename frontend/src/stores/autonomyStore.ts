@@ -26,16 +26,24 @@ type AutonomyState = {
   last_run?: Record<string, unknown>;
   audit: AutonomyAuditEvent[];
   running?: boolean;
+  paused?: boolean;
   error?: string | null;
   loading: boolean;
   load: () => Promise<void>;
   tick: (reason?: string) => Promise<boolean>;
+  pause: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  completeGoal: (goalId: string) => Promise<boolean>;
+  pauseGoal: (goalId: string) => Promise<boolean>;
+  resumeGoal: (goalId: string) => Promise<boolean>;
+  resetBudget: () => Promise<boolean>;
 };
 
 export const useAutonomyStore = create<AutonomyState>((set, get) => ({
   goals: [],
   run_count: 0,
   audit: [],
+  paused: false,
   error: null,
   loading: false,
   load: async () => {
@@ -48,6 +56,7 @@ export const useAutonomyStore = create<AutonomyState>((set, get) => ({
         last_run: payload.last_run || undefined,
         audit: payload.audit || [],
         running: payload.running,
+        paused: !!payload.paused,
         error: null
       });
     } catch (error) {
@@ -70,6 +79,72 @@ export const useAutonomyStore = create<AutonomyState>((set, get) => ({
       return false;
     } finally {
       set({ loading: false });
+    }
+  },
+  pause: async () => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson("/api/autonomy/pause", { method: "POST" }, apiBase);
+      set({ paused: true });
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "暂停失败" });
+      return false;
+    }
+  },
+  resume: async () => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson("/api/autonomy/resume", { method: "POST" }, apiBase);
+      set({ paused: false });
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "恢复失败" });
+      return false;
+    }
+  },
+  completeGoal: async (goalId) => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/complete`, { method: "POST" }, apiBase);
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "完成目标失败" });
+      return false;
+    }
+  },
+  pauseGoal: async (goalId) => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/pause`, { method: "POST" }, apiBase);
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "暂停目标失败" });
+      return false;
+    }
+  },
+  resumeGoal: async (goalId) => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/resume`, { method: "POST" }, apiBase);
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "恢复目标失败" });
+      return false;
+    }
+  },
+  resetBudget: async () => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson("/api/autonomy/reset-budget", { method: "POST" }, apiBase);
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "重置预算失败" });
+      return false;
     }
   }
 }));

@@ -64,8 +64,9 @@ def test_autonomy_tick_learns_executes_and_generates_skill(tmp_path: Path):
 
     assert result["status"] == "completed"
     assert result["checks"]["ok"] is True
-    assert result["draft_skill"]["status"] == "pending"
-    assert skills.list(status="pending")
+    # Hermes mode default: skills are auto-approved, not pending
+    assert result["draft_skill"]["status"] == "approved"
+    assert skills.list(status="approved")
     assert memory.search("autonomous learning", limit=1)
     assert (tmp_path / "data" / "autonomy" / "roadmap.md").exists()
     assert engine.status()["run_count"] == 1

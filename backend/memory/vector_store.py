@@ -108,6 +108,7 @@ class VectorStore:
         """语义向量检索；query 为空时返回最近节点。
 
         性能优化：使用 SQLite embedding 字段，避免加载全部节点到内存。
+        Curator 用 last_recalled_at 决定哪些记忆还有用、哪些已经可以被衰减。
         """
         query = (query or "").strip()
         if not query:
@@ -127,16 +128,35 @@ class VectorStore:
             try:
                 result = self.chroma.query(query_embeddings=[qvec], n_results=limit)
                 ids = (result.get("ids") or [[]])[0]
-                return [node for node_id in ids if (node := self.memory_tree.get(node_id))]
+                results = [node for node_id in ids if (node := self.memory_tree.get(node_id))]
+                self._bump_recall(results)
+                return results
             except Exception:
                 logger.debug("Chroma query failed, falling back to SQLite", exc_info=True)
 
         # SQLite path: try to use stored embeddings first
         if self.sqlite:
-            return self._search_with_stored_embeddings(qvec, query, limit)
+            results = self._search_with_stored_embeddings(qvec, query, limit)
+            self._bump_recall(results)
+            return results
 
         # Fallback: load recent nodes
-        return self._search_fallback(qvec, query, limit)
+        results = self._search_fallback(qvec, query, limit)
+        self._bump_recall(results)
+        return results
+
+    def _bump_recall(self, results: list[dict[str, Any]]) -> None:
+        """Track which nodes were just recalled so the curator can use it."""
+        if not self.sqlite or not results:
+            return
+        ids = [str(node.get("id")) for node in results if node.get("id")]
+        if not ids:
+            return
+        try:
+            if hasattr(self.sqlite, "bump_recall"):
+                self.sqlite.bump_recall(ids)
+        except Exception:
+            logger.debug("bump_recall failed", exc_info=True)
 
     def _search_with_stored_embeddings(
         self, qvec: list[float], query: str, limit: int

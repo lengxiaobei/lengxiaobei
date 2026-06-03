@@ -11,16 +11,24 @@ export type MemoryNode = {
   path?: string;
   metadata?: Record<string, unknown>;
   updated_at?: number;
+  last_recalled_at?: number;
+  recall_count?: number;
+  archived?: boolean;
 };
 
 type MemoryStore = {
   items: MemoryNode[];
   tree: MemoryNode[];
+  treeTotal: number;
+  treeLoaded: number;
+  treeLimit: number;
+  treeHasMore: boolean;
   syncStatus?: unknown;
   error?: string | null;
   loading: boolean;
   search: (query: string) => Promise<void>;
-  loadTree: () => Promise<void>;
+  loadTree: (reset?: boolean) => Promise<void>;
+  loadMore: () => Promise<void>;
   add: (content: string, type?: string, parentId?: string) => Promise<void>;
   importText: (service: string, content: string) => Promise<void>;
 };
@@ -28,6 +36,10 @@ type MemoryStore = {
 export const useMemoryStore = create<MemoryStore>((set, get) => ({
   items: [],
   tree: [],
+  treeTotal: 0,
+  treeLoaded: 0,
+  treeLimit: 500,
+  treeHasMore: false,
   error: null,
   loading: false,
   search: async (query) => {
@@ -47,15 +59,35 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
       set({ loading: false });
     }
   },
-  loadTree: async () => {
+  loadTree: async (reset = true) => {
     const apiBase = useSystemStore.getState().apiBase;
+    const state = get();
+    const offset = reset ? 0 : state.tree.length;
+    const limit = state.treeLimit;
     try {
-      const payload = await apiJson<{ items?: MemoryNode[] }>("/api/memory/tree?limit=300", undefined, apiBase);
-      set({ tree: payload.items || [], items: payload.items || [], error: null });
+      const payload = await apiJson<{ items?: MemoryNode[]; total?: number }>(
+        `/api/memory/tree?limit=${limit}&offset=${offset}`,
+        undefined,
+        apiBase,
+      );
+      const incoming = payload.items || [];
+      const merged = reset ? incoming : [...state.tree, ...incoming];
+      const total = payload.total ?? merged.length;
+      set({
+        tree: merged,
+        items: merged,
+        treeTotal: total,
+        treeLoaded: merged.length,
+        treeHasMore: merged.length < total,
+        error: null,
+      });
     } catch (error) {
       set({ error: error instanceof Error ? error.message : "载入记忆树失败" });
       throw error;
     }
+  },
+  loadMore: async () => {
+    await get().loadTree(false);
   },
   add: async (content, type = "knowledge", parentId) => {
     const apiBase = useSystemStore.getState().apiBase;
@@ -63,7 +95,7 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
       method: "POST",
       body: JSON.stringify({ content, type, parent_id: parentId || null })
     }, apiBase);
-    await get().loadTree();
+    await get().loadTree(true);
   },
   importText: async (service, content) => {
     const apiBase = useSystemStore.getState().apiBase;
@@ -72,6 +104,6 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
       body: JSON.stringify({ service, content })
     }, apiBase);
     set({ syncStatus: payload });
-    await get().loadTree();
+    await get().loadTree(true);
   }
 }));

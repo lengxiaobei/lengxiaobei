@@ -32,8 +32,17 @@ async def add_memory(payload: MemoryNodeInput, rt=Depends(runtime)) -> dict:
 
 
 @router.get("/tree")
-async def memory_tree(root_id: str | None = None, limit: int = 500, rt=Depends(runtime)) -> dict:
-    return {"items": rt.memory.tree(root_id=root_id, limit=limit)}
+async def memory_tree(
+    root_id: str | None = None,
+    limit: int = 500,
+    offset: int = 0,
+    rt=Depends(runtime),
+) -> dict:
+    items = rt.memory.tree(root_id=root_id, limit=limit, offset=offset)
+    # Total count so the UI knows whether more nodes are hidden.
+    # limit=0 means "give me everything" — used for the "load all" button.
+    total = rt.memory.count() if root_id is None else len(items)
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/search")
@@ -86,3 +95,73 @@ async def import_sync(payload: dict, rt=Depends(runtime)) -> dict:
 @router.get("/sync/status")
 async def sync_status(rt=Depends(runtime)) -> dict:
     return rt.sync_manager.status()
+
+
+# ── Curator (memory housekeeping) ───────────────────────────────
+
+@router.get("/curator/stats")
+async def curator_stats(rt=Depends(runtime)) -> dict:
+    """Snapshot of memory health: total / archived / by-type / last run."""
+    curator = getattr(rt, "memory_curator", None)
+    if curator is None:
+        return {"status": "unavailable", "reason": "curator not initialized"}
+    return curator.stats()
+
+
+@router.post("/curator/run")
+async def curator_run(
+    decay_days: int = 30,
+    compress_age_days: int = 14,
+    compress_min_group: int = 3,
+    grace_days: int = 7,
+    similarity_threshold: float = 0.85,
+    rt=Depends(runtime),
+) -> dict:
+    """Manually trigger a full curator cycle.  The scheduler runs this
+    daily so most of the time you don't need to call it by hand.
+    """
+    curator = getattr(rt, "memory_curator", None)
+    if curator is None:
+        return {"status": "unavailable", "reason": "curator not initialized"}
+    return await curator.run_full_cycle(
+        decay_days=decay_days,
+        compress_age_days=compress_age_days,
+        compress_min_group=compress_min_group,
+        grace_days=grace_days,
+        similarity_threshold=similarity_threshold,
+    )
+
+
+@router.post("/curator/consolidate")
+async def curator_consolidate(
+    similarity_threshold: float = 0.85,
+    rt=Depends(runtime),
+) -> dict:
+    curator = getattr(rt, "memory_curator", None)
+    if curator is None:
+        return {"status": "unavailable"}
+    return curator.consolidate_duplicates(similarity_threshold=similarity_threshold)
+
+
+@router.post("/curator/decay")
+async def curator_decay(days: int = 30, rt=Depends(runtime)) -> dict:
+    curator = getattr(rt, "memory_curator", None)
+    if curator is None:
+        return {"status": "unavailable"}
+    return curator.decay_unused(days=days)
+
+
+@router.post("/curator/prune")
+async def curator_prune(grace_days: int = 7, rt=Depends(runtime)) -> dict:
+    curator = getattr(rt, "memory_curator", None)
+    if curator is None:
+        return {"status": "unavailable"}
+    return curator.prune_archived(grace_days=grace_days)
+
+
+@router.get("/curator/archived")
+async def curator_archived_list(limit: int = 100, rt=Depends(runtime)) -> dict:
+    """List currently-archived nodes so the user can audit / undo."""
+    if not rt.sqlite:
+        return {"items": []}
+    return {"items": rt.sqlite.list_archived(limit=limit)}

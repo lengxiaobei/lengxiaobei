@@ -1,4 +1,4 @@
-from backend.core.commander import Commander
+from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.llm.ollama import local_fallback
 
 
@@ -15,17 +15,6 @@ class _Memory:
     def list_recent(self, *args, **kwargs):
         return []
 
-
-class _AgentLoop:
-    async def handle(self, text, channel="web"):
-        class Result:
-            reply = "agent loop handled"
-            tool_calls = []
-            iterations = 1
-            elapsed_ms = 1
-            run_id = ""
-
-        return Result()
 
 
 def test_system_prompt_filters_adapter_failure_memories():
@@ -109,70 +98,51 @@ def test_reference_agent_connect_does_not_route_to_external_control():
     assert plan.tool is None
 
 
-def test_reference_agent_assignment_stays_native():
+def test_reference_agent_assignment_enters_llm_loop():
+    """Reference agent tasks enter the LLM loop — the model decides what tools to use."""
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("让 Hermes 反思最近失败的技能生成任务")
 
-    assert plan.intent == "reflect"
-    assert plan.tool == "reflect"
+    assert plan.intent == "chat"
+    assert plan.tool is None
 
 
-def test_reference_agent_message_uses_agent_loop():
-    import asyncio
+def test_reference_agent_message_enters_llm_loop():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
 
-    commander = Commander(
-        dispatcher=None,
-        memory=_Memory(),
-        logger=None,
-        agent_loop=_AgentLoop(),
-    )
+    plan = commander._plan("让 Hermes 反思最近失败的技能生成任务")
 
-    result = asyncio.run(commander.handle_message("让 Hermes 反思最近失败的技能生成任务"))
-
-    assert result["text"] == "agent loop handled"
-    assert result["plan"]["intent"] == "agent_loop"
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
-def test_open_ended_tool_intents_use_agent_loop():
-    import asyncio
+def test_tool_queries_enter_llm_loop():
+    """Queries that need tools enter the LLM loop — the model decides via system prompt."""
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
 
-    commander = Commander(
-        dispatcher=None,
-        memory=_Memory(),
-        logger=None,
-        agent_loop=_AgentLoop(),
-    )
-
-    for text in ("我让你优化他", "搜索记忆：联网能力", "反思最近一次失败", "看看现在有什么技能"):
-        result = asyncio.run(commander.handle_message(text))
-        assert result["text"] == "agent loop handled"
-        assert result["plan"]["intent"] == "agent_loop"
+    for text in ("搜索记忆：联网能力", "反思最近一次失败", "看看现在有什么技能"):
+        plan = commander._plan(text)
+        # All enter LLM loop (chat intent) — no rule-based tool dispatch
+        assert plan.intent == "chat"
+        assert plan.tool is None
 
 
-def test_plain_chat_does_not_use_agent_loop():
-    commander = Commander(
-        dispatcher=None,
-        memory=_Memory(),
-        logger=None,
-        agent_loop=_AgentLoop(),
-    )
+def test_plain_chat_enters_llm_loop():
+    """chat intent should NOT be deterministic — it enters the LLM loop."""
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     plan = commander._plan("随便聊点技术")
 
     assert plan.intent == "chat"
-    assert commander._should_use_agent_loop(plan, settings=None) is False
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
 def test_ping_uses_deterministic_greeting_reply():
-    commander = Commander(
-        dispatcher=None,
-        memory=_Memory(),
-        logger=None,
-        agent_loop=_AgentLoop(),
-    )
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     plan = commander._plan("ping")
 
     assert plan.intent == "greeting"
+    assert plan.intent in DETERMINISTIC_INTENTS
     assert commander._greeting_reply().startswith("在，我是冷小北")
 
 
