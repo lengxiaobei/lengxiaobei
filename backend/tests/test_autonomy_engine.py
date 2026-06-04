@@ -147,8 +147,7 @@ def test_autonomy_scheduled_tick_skips_when_all_goals_auto_paused(tmp_path: Path
 
     result = asyncio.run(engine.tick("scheduled autonomy loop"))
 
-    assert result["status"] == "skipped"
-    assert result["guard"]["reason"] == "no_active_goals"
+    assert result["status"] == "no_runnable_goals"
 
 
 def test_autonomy_manual_tick_does_not_revive_terminal_goals(tmp_path: Path):
@@ -169,8 +168,7 @@ def test_autonomy_manual_tick_does_not_revive_terminal_goals(tmp_path: Path):
 
     result = asyncio.run(engine.tick("manual from console"))
 
-    assert result["status"] == "skipped"
-    assert result["guard"]["reason"] == "no_active_goals"
+    assert result["status"] == "no_runnable_goals"
     assert {goal["status"] for goal in engine.state["goals"]} == {"abandoned"}
 
 

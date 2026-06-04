@@ -130,6 +130,28 @@ class AutonomyEngine:
         }
 
     async def tick(self, reason: str = "scheduled", force: bool = False, expensive_checks: bool = False) -> dict[str, Any]:
+        # Hard gate FIRST: refuse to run if NO goal is in a runnable state.
+        # Manual ticks used to silently fall back to "all goals" (incl.
+        # completed/abandoned) inside _select_goal and then flip the picked
+        # one back to in_progress — a quiet way to revive terminal goals.
+        # We now return a clean no-op so callers see exactly why nothing
+        # happened (and the standard guard's vaguer "no_active_goals" reason
+        # never has to surface).
+        if not self._has_active_goal():
+            no_op = {
+                "status": "no_runnable_goals",
+                "reason": reason,
+                "ts": time.time(),
+                "message": (
+                    "All goals are paused / auto_paused / completed / abandoned. "
+                    "Resume one, or create a new goal via POST /api/autonomy/goals."
+                ),
+            }
+            self.state["last_skip"] = no_op
+            self._save_state()
+            self.audit.write("tick.no_runnable_goals", no_op)
+            self._emit("autonomy.tick.no_runnable_goals", no_op)
+            return no_op
         guard = self._guard(reason=reason, force=force)
         if not guard["allowed"]:
             skipped = {"status": "skipped", "reason": reason, "guard": guard, "ts": time.time()}
