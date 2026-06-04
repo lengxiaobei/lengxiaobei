@@ -2,6 +2,7 @@ import asyncio
 
 from backend.api.routes.conversations import create_message
 from backend.api.schemas import ConversationInput
+from backend.memory.sqlite_backend import SQLiteBackend
 
 
 class _MemoryHooks:
@@ -74,3 +75,25 @@ def test_conversation_route_passes_recent_session_context():
     assert rt.commander.seen == "我说的是交互"
     assert "本地终端" in rt.commander.session_context
     assert "交互式终端" in rt.commander.session_context
+
+
+def test_conversation_turns_share_session_without_pk_collision(tmp_path):
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+
+    first_id = sqlite.record_conversation_turn(
+        channel="web",
+        user_message="第一轮：记住蓝色按钮",
+        assistant_message="已记录",
+        session_id="session-1",
+    )
+    second_id = sqlite.record_conversation_turn(
+        channel="web",
+        user_message="第二轮：蓝色按钮在哪里",
+        assistant_message="在设置页",
+        session_id="session-1",
+    )
+
+    assert first_id != second_id
+    results = sqlite.search_sessions("蓝色按钮", limit=10)
+    assert len(results) == 2
+    assert {item["session_id"] for item in results} == {"session-1"}

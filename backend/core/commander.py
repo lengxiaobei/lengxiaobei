@@ -342,12 +342,26 @@ class Commander:
             # Parse tool calls
             tool_calls = self._parse_tool_calls(llm_response)
 
+            # Build a one-liner describing this step for the trace panel.
+            # The trace UI collapses steps by phase, but a short summary
+            # helps the user scan "what happened" without expanding each row.
+            if tool_calls:
+                tool_names = ", ".join(tc.get("name", "?") for tc in tool_calls[:3])
+                if len(tool_calls) > 3:
+                    tool_names += f"…(+{len(tool_calls) - 3})"
+                step_summary = f"{state.phase.value}: {tool_names}"
+            else:
+                # Text-only step — take the first 80 chars of the model's reply
+                preview = self._strip_tool_tags(llm_response).strip().replace("\n", " ")[:80]
+                step_summary = f"{state.phase.value}: {preview or '(空)'}"
+
             # Trace: record step
             step_id = ""
             if self.trace and state.run_id:
                 step_id = self.trace.trace_add_step(
                     state.run_id, state.round_num,
                     phase=state.phase.value,
+                    summary=step_summary,
                     tool_calls_count=len(tool_calls),
                 )
 
@@ -457,6 +471,13 @@ class Commander:
             # Guardrail: check if model is stuck
             stuck_msg = state.check_stuck()
             if stuck_msg:
+                if state.stuck_warning_issued:
+                    state.final_reply = (
+                        f"工具调用陷入重复：{stuck_msg}\n"
+                        f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
+                    ).strip()
+                    break
+                state.stuck_warning_issued = True
                 tool_results_text += f"\n⚠️ {stuck_msg}\n"
 
             # ── Feed tool results back as user message ────────────────
@@ -483,7 +504,21 @@ class Commander:
         if not state.final_reply:
             state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
         if not state.final_reply:
-            state.final_reply = "模型接口已连通，但最终回复为空。"
+            # Truly empty — model never produced a text reply AND never
+            # called a tool.  Tell the user something actionable so they
+            # can re-ask instead of staring at a blank message.
+            if llm_call_failed:
+                state.final_reply = (
+                    "模型调用失败，请稍后重试。如果持续失败，可以去「自治中枢」页"
+                    "检查 LLM 凭据是否有效，或者在「系统状态」页确认网关可达。"
+                )
+            else:
+                state.final_reply = (
+                    "模型没有产出回复也没调用任何工具。我能用的工具有："
+                    "读/写文件、运行 shell（只读优先）、联网抓取、搜索记忆、执行已审核的技能。"
+                    "请把需求说得更具体一些，比如："
+                    "「帮我看下系统状态」「搜索记忆里关于 X 的内容」「用 shell 查天气」。"
+                )
         state.final_reply = state.final_reply.strip()
 
         # Trace: finish run
@@ -1218,8 +1253,13 @@ class Commander:
             "以下查询绝对不能从记忆或推断回答，必须调用工具：\n"
             "- 天气、时间、系统状态 → shell_readonly\n"
             "- 文件内容、代码搜索 → filesystem_read / code_search\n"
-            "- 当前事实（新闻、版本、API）→ web_search / shell_readonly\n"
+            "- 当前事实（新闻、版本、API、最新资讯）→ web_search / shell_readonly\n"
+            "- 用户明确说“打开浏览器/在浏览器搜索” → 先调用 browser_search 或 browser_open\n"
+            "- 动态渲染网页 → 优先尝试 browser_fetch_text；不可用时说明具体缺失，不要反复 web_fetch\n"
             "- 数学计算、哈希 → shell_exec\n\n"
+            "# 最新资讯规则\n"
+            "用户问“最新/今天/最近/资讯/新闻”时，搜索词必须包含当前年份或日期；"
+            "回答必须基于工具返回的结果，不得用旧记忆补 2025 年泛泛热点。\n\n"
             "# 不要问，直接做\n"
             "问题有明显默认解释时，立即执行，不要请求澄清。例如：\n"
             "- 「今天天气如何」→ 用 curl wttr.in 查询（不要问「你在哪个城市」）\n"
@@ -1236,7 +1276,9 @@ class Commander:
             "**查天气：**\n"
             '<tool name="shell_readonly">\n{"command": "curl -s wttr.in/Zhengzhou?format=3&lang=zh"}\n</tool>\n\n'
             "**搜索互联网：**\n"
-            '<tool name="web_search">\n{"query": "Python 3.12 新特性"}\n</tool>\n\n'
+            '<tool name="web_search">\n{"query": "2026-06 AI 最新资讯"}\n</tool>\n\n'
+            "**打开浏览器搜索：**\n"
+            '<tool name="browser_search">\n{"query": "2026-06 AI 最新资讯", "engine": "google"}\n</tool>\n\n'
             "**读取文件：**\n"
             '<tool name="filesystem_read">\n{"path": "backend/core/commander.py"}\n</tool>\n\n'
             "**运行命令：**\n"
@@ -1261,8 +1303,10 @@ class Commander:
         """
         recall_text = self._build_recall_text(recall)
         phase_guide = self._phase_guidance(phase, state)
+        now_text = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
 
         parts = [
+            f"当前本地时间：{now_text}。\n",
             f"{phase_guide}\n",
             f"{recall_text}\n" if recall_text else "",
             "回答要简洁、直接、有主见。中文优先。",

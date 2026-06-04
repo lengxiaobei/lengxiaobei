@@ -1,3 +1,5 @@
+import asyncio
+
 from backend.autonomy import tools as agent_tools
 from backend.autonomy.tools import register_all, register_dispatcher_tools
 from backend.core.commander import Commander
@@ -75,6 +77,7 @@ def test_agent_loop_can_import_dispatcher_registry_tools():
             return [
                 {"name": "web_fetch", "callable": "fetch"},
                 {"name": "code_search", "callable": "search_files"},
+                {"name": "browser_search", "callable": "search"},
             ]
     cmd = _make_commander(tool_registry=Registry())
     register_all(cmd)
@@ -83,6 +86,8 @@ def test_agent_loop_can_import_dispatcher_registry_tools():
     assert cmd.tool_specs["web_fetch"].category == "runtime"
     assert "code_search" in cmd.tools
     assert cmd.tool_specs["code_search"].category == "runtime"
+    assert "browser_search" in cmd.tools
+    assert "打开浏览器" in cmd.tool_specs["browser_search"].description
 
 
 def test_agent_loop_prompt_requires_diagnostics_for_repair_requests():
@@ -98,6 +103,9 @@ def test_agent_loop_prompt_requires_web_search_for_network_questions():
     assert "诊断" in prompt
     assert "filesystem_read" in prompt or len(cmd.tools) == 0
     assert "验证" in prompt
+    assert "当前本地时间" in prompt
+    assert "browser_search" in prompt
+    assert "最新资讯" in prompt
 
 
 def test_web_search_falls_back_when_primary_provider_fails(monkeypatch):

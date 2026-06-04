@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 
 from backend.api.routes import runtime
@@ -13,9 +15,34 @@ from backend.api.schemas import MemoryNodeInput
 router = APIRouter()
 
 
+# Fields that bloat API responses without serving the UI.  256-float embedding
+# arrays push each node from ~400 bytes to ~9 KB; the UI never reads them.
+# We strip them at the route boundary so internal callers still see the raw
+# shape from the vector / memory store.
+_HIDDEN_NODE_FIELDS = ("embedding", "embeddings", "vector")
+
+
+def _strip_heavy(node: Any) -> Any:
+    """Remove embedding arrays from a node dict (or list of dicts).
+
+    Returns the input unchanged if it isn't a dict/list.  Mutates a shallow
+    copy so the underlying memory representation isn't touched.
+    """
+    if isinstance(node, list):
+        return [_strip_heavy(n) for n in node]
+    if not isinstance(node, dict):
+        return node
+    if not any(k in node for k in _HIDDEN_NODE_FIELDS):
+        return node
+    cleaned = dict(node)
+    for k in _HIDDEN_NODE_FIELDS:
+        cleaned.pop(k, None)
+    return cleaned
+
+
 @router.get("")
 async def list_memory(limit: int = 100, rt=Depends(runtime)) -> dict:
-    return {"items": rt.memory.list_recent(limit=limit)}
+    return {"items": _strip_heavy(rt.memory.list_recent(limit=limit))}
 
 
 @router.post("")
@@ -28,7 +55,7 @@ async def add_memory(payload: MemoryNodeInput, rt=Depends(runtime)) -> dict:
         summary=payload.summary,
     )
     rt.vector_store.index_node(node)
-    return {"status": "success", "node": node}
+    return {"status": "success", "node": _strip_heavy(node)}
 
 
 @router.get("/tree")
@@ -42,19 +69,19 @@ async def memory_tree(
     # Total count so the UI knows whether more nodes are hidden.
     # limit=0 means "give me everything" — used for the "load all" button.
     total = rt.memory.count() if root_id is None else len(items)
-    return {"items": items, "total": total, "limit": limit, "offset": offset}
+    return {"items": _strip_heavy(items), "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/search")
 async def search_memory(q: str = "", limit: int = 10, rt=Depends(runtime)) -> dict:
-    return {"items": rt.vector_store.search(q, limit=limit)}
+    return {"items": _strip_heavy(rt.vector_store.search(q, limit=limit))}
 
 
 @router.post("/search")
 async def search_memory_post(payload: dict, rt=Depends(runtime)) -> dict:
     query = str(payload.get("q") or payload.get("query") or "")
     limit = int(payload.get("limit") or 10)
-    return {"items": rt.vector_store.search(query, limit=limit)}
+    return {"items": _strip_heavy(rt.vector_store.search(query, limit=limit))}
 
 
 @router.post("/reindex")
@@ -164,4 +191,4 @@ async def curator_archived_list(limit: int = 100, rt=Depends(runtime)) -> dict:
     """List currently-archived nodes so the user can audit / undo."""
     if not rt.sqlite:
         return {"items": []}
-    return {"items": rt.sqlite.list_archived(limit=limit)}
+    return {"items": _strip_heavy(rt.sqlite.list_archived(limit=limit))}

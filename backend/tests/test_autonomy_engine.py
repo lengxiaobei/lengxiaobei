@@ -2,6 +2,8 @@ import asyncio
 from pathlib import Path
 
 from backend.autonomy.loop import AutonomyEngine
+from backend.autonomy.impact import build_impact_report
+from backend.autonomy.evolver import AutonomyEvolver
 from backend.core.dispatcher import Dispatcher
 from backend.evolution.skill_store import SkillStore
 from backend.memory.sqlite_backend import SQLiteBackend
@@ -124,6 +126,81 @@ def test_autonomy_scheduled_tick_respects_cooldown_and_budget(tmp_path: Path):
     budget = asyncio.run(engine.tick("scheduled autonomy loop"))
     assert budget["status"] == "skipped"
     assert budget["guard"]["reason"] == "daily_budget_exhausted"
+
+
+def test_autonomy_scheduled_tick_skips_when_all_goals_auto_paused(tmp_path: Path):
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+    memory = MemoryTree(sqlite)
+    skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
+    tools = ToolRegistry(tmp_path, memory=memory, skill_store=skills)
+    dispatcher = Dispatcher(tools, get_logger("test-autonomy"), sqlite=sqlite)
+    engine = AutonomyEngine(
+        data_dir=tmp_path / "data",
+        memory=memory,
+        dispatcher=dispatcher,
+        skill_store=skills,
+        logger=get_logger("test-autonomy"),
+        idle_check=lambda: 999,
+    )
+    for goal in engine.state["goals"]:
+        goal["status"] = "auto_paused"
+
+    result = asyncio.run(engine.tick("scheduled autonomy loop"))
+
+    assert result["status"] == "skipped"
+    assert result["guard"]["reason"] == "no_active_goals"
+
+
+def test_autonomy_manual_tick_does_not_revive_terminal_goals(tmp_path: Path):
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+    memory = MemoryTree(sqlite)
+    skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
+    tools = ToolRegistry(tmp_path, memory=memory, skill_store=skills)
+    dispatcher = Dispatcher(tools, get_logger("test-autonomy"), sqlite=sqlite)
+    engine = AutonomyEngine(
+        data_dir=tmp_path / "data",
+        memory=memory,
+        dispatcher=dispatcher,
+        skill_store=skills,
+        logger=get_logger("test-autonomy"),
+    )
+    for goal in engine.state["goals"]:
+        goal["status"] = "abandoned"
+
+    result = asyncio.run(engine.tick("manual from console"))
+
+    assert result["status"] == "skipped"
+    assert result["guard"]["reason"] == "no_active_goals"
+    assert {goal["status"] for goal in engine.state["goals"]} == {"abandoned"}
+
+
+def test_impact_report_does_not_count_self_reports_as_productive():
+    report = build_impact_report([
+        "data/autonomy/capability_analysis.md",
+        "data/autonomy/audit.jsonl",
+        "backend/tests/test_new_behavior.py",
+        "frontend/src/App.tsx",
+    ])
+
+    assert report.self_refs == ["data/autonomy/capability_analysis.md", "data/autonomy/audit.jsonl"]
+    assert report.tests_added == ["backend/tests/test_new_behavior.py"]
+    assert report.bugs_fixed == ["frontend/src/App.tsx"]
+    assert report.is_productive() is True
+
+
+def test_evolver_treats_executed_but_unproductive_skills_as_stalled():
+    evolver = AutonomyEvolver(skill_store=None)
+    goal = {
+        "id": "native-tool-authority",
+        "evidence": [
+            {"checks_ok": True, "executed": 1, "impact": {"productive": False}},
+            {"checks_ok": True, "executed": 1, "impact": {"productive": False}},
+            {"checks_ok": True, "executed": 1, "impact": {"productive": False}},
+        ],
+    }
+    existing = {"steps": [{"tool": "filesystem_write", "args": {}}]}
+
+    assert evolver._assess(goal, existing) == "stalled"
 
 
 def test_autonomy_reflection_handles_code_change_evidence(tmp_path: Path):

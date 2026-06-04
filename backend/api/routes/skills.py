@@ -16,9 +16,22 @@ router = APIRouter()
 
 
 @router.get("")
-async def list_skills(status: str | None = None, rt=Depends(runtime)) -> dict:
-    """List skills with success rate stats."""
-    return {"items": rt.skill_store.list_with_stats(status=status)}
+async def list_skills(
+    status: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    rt=Depends(runtime),
+) -> dict:
+    """List skills with success rate stats.
+
+    Returns ``{items, total, limit, offset}`` to match the rest of the
+    memory / autonomy API shape.  ``total`` lets the frontend show
+    "showing N of M" and decide whether to paginate.
+    """
+    all_items = rt.skill_store.list_with_stats(status=status)
+    total = len(all_items)
+    page = all_items[offset:offset + limit]
+    return {"items": page, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/{name}/stats")

@@ -185,7 +185,7 @@ def test_curator_compress_groups_by_channel_and_day(tmp_path: Path):
     assert report["status"] == "ok"
     assert report["groups_compressed"] >= 1
     # A summary node should have been created
-    summary_nodes = [n for n in sqlite.list_memory_nodes(limit=100) if n.get("type") == "summary"]
+    summary_nodes = [n for n in sqlite.list_memory_nodes(limit=100) if n.get("node_type") == "summary"]
     assert len(summary_nodes) >= 1
 
 
@@ -255,7 +255,7 @@ def test_curator_full_cycle_records_report(tmp_path: Path):
     for step_name, step in report["steps"].items():
         assert step.get("status") != "error", f"{step_name} errored: {step}"
     # A curator_report memory node should be persisted for audit
-    reports = [n for n in sqlite.list_memory_nodes(limit=20) if n.get("type") == "curator_report"]
+    reports = [n for n in sqlite.list_memory_nodes(limit=20) if n.get("node_type") == "curator_report"]
     assert len(reports) >= 1
     # Audit log file should have at least one line
     audit = (tmp_path / "curator_audit.jsonl").read_text().strip().splitlines()

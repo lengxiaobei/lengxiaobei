@@ -231,6 +231,7 @@ def build_runtime(project_root: Path | None = None, data_dir: Path | None = None
         fact_extractor=fact_extractor,
         review_engine=review_engine,
         memory_curator=memory_curator,
+        user_profile=user_profile,
         started_at=time.time(),
         logger=logger,
         last_activity_at=time.time(),

@@ -13,8 +13,11 @@ from typing import Any, Awaitable, Callable
 
 from backend.agents.local import LocalAgentHub
 from backend.tools.builtin import browser, filesystem, web
+from backend.tools.builtin.clarify import make_clarify_tool
 from backend.tools.builtin.code_engineer import CodeEngineer, search_files
+from backend.tools.builtin.send_message import send_message as builtin_send_message
 from backend.tools.builtin.shell import run_project_command, run_readonly
+from backend.tools.builtin.todo import make_todo_tool
 
 
 class ToolRegistry:
@@ -60,9 +63,15 @@ class ToolRegistry:
         self.register("local_agent_describe", self._local_agent_describe)
         self.register("local_agent_run", self._local_agent_run)
         self.register("web_fetch", web.fetch)
-        self.register("browser", browser.unavailable)
+        self.register("browser", browser.open_url)
+        self.register("browser_open", browser.open_url)
+        self.register("browser_search", browser.search)
         self.register("browser_fetch_text", browser.fetch_text)
         self.register("browser_screenshot", browser.screenshot)
+        # Hermes-parity user-interaction tools
+        self.register("todo", make_todo_tool(self.project_root))
+        self.register("clarify", make_clarify_tool(self.project_root))
+        self.register("send_message", builtin_send_message)
 
     def bind(
         self,

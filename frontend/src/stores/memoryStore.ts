@@ -5,7 +5,10 @@ import { useSystemStore } from "./systemStore";
 export type MemoryNode = {
   id: string;
   parent_id?: string | null;
-  type: string;
+  // Backend serialises the field as `node_type`; keep `type` as a legacy alias
+  // for older payloads. Always prefer `node_type` when rendering.
+  node_type?: string;
+  type?: string;
   content: string;
   summary?: string;
   path?: string;
@@ -13,7 +16,7 @@ export type MemoryNode = {
   updated_at?: number;
   last_recalled_at?: number;
   recall_count?: number;
-  archived?: boolean;
+  archived?: boolean | number;
 };
 
 type MemoryStore = {

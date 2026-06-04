@@ -20,6 +20,11 @@ from backend.autonomy.code_quality import run_all_checks
 from backend.autonomy.evolver import AutonomyEvolver
 from backend.autonomy.executor import AutonomyExecutor
 from backend.autonomy.goals import AutonomyGoal, default_goal_dicts
+from backend.autonomy.impact import (
+    build_impact_report,
+    goal_status_summary,
+    is_goal_stalled,
+)
 from backend.autonomy.learner import NetworkLearner
 from backend.evolution.pending_review import PendingReviewQueue
 
@@ -74,8 +79,33 @@ class AutonomyEngine:
         self.total_tokens: int = 0
 
     def status(self) -> dict[str, Any]:
+        goals = self.state.get("goals", [])
+        # Lazy auto-pause: if a goal is stalled but still marked in_progress,
+        # surface that in the API response (and persist) so the dashboard
+        # doesn't lie.  The next tick will only run active goals anyway.
+        now_stuck: list[str] = []
+        for g in goals:
+            if g.get("status") != "in_progress":
+                continue
+            if is_goal_stalled(g, window=5):
+                g["status"] = "auto_paused"
+                now_stuck.append(g.get("id", "?"))
+        if now_stuck:
+            self.state["goals"] = goals
+            self._save_state()
+            for gid in now_stuck:
+                self.audit.write("goal.auto_paused_lazy", {
+                    "goal": gid,
+                    "reason": "stalled (caught by status() check)",
+                    "window": 5,
+                })
+        goal_summaries = [
+            {**g, "impact_summary": goal_status_summary(g)}
+            for g in goals
+        ]
         return {
             **self.state,
+            "goals": goal_summaries,
             "audit": self.audit.recent(limit=20),
             "running": self._running,
             "guards": self.guard_status(),
@@ -159,6 +189,12 @@ class AutonomyEngine:
         code_changed = pre_snapshot != post_snapshot
         files_changed = self._diff_snapshots(pre_snapshot, post_snapshot)
 
+        # ── Phase 6.5: Classify the change so we know if we did real work ──
+        impact = build_impact_report(files_changed)
+        # After a tick, the snapshot file itself will have been written
+        # by the executor's code_snapshot.md step, so it shows up as a
+        # self_ref — that's correct, it's bookkeeping.
+
         # ── Phase 7: Auto-demote failing skills ──
         demoted = self.skill_store.auto_demote(min_uses=3, min_success_rate=30.0)
 
@@ -175,6 +211,9 @@ class AutonomyEngine:
             f"- skills_demoted: {demoted}\n"
             f"- code_changed: {code_changed}\n"
             f"- files_changed: {files_changed}\n"
+            f"- productive: {impact.is_productive()}\n"
+            f"- tests_added: {len(impact.tests_added)}\n"
+            f"- real_changes: {len(impact.bugs_fixed) + len(impact.features)}\n"
         )
 
         goal.attempts += 1
@@ -191,8 +230,26 @@ class AutonomyEngine:
                 "reflection": (reflection or "")[:200],
                 "code_changed": code_changed,
                 "files_changed": files_changed,
+                "impact": impact.to_dict(),
             }
         )
+
+        # ── Phase 7.5: Stall detection — if last N ticks all unproductive, pause ──
+        stalled = is_goal_stalled(goal.as_dict(), window=5)
+        auto_paused = False
+        if stalled and goal.status == "in_progress":
+            goal.status = "auto_paused"
+            auto_paused = True
+            self.audit.write("goal.auto_paused", {
+                "goal": goal.id,
+                "reason": "stalled",
+                "window": 5,
+                "summary": goal_status_summary(goal.as_dict()),
+            })
+            self.logger.warning(
+                "Auto-pausing goal %s after %d ticks of zero productive impact",
+                goal.id, goal.attempts,
+            )
         self._save_goal(goal)
 
         result = {
@@ -209,6 +266,8 @@ class AutonomyEngine:
             "skills_demoted": demoted,
             "code_changed": code_changed,
             "files_changed": files_changed,
+            "impact": impact.to_dict(),
+            "auto_paused": auto_paused,
             "changelog": changelog,
             "elapsed_ms": round((time.time() - started) * 1000, 3),
         }
@@ -222,17 +281,26 @@ class AutonomyEngine:
         return result
 
     def _select_goal(self) -> AutonomyGoal:
-        # Skip paused and completed goals
+        # Skip paused / completed / abandoned / auto_paused goals so we don't
+        # waste daily_budget on a goal the user has explicitly retired or the
+        # engine has demonstrably been spinning on.
         all_goals = [AutonomyGoal.from_dict(item) for item in self.state["goals"]]
-        goals = [g for g in all_goals if g.status not in ("paused", "completed")]
-        if not goals:
-            # All goals paused or completed — fall back to any goal so manual ticks still work
-            goals = all_goals
-        min_attempts = min(g.attempts for g in goals)
-        candidates = [g for g in goals if g.attempts == min_attempts]
+        active = [g for g in all_goals if g.status not in ("paused", "completed", "auto_paused", "abandoned")]
+        if not active:
+            raise RuntimeError("no active autonomy goals")
+        # Prefer goals that haven't been auto-paused for being stalled.
+        # Among the rest, pick the least-attempted first.
+        min_attempts = min(g.attempts for g in active)
+        candidates = [g for g in active if g.attempts == min_attempts]
         candidates.sort(key=lambda g: g.priority)
         run_count = int(self.state.get("run_count") or 0)
         return candidates[run_count % len(candidates)]
+
+    def _has_active_goal(self) -> bool:
+        return any(
+            item.get("status") not in ("paused", "completed", "auto_paused", "abandoned")
+            for item in self.state.get("goals", [])
+        )
 
     def _reflect_on_past(self, goal: AutonomyGoal) -> str:
         """Analyze past evidence for a goal and produce a concise reflection."""
@@ -440,6 +508,8 @@ class AutonomyEngine:
         now = time.time()
         if self.state.get("paused"):
             return {"allowed": False, "reason": "paused", **self.guard_status()}
+        if not self._has_active_goal():
+            return {"allowed": False, "reason": "no_active_goals", **self.guard_status()}
         if force or reason.startswith("manual"):
             return {"allowed": True, "reason": "manual_or_forced", **self.guard_status()}
         idle_for = self.idle_check() if self.idle_check else None

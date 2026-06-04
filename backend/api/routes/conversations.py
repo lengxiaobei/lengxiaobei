@@ -62,6 +62,27 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         except Exception as exc:
             logger.warning("Failed to store assistant response in session: %s", exc)
 
+    # Persist the completed turn so /api/conversations/search and downstream
+    # consumers (insights, reflection) survive a backend restart.  The
+    # in-memory SessionManager keeps recent context for the LLM; this
+    # writes the durable history.  Each turn gets a fresh row id; the
+    # session id is stored in its own column so multi-turn sessions
+    # accumulate instead of colliding on the PK.
+    try:
+        if rt.sqlite:
+            rt.sqlite.record_conversation_turn(
+                channel=payload.channel,
+                user_message=payload.message.strip(),
+                assistant_message=result.get("text", ""),
+                session_id=session.id if session else None,
+            )
+    except Exception:
+        # Persistence MUST NOT fail the reply, but the previous "warning
+        # only" pattern hid a UNIQUE-constraint-on-session-id regression
+        # for two hours of testing.  Log with exc_info so the traceback
+        # lands in /tmp/lxb-backend.log on every recurrence.
+        logger.exception("Conversation persistence failed (turn dropped from search index)")
+
     # Pass through structured data so the frontend can render
     # thinking / tool calls / plan / iterations as distinct blocks.
     return {

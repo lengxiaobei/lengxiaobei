@@ -2,6 +2,15 @@ import { create } from "zustand";
 import { apiJson } from "../api/client";
 import { useSystemStore } from "./systemStore";
 
+export type ImpactSummary = {
+  attempts: number;
+  productive_ticks: number;
+  tests_added_total: number;
+  real_code_changes: number;
+  self_ref_changes: number;
+  stalled: boolean;
+};
+
 export type AutonomyGoal = {
   id: string;
   title: string;
@@ -12,6 +21,7 @@ export type AutonomyGoal = {
   attempts: number;
   next_actions?: string[];
   evidence?: unknown[];
+  impact_summary?: ImpactSummary;
 };
 
 export type AutonomyAuditEvent = {
@@ -33,7 +43,8 @@ type AutonomyState = {
   tick: (reason?: string) => Promise<boolean>;
   pause: () => Promise<boolean>;
   resume: () => Promise<boolean>;
-  completeGoal: (goalId: string) => Promise<boolean>;
+  completeGoal: (goalId: string, force?: boolean) => Promise<boolean>;
+  abandonGoal: (goalId: string, reason?: string) => Promise<boolean>;
   pauseGoal: (goalId: string) => Promise<boolean>;
   resumeGoal: (goalId: string) => Promise<boolean>;
   resetBudget: () => Promise<boolean>;
@@ -103,14 +114,31 @@ export const useAutonomyStore = create<AutonomyState>((set, get) => ({
       return false;
     }
   },
-  completeGoal: async (goalId) => {
+  completeGoal: async (goalId, force = false) => {
     const apiBase = useSystemStore.getState().apiBase;
     try {
-      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/complete`, { method: "POST" }, apiBase);
+      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/complete`, {
+        method: "POST",
+        body: JSON.stringify(force ? { force: true, reason: "Forced from console" } : {})
+      }, apiBase);
       await get().load();
       return true;
     } catch (error) {
       set({ error: error instanceof Error ? error.message : "完成目标失败" });
+      return false;
+    }
+  },
+  abandonGoal: async (goalId, reason = "Abandoned from console") => {
+    const apiBase = useSystemStore.getState().apiBase;
+    try {
+      await apiJson(`/api/autonomy/goals/${encodeURIComponent(goalId)}/abandon`, {
+        method: "POST",
+        body: JSON.stringify({ reason })
+      }, apiBase);
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : "放弃目标失败" });
       return false;
     }
   },

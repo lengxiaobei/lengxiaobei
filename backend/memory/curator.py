@@ -64,6 +64,37 @@ class MemoryCurator:
         self.memory = memory
         self.llm_completer = llm_completer
         self.audit_log_path = audit_log_path
+        # Persist last_run_at by re-reading the audit log on init so the
+        # dashboard still shows a meaningful "last run" after a restart.
+        self._last_run_at: float = self._load_last_run_at()
+        self._last_report: dict[str, Any] = {}
+
+    def _load_last_run_at(self) -> float:
+        """Return the timestamp of the most recent curator run, or 0.
+
+        Reads the audit log JSONL on disk (one record per line) and
+        returns the highest ``finished_at`` seen.  Used to populate
+        ``last_run_at`` after a restart so the dashboard doesn't lie.
+        """
+        if not self.audit_log_path or not self.audit_log_path.exists():
+            return 0.0
+        try:
+            last = 0.0
+            with self.audit_log_path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    ts = float(rec.get("finished_at", 0) or 0)
+                    if ts > last:
+                        last = ts
+            return last
+        except OSError:
+            return 0.0
         self._last_run_at: float = 0.0
         self._last_report: dict[str, Any] = {}
 

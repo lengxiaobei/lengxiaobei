@@ -6,7 +6,45 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+import urllib.parse
+import webbrowser
 from typing import Any
+
+
+def open_url(url: str) -> dict[str, Any]:
+    """Open a URL in the local default browser."""
+    url = (url or "").strip()
+    if not url:
+        return {"ok": False, "error": "url required"}
+    if not url.startswith(("http://", "https://")):
+        return {"ok": False, "error": "only http(s) urls are allowed"}
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", url], check=True, timeout=5)
+            return {"ok": True, "url": url, "opened": True, "method": "macos-open"}
+        opened = webbrowser.open(url)
+        return {"ok": bool(opened), "url": url, "opened": bool(opened), "method": "webbrowser"}
+    except Exception as exc:
+        return {"ok": False, "url": url, "error": str(exc)}
+
+
+def search(query: str, engine: str = "google") -> dict[str, Any]:
+    """Open a search query in the local default browser."""
+    query = (query or "").strip()
+    if not query:
+        return {"ok": False, "error": "query required"}
+    engine = (engine or "google").lower()
+    encoded = urllib.parse.quote(query)
+    if engine in {"bing", "microsoft"}:
+        url = f"https://www.bing.com/search?q={encoded}"
+    elif engine in {"duckduckgo", "ddg"}:
+        url = f"https://duckduckgo.com/?q={encoded}"
+    else:
+        url = f"https://www.google.com/search?q={encoded}"
+    result = open_url(url)
+    return {**result, "query": query, "engine": engine}
 
 
 def fetch_text(url: str, selector: str | None = None, timeout_ms: int = 15000) -> dict[str, Any]:
@@ -46,5 +84,8 @@ def screenshot(url: str, path: str, timeout_ms: int = 15000) -> dict[str, Any]:
         return {"ok": False, "url": url, "error": str(exc)}
 
 
-def unavailable() -> str:
-    return "browser tool is available via browser_fetch_text/browser_screenshot when playwright is installed"
+def unavailable() -> dict[str, Any]:
+    return {
+        "ok": False,
+        "error": "Use browser_open or browser_search. Headless browser_fetch_text/browser_screenshot require playwright.",
+    }

@@ -1,6 +1,6 @@
 import { Bot, BrainCircuit, PlugZap, RotateCcw, Search, Terminal, BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InputArea } from "../components/Chat/InputArea";
 import { MessageList } from "../components/Chat/MessageList";
 import { useChatStore } from "../stores/chatStore";
@@ -11,6 +11,20 @@ export function ChatPage() {
   const { status, wsConnected } = useSystemStore();
   const logRef = useRef<HTMLDivElement>(null);
   const hasMessages = messages.length > 0;
+
+  // Live elapsed counter while sending — without this, a 25 s tool-using
+  // reply looks indistinguishable from a stuck request.
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!sending) {
+      setElapsed(0);
+      return;
+    }
+    const start = Date.now();
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => window.clearInterval(id);
+  }, [sending]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -64,12 +78,12 @@ export function ChatPage() {
           <article className="message assistant pending">
             <div className="message-meta">
               <span>冷小北</span>
-              <time>执行中</time>
+              <time>执行中 · {elapsed}s</time>
             </div>
             <p style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Bot size={16} />
               <span>
-                正在处理
+                {elapsed < 5 ? "正在处理" : elapsed < 15 ? "正在调用工具" : "仍在执行，复杂任务可能需要更长时间"}
                 <span style={{ opacity: 0.6 }}> · 可在「轨迹」页查看详细执行过程</span>
               </span>
             </p>

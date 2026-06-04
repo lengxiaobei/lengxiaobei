@@ -92,6 +92,10 @@ class SQLiteMemoryBackend:
 
             {id, content, node_type, metadata, summary, created_at, updated_at,
              last_recalled_at, recall_count, archived}
+
+        Embeddings are intentionally dropped — they're huge (256+ floats)
+        and useless to the client.  The curator / search paths use them
+        server-side; the API only exposes counts and timestamps.
         """
         if record is None:
             return None
@@ -301,8 +305,11 @@ class SQLiteBackend:
                     user_id TEXT,
                     channel TEXT NOT NULL,
                     messages TEXT NOT NULL,
+                    session_id TEXT,
                     created_at REAL NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS idx_conversations_session ON conversations(session_id);
+                CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at);
                 CREATE TABLE IF NOT EXISTS memory_nodes (
                     id TEXT PRIMARY KEY,
                     parent_id TEXT,
@@ -442,6 +449,9 @@ class SQLiteBackend:
             self._migrate_skills_table(conn)
             # Migration: add recall/archived columns to memory_nodes
             self._migrate_memory_nodes(conn)
+            # Migration: split session_id off conversations.id so multi-turn
+            # sessions can accumulate without PK conflicts (see record_conversation_turn).
+            self._migrate_conversations(conn)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_archived ON memory_nodes(archived)")
 
     def _migrate_skills_table(self, conn: sqlite3.Connection) -> None:
@@ -475,6 +485,28 @@ class SQLiteBackend:
                     conn.execute(f"ALTER TABLE memory_nodes ADD COLUMN {col_name} {col_type}")
                 except Exception:
                     pass  # Column may already exist from concurrent migration
+
+    def _migrate_conversations(self, conn: sqlite3.Connection) -> None:
+        """Add session_id column so each turn can be its own row.
+
+        Older builds used `conversations.id` as both the row PK and the
+        session identifier, which made the second turn in any session
+        raise IntegrityError (silently swallowed by the route handler,
+        but search history was lost).
+        """
+        cursor = conn.execute("PRAGMA table_info(conversations)")
+        existing = {row[1] for row in cursor.fetchall()}
+        if "session_id" not in existing:
+            try:
+                conn.execute("ALTER TABLE conversations ADD COLUMN session_id TEXT")
+            except Exception:
+                pass
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_conversations_session ON conversations(session_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at)"
+        )
 
     def bump_recall(self, node_ids: list[str]) -> None:
         """Mark a list of node IDs as just recalled (used by search results).
@@ -546,13 +578,41 @@ class SQLiteBackend:
         return [dict(r) for r in rows]
 
     def list_archived(self, limit: int = 100) -> list[dict[str, Any]]:
-        """List currently archived nodes (for inspection / undo)."""
+        """List currently archived nodes (for inspection / undo).
+
+        Output mirrors the rest of the memory API: ``node_type`` (not
+        ``type``), ``metadata`` already JSON-decoded, and embeddings
+        stripped — they're huge (256+ floats) and useless to the client.
+        """
         with self.connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM memory_nodes WHERE archived=1 ORDER BY updated_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
-        return [dict(r) for r in rows]
+
+        def _normalize(rec: dict[str, Any]) -> dict[str, Any]:
+            metadata = rec.get("metadata")
+            if isinstance(metadata, str):
+                try:
+                    metadata = json.loads(metadata)
+                except (TypeError, json.JSONDecodeError):
+                    metadata = {}
+            elif metadata is None:
+                metadata = {}
+            return {
+                "id": rec.get("id"),
+                "content": rec.get("content", ""),
+                "node_type": rec.get("type", ""),
+                "metadata": metadata,
+                "summary": rec.get("summary", ""),
+                "created_at": rec.get("created_at", 0.0),
+                "updated_at": rec.get("updated_at", 0.0),
+                "last_recalled_at": rec.get("last_recalled_at", 0.0),
+                "recall_count": rec.get("recall_count", 0),
+                "archived": bool(rec.get("archived", 0)),
+            }
+
+        return [_normalize(dict(r)) for r in rows]
 
     def find_similar_pairs(
         self,
@@ -699,7 +759,18 @@ class SQLiteBackend:
         offset: int = 0,
         node_type: str | None = None,
         parent_id: str | None = None,
+        include_embedding: bool = False,
     ) -> list[dict[str, Any]]:
+        """List memory nodes, newest first.
+
+        Embeddings are 256+ floats each — including them in the default
+        response is the #1 reason this endpoint was slow (and bloated
+        the API payload).  Callers that need the vector (vector store
+        search, reindexing) opt in via ``include_embedding=True``.
+
+        Output is normalized so ``type`` from the SQL row becomes
+        ``node_type`` in the dict — matching the rest of the memory API.
+        """
         clauses: list[str] = []
         params: list[Any] = []
         if node_type is not None:
@@ -709,12 +780,25 @@ class SQLiteBackend:
             clauses.append("parent_id=?")
             params.append(parent_id)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        cols = "*" if include_embedding else (
+            "id, parent_id, path, type, content, summary, metadata, "
+            "created_at, updated_at, last_recalled_at, recall_count, archived"
+        )
         with self.connect() as conn:
             rows = conn.execute(
-                f"SELECT * FROM memory_nodes {where} ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                f"SELECT {cols} FROM memory_nodes {where} ORDER BY updated_at DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             ).fetchall()
-        return [self._decode_memory_row(row) for row in rows]
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            item = self._decode_memory_row(row)
+            # Normalize: SQL column 'type' → public field 'node_type'.
+            if "type" in item and "node_type" not in item:
+                item["node_type"] = item.pop("type")
+            if not include_embedding:
+                item.pop("embedding", None)
+            out.append(item)
+        return out
 
     def count(self, node_type: str | None = None) -> int:
         """Count memory nodes, optionally filtered by type.
@@ -1091,7 +1175,66 @@ class SQLiteBackend:
                 """,
                 (like, limit),
             ).fetchall()
-        return [dict(row) for row in rows]
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            # Materialize messages back into a list and surface a short
+            # snippet around the matched term so the UI can render hits.
+            raw = item.get("messages") or "[]"
+            try:
+                parsed = json.loads(raw) if isinstance(raw, str) else (raw or [])
+            except (json.JSONDecodeError, TypeError):
+                parsed = []
+            item["messages"] = parsed if isinstance(parsed, list) else []
+            # Cheap snippet: first message whose content contains the query.
+            q = query.strip().lower()
+            snippet = ""
+            for m in item["messages"]:
+                content = str(m.get("content") or "")
+                if q and q in content.lower():
+                    idx = content.lower().find(q)
+                    start = max(0, idx - 40)
+                    snippet = ("…" if start > 0 else "") + content[start:start + 200]
+                    break
+            item["snippet"] = snippet
+            results.append(item)
+        return results
+
+    def record_conversation_turn(
+        self,
+        channel: str,
+        user_message: str,
+        assistant_message: str,
+        *,
+        user_id: str | None = None,
+        session_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> str:
+        """Persist a completed user/assistant exchange so search_sessions
+        and other downstream consumers (insights, reflection) have history
+        beyond the in-memory SessionManager.
+
+        Each turn gets a fresh row id; the caller's ``session_id`` (if any)
+        is stored in its own column so multiple turns under the same
+        session accumulate instead of colliding on the PK.
+        Returns the row id.
+        """
+        row_id = uuid.uuid4().hex
+        now = time.time()
+        payload = json.dumps(
+            [
+                {"role": "user", "content": user_message, "ts": now},
+                {"role": "assistant", "content": assistant_message, "ts": now},
+            ],
+            ensure_ascii=False,
+        )
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT INTO conversations (id, user_id, channel, messages, session_id, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (row_id, user_id, channel or "web", payload, session_id, now),
+            )
+        return row_id
 
     # ── Trace: Agent Runs ─────────────────────────────────────────
 

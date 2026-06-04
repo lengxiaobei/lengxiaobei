@@ -81,6 +81,10 @@ class AutonomyEvolver:
         if executed == 0:
             return "stalled"
 
+        productive = sum(1 for e in recent if (e.get("impact") or {}).get("productive"))
+        if productive == 0:
+            return "stalled"
+
         return "productive"
 
     def _evolve(
@@ -383,11 +387,18 @@ class AutonomyEvolver:
         ]
 
     def _code_quality_steps(self, goal: dict, learning: list) -> list[dict]:
-        """Run quality checks, record results, and attempt auto-fixes."""
+        """Run quality checks, record results, and attempt CONCRETE auto-fixes.
+
+        The key change: we now point code_engineer at the quality_report.json
+        with a "read this file, fix the top 3 issues by exact file:line"
+        prompt, instead of the old vague "fix simple issues" task that
+        mostly wrote self-referential markdown.
+        """
         return [
-            # Run tests
-            {"tool": "shell_exec", "args": {"command": ["python3", "-m", "pytest", "backend/tests", "-q", "--tb=short"], "timeout": 120}},
-            # Run code quality analysis
+            # 1. Run tests — if any fail, that's our concrete target list
+            {"tool": "shell_exec", "args": {"command": ["python3", "-m", "pytest", "backend/tests", "-q", "--tb=line"], "timeout": 120}},
+            # 2. Run quality analysis and save the result.  code_engineer
+            #    will read this file to know what to fix.
             {
                 "tool": "shell_exec",
                 "args": {
@@ -402,38 +413,38 @@ class AutonomyEvolver:
                     "timeout": 120,
                 },
             },
-            # Write human-readable summary
-            {
-                "tool": "filesystem_write",
-                "args": {
-                    "path": "data/autonomy/quality_summary.md",
-                    "content": (
-                        "# Code Quality Report\n\n"
-                        f"Generated: {time.strftime('%Y-%m-%d %H:%M')}\n\n"
-                        "See `quality_report.json` for full results.\n\n"
-                        "## Auto-fixes Applied\n"
-                        "- (code_engineer will attempt fixes below)\n"
-                    ),
-                    "create_parents": True,
-                },
-            },
-            # Attempt auto-fixes for common issues
+            # 3. CONCRETE fix: read the report, pick top 3 failing checks,
+            #    fix the specific file:line they reference.  No vague
+            #    "analyze this domain" — every prompt names the file.
             {
                 "tool": "code_engineer",
                 "args": {
                     "task": (
-                        "检查 backend/ 下的代码，修复以下简单问题："
-                        "1) bare except: → except Exception:"
-                        "2) 可变默认参数 (list/dict) → None + 函数内创建"
-                        "3) 缺少 docstring 的公共类/函数添加简要文档"
-                        "只修复安全的问题，不改变业务逻辑。"
+                        "读取 data/autonomy/quality_report.json，"
+                        "找出 'ok'=false 或 'severity'>=warning 的检查项。"
+                        "对每个失败项，根据 'file' 和 'line' 字段定位代码，做最小修复。"
+                        "只修 'file' 字段在 backend/ 或 frontend/src/ 下的项目代码，"
+                        "不要改 backend/autonomy/ 自身和 data/autonomy/。"
+                        "如果报告中没有具体的 file/line，就只把报告里第一个失败的"
+                        "summary 改写成对开发者有用的 action item 注释，"
+                        "不要瞎猜不存在的代码。\n\n"
+                        "完成后必须：\n"
+                        "1) 重新跑 python3 -m compileall -q backend 确认没破语法\n"
+                        "2) 在 CHANGELOG 里写 'autonomy: fixed <check name>' 一行"
                     ),
-                    "target_files": ["backend/autonomy/evolver.py", "backend/autonomy/loop.py", "backend/core/runtime_factory.py"],
+                    "target_files": [
+                        "data/autonomy/quality_report.json",
+                        "backend/api",
+                        "backend/core",
+                        "backend/memory",
+                        "backend/tools",
+                    ],
                     "max_iterations": 2,
                 },
             },
-            # Verify nothing broke
+            # 4. Verify the suite still passes
             {"tool": "shell_exec", "args": {"command": ["python3", "-m", "compileall", "-q", "backend"], "timeout": 60}},
+            {"tool": "shell_exec", "args": {"command": ["python3", "-m", "pytest", "backend/tests", "-q", "--tb=no"], "timeout": 120}},
         ]
 
     def _generic_steps(self, goal: dict, learning: list) -> list[dict]:

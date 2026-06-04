@@ -81,6 +81,7 @@ class RuntimeContext:
     fact_extractor: FactExtractor | None = None
     review_engine: ReviewEngine | None = None
     memory_curator: MemoryCurator | None = None
+    user_profile: Any | None = None
     last_activity_at: float = 0.0
     events: list[RuntimeEvent] = field(default_factory=list)
 

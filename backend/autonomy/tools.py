@@ -481,6 +481,22 @@ def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: An
             "desc": "获取网页内容，返回HTML文本",
             "schema": {"url": "str, 网页URL"},
         },
+        "browser": {
+            "desc": "用本机默认浏览器打开 URL。用户明确说“打开浏览器/浏览器里搜”时优先使用。",
+            "schema": {"url": "str, http(s) URL"},
+        },
+        "browser_open": {
+            "desc": "用本机默认浏览器打开 URL，适合把搜索结果页或具体文章展示给用户。",
+            "schema": {"url": "str, http(s) URL"},
+        },
+        "browser_search": {
+            "desc": "用本机默认浏览器打开搜索结果页。用户要求打开浏览器搜索时必须调用。",
+            "schema": {"query": "str, 搜索关键词", "engine": "str, 可选 google|bing|duckduckgo"},
+        },
+        "browser_fetch_text": {
+            "desc": "用 Playwright 渲染网页后提取正文文本。仅在本地已安装 Playwright 时可用；动态网页可尝试。",
+            "schema": {"url": "str, 网页URL", "selector": "str, 可选 CSS selector", "timeout_ms": "int, 可选"},
+        },
         "memory_search": {
             "desc": "从长期记忆中搜索相关信息",
             "schema": {"query": "str, 搜索关键词", "limit": "int, 可选, 返回数量"},

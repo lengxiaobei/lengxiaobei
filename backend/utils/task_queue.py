@@ -47,6 +47,18 @@ class RuntimeScheduler:
             self._start_job(job)
         return job
 
+    def remove_job(self, job_id: str) -> bool:
+        """Cancel and forget a scheduled job. Returns True if it existed."""
+        job = self.jobs.pop(job_id, None)
+        if job is None:
+            return False
+        if job.task and not job.task.done():
+            job.task.cancel()
+        return True
+
+    def has_job(self, job_id: str) -> bool:
+        return job_id in self.jobs
+
     def start(self) -> None:
         self.running = True
         for job in self.jobs.values():

@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api.routes import autonomy, channels, conversations, evolution, memory, mcp, llm_router, sessions, skills, system, trace
+from backend.api.routes import autonomy, channels, clarify, conversations, crons, evolution, memory, mcp, llm_router, profile, sessions, skills, system, trace
 from backend.config import get_settings
 from backend.core.runtime_factory import build_runtime
 
@@ -45,6 +45,14 @@ def create_app() -> FastAPI:
                 runtime.logger.info("MCP tools registered: %d", len(runtime.mcp_manager.get_tools()))
             except Exception as exc:
                 runtime.logger.warning("Failed to initialize MCP connections on startup: %s", exc, exc_info=True)
+        # Hydrate user-defined cron jobs into the scheduler.
+        try:
+            from backend.cron.user_cron import load_and_schedule
+            from backend.tools.builtin.send_message import send_message as builtin_send
+            count = load_and_schedule(runtime.scheduler, runtime.commander, builtin_send, runtime.project_root)
+            runtime.logger.info("User crons registered: %d", count)
+        except Exception as exc:
+            runtime.logger.warning("Failed to register user crons: %s", exc, exc_info=True)
 
     @app.on_event("shutdown")
     async def _stop_scheduler() -> None:
@@ -68,6 +76,9 @@ def create_app() -> FastAPI:
     app.include_router(llm_router.router, prefix="/api/llm", tags=["llm-router"])
     app.include_router(mcp.router, prefix="/api/mcp", tags=["mcp"])
     app.include_router(trace.router, prefix="/api/trace", tags=["trace"])
+    app.include_router(clarify.router, prefix="/api/clarify", tags=["clarify"])
+    app.include_router(profile.router, prefix="/api/profile", tags=["profile"])
+    app.include_router(crons.router, prefix="/api/crons", tags=["crons"])
 
     @app.get("/")
     async def root() -> dict[str, Any]:

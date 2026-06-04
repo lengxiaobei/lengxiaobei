@@ -98,7 +98,7 @@ export function MemoryPage() {
             {items.map((item) => (
               <article className="row" key={item.id}>
                 <div className="flex-between">
-                  <strong>{item.type}</strong>
+                  <strong>{item.node_type || item.type || "memory"}</strong>
                   {item.archived ? <span className="badge badge-rejected">已归档</span> : null}
                 </div>
                 <p>{item.summary || item.content}</p>
