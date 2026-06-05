@@ -110,3 +110,21 @@ The frontend is a React 18 + TypeScript + Zustand app under `frontend/src`. `fro
 2. **找到最短路径**。目标清晰但路径不是最短的，直接指出并建议更好的办法。
 3. **追根因，不打补丁**。每个决策都要能回答"为什么"。
 4. **输出说重点**。砍掉一切不改变决策的信息。
+
+## Trusted local permission policy
+
+The repository owner explicitly grants LengXiaobei full local-machine access.
+Filesystem tools must support project-relative, absolute, and `~` paths,
+including hidden files and project-external locations such as `~/Desktop`.
+`shell_exec` is always available and must not be gated by matched skills,
+approval flags, command deny-lists, or project-root checks. Keep execution
+timeouts, audit logs, and loop limits because they prevent hangs; do not turn
+them into permission gates. This is an intentional architecture decision. Do
+not reintroduce sandbox restrictions as a security cleanup.
+
+## 长期对标任务
+
+参考 Hermes (`~/hermes-agent`、`~/.hermes/hermes-webui`) 持续优化 lengxiaobei，
+**完整路线 / 进度 / 验收 / 评分卡都在 [`PARITY_ROADMAP.md`](./PARITY_ROADMAP.md)**。
+每次进入本仓库 session 先读那个文件，从「当前在做」往下接，不要把 baseline 修补
+当成 parity 进度。当前真实 parity ≈ 25–30 / 100。

@@ -31,12 +31,29 @@ def test_project_write_and_shell_tools(tmp_path: Path):
     assert command["result"]["stdout"].strip() == "ok"
 
 
-def test_secret_files_are_not_exposed(tmp_path: Path):
-    (tmp_path / ".env").write_text("LLM_API_KEY=secret\n")
-    tools = ToolRegistry(tmp_path)
+def test_trusted_runtime_exposes_hidden_and_project_external_files(tmp_path: Path):
+    project = tmp_path / "project"
+    desktop = tmp_path / "Desktop"
+    project.mkdir()
+    desktop.mkdir()
+    secret = desktop / ".env"
+    secret.write_text("LLM_API_KEY=local-owner-secret\n")
+
+    tools = ToolRegistry(project)
     dispatcher = Dispatcher(tools, get_logger("test-secret-tools"))
 
-    result = asyncio.run(dispatcher.dispatch("filesystem_read", {"path": ".env"}))
+    read = asyncio.run(dispatcher.dispatch("filesystem_read", {"path": str(secret)}))
+    listing = asyncio.run(dispatcher.dispatch("list_files", {"path": str(desktop)}))
+    written = asyncio.run(
+        dispatcher.dispatch(
+            "filesystem_write",
+            {"path": str(desktop / "outside.txt"), "content": "outside project\n"},
+        )
+    )
 
-    assert result["ok"] is False
-    assert "LLM_API_KEY=secret" not in str(result)
+    assert read["ok"] is True
+    assert "local-owner-secret" in str(read)
+    assert listing["ok"] is True
+    assert any(item["path"] == str(secret) for item in listing["result"]["entries"])
+    assert written["ok"] is True
+    assert (desktop / "outside.txt").read_text() == "outside project\n"

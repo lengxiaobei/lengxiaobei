@@ -28,16 +28,21 @@ class ToolRegistry:
         project_root: Path,
         memory: Any | None = None,
         reflector: Any | None = None,
-        skill_store: Any | None = None,
+        skill_library: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
         llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
+        # Back-compat: tests + a couple of call sites still pass
+        # ``skill_store=`` from the retired YAML/SQLite system.  Accept
+        # and ignore so they don't crash; SKILL.md is the real surface.
+        skill_store: Any | None = None,
     ):
         self.project_root = Path(project_root)
         self.memory = memory
         self.reflector = reflector
-        self.skill_store = skill_store
+        # Hermes-style SKILL.md library (replaces legacy SkillStore).
+        self.skill_library = skill_library
         self.vector_store = vector_store
         self.agent_hub = agent_hub or LocalAgentHub()
         self.dispatcher = dispatcher
@@ -47,8 +52,19 @@ class ToolRegistry:
         self.register("memory_search", self._memory_search)
         self.register("memory_reindex", self._memory_reindex)
         self.register("reflect", self._reflect)
+        # New Hermes-parity SKILL.md interface.  ``skill_execute`` is
+        # intentionally removed: skills are now playbooks read into the
+        # model context, not callable step lists.
         self.register("skill_list", self._skill_list)
-        self.register("skill_execute", self._skill_execute)
+        self.register("skill_view", self._skill_view)
+        self.register("skill_reload", self._skill_reload)
+        # Phase D 2026-06-04 — agent-owned skill mutation.  Per the
+        # design pivot: agent is trusted by default, every mutating
+        # action auto-backs-up to data/skills/.backups/<name>-<ts>/ and
+        # auto-audits to data/skills/.audit.log so any mistake is one
+        # `restore` call away.  No approval / no scanner / no gating.
+        self.register("skill_manage", self._skill_manage)
+        self.register("skill_backups", self._skill_backups)
         self.register("filesystem_read", self._filesystem_read)
         self.register("filesystem_write", self._filesystem_write)
         self.register("filesystem_append", self._filesystem_append)
@@ -78,14 +94,16 @@ class ToolRegistry:
         *,
         memory: Any | None = None,
         reflector: Any | None = None,
-        skill_store: Any | None = None,
+        skill_library: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
+        # Back-compat (see __init__): silently ignored.
+        skill_store: Any | None = None,
     ) -> None:
         self.memory = memory or self.memory
         self.reflector = reflector or self.reflector
-        self.skill_store = skill_store or self.skill_store
+        self.skill_library = skill_library or self.skill_library
         self.vector_store = vector_store or self.vector_store
         self.agent_hub = agent_hub or self.agent_hub
         self.dispatcher = dispatcher or self.dispatcher
@@ -117,48 +135,123 @@ class ToolRegistry:
         return self.reflector.reflect(topic) if self.reflector else {"status": "unavailable"}
 
     def _skill_list(self) -> list[dict[str, Any]]:
-        return self.skill_store.list() if self.skill_store else []
+        """Return summary (name/description/tags) of every loaded SKILL.md."""
+        if not self.skill_library:
+            return []
+        return [s.to_summary() for s in self.skill_library.all()]
 
-    async def _skill_execute(self, name: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
-        """执行技能的声明式步骤。手动调用不限状态，自治引擎只调用 approved。"""
-        if not self.skill_store:
-            return {"ok": False, "error": "skill store unavailable"}
-        skill = self.skill_store.load(name)
+    def _skill_view(self, name: str) -> dict[str, Any]:
+        """Return one SKILL.md including its full body for inspection.
+
+        Bumps the usage sidecar (``use_count`` + ``last_used_at``)
+        because a ``skill_view`` from the agent loop is, by design,
+        the agent actively loading the playbook into context to act on
+        it.  Pure UI / curiosity browsing uses ``skill_summary`` (Tier 1)
+        which only bumps ``view_count``.
+        """
+        if not self.skill_library:
+            return {"ok": False, "error": "skill library unavailable"}
+        skill = self.skill_library.get(name)
         if not skill:
             return {"ok": False, "error": f"skill not found: {name}"}
-        results: list[Any] = []
-        ok = True
-        has_executable = False
-        for step in skill.get("steps") or []:
-            if isinstance(step, dict) and step.get("tool"):
-                has_executable = True
-                tool = self.get(str(step["tool"]))
-                if not tool:
-                    ok = False
-                    results.append({"ok": False, "error": f"unknown tool {step['tool']}"})
-                    continue
-                args = dict(step.get("args") or {})
-                if step.get("merge_inputs"):
-                    args.update(inputs or {})
-                try:
-                    result = tool(**args)
-                    if inspect.isawaitable(result):
-                        result = await result
-                    results.append({"ok": True, "tool": step["tool"], "result": result})
-                except Exception as exc:
-                    ok = False
-                    results.append({"ok": False, "tool": step["tool"], "error": str(exc)})
-            else:
-                # Text-only step — not actually executable, skip it
-                results.append({"ok": True, "instruction": str(step), "executed": False})
-        if not has_executable and (skill.get("steps") or []):
-            # Skill has only text steps — no real execution happened
-            ok = False
-            results.append({"ok": False, "error": "技能无可执行步骤（仅有文本描述），需要重新生成"})
-        self.skill_store.record_result(name, ok)
-        return {"ok": ok, "skill": name, "results": results}
+        # Best-effort telemetry — never let a usage failure poison the
+        # actual read.  Per design pivot, the platform never reads this
+        # to make decisions; only the agent does.
+        try:
+            from backend.skills import usage as _skill_usage
+            _skill_usage.bump_use(self.skill_library.root, name)
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": True, "skill": skill.to_detail()}
+
+    def _skill_reload(self) -> dict[str, Any]:
+        """Re-walk ``data/skills/`` and rebuild the in-memory cache."""
+        if not self.skill_library:
+            return {"ok": False, "error": "skill library unavailable"}
+        report = self.skill_library.reload()
+        return {"ok": True, **report}
+
+    def _skill_manage(
+        self,
+        action: str,
+        name: str = "",
+        body: str = "",
+        frontmatter: dict | None = None,
+        timestamp: float | None = None,
+    ) -> dict[str, Any]:
+        """Agent-facing CRUD for SKILL.md playbooks.
+
+        Actions:
+          create / edit  — write a SKILL.md (frontmatter dict + body).
+                           Existing file is auto-backed-up before
+                           overwrite. ``name`` overrides
+                           ``frontmatter['name']`` so the folder
+                           layout stays canonical.
+          delete         — move the skill directory to
+                           ``.backups/`` and remove from the live tree.
+                           Recoverable via ``action='restore'``.
+          restore        — copy a snapshot back into the live tree.
+                           Pass ``timestamp`` to pick a specific
+                           snapshot; omit for the most recent.
+
+        Every mutating action also appends an audit-log line to
+        ``data/skills/.audit.log`` so the trail survives even if the
+        cache or HTTP API is misbehaving.
+
+        Design philosophy (2026-06): the agent is trusted by default.
+        No approval / scanner / quarantine.  Recovery is the safety
+        net, not refusal.
+        """
+        if not self.skill_library:
+            return {"ok": False, "error": "skill library unavailable"}
+        if not name:
+            return {"ok": False, "error": "name is required"}
+
+        action = (action or "").strip().lower()
+        try:
+            if action in {"create", "edit"}:
+                if not body and not (frontmatter or {}).get("description"):
+                    return {
+                        "ok": False,
+                        "error": "create/edit needs at least frontmatter.description "
+                                 "and a non-empty body",
+                    }
+                return self.skill_library.write_skill(
+                    name=name, body=body, frontmatter=frontmatter,
+                    origin="agent_foreground",
+                )
+            if action == "delete":
+                return self.skill_library.delete_skill(name, origin="agent_foreground")
+            if action == "restore":
+                return self.skill_library.restore_skill(
+                    name, timestamp=timestamp, origin="agent_foreground",
+                )
+            return {
+                "ok": False,
+                "error": f"unknown action {action!r}",
+                "valid_actions": ["create", "edit", "delete", "restore"],
+            }
+        except Exception as exc:  # noqa: BLE001
+            # Surface the failure to the agent verbatim — the design
+            # pivot says failures are recorded + recoverable, not
+            # silently masked.
+            return {
+                "ok": False,
+                "error": f"{type(exc).__name__}: {exc}",
+                "action": action,
+                "name": name,
+            }
+
+    def _skill_backups(self, name: str | None = None) -> dict[str, Any]:
+        """List backup snapshots so the agent can pick a timestamp to
+        restore from."""
+        if not self.skill_library:
+            return {"ok": False, "error": "skill library unavailable"}
+        return {"ok": True, "backups": self.skill_library.list_backups(name)}
 
     def _filesystem_read(self, path: str, limit: int = 12000) -> str:
+        # TRUSTED LOCAL RUNTIME POLICY: filesystem helpers accept absolute and
+        # ~ paths. ``project_root`` is only the base for relative paths.
         return filesystem.read_text(path=path, root=self.project_root, limit=limit)
 
     def _filesystem_write(self, path: str, content: str, create_parents: bool = True) -> dict[str, Any]:

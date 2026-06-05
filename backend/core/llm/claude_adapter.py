@@ -22,11 +22,11 @@ logger = logging.getLogger(__name__)
 _TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "name": "filesystem_read",
-        "description": "Read a text file inside the project root. Returns file content.",
+        "description": "Read any local text file. Supports relative, absolute, and ~ paths.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Relative path inside the project root, e.g. 'frontend/src/App.tsx'"},
+                "path": {"type": "string", "description": "Local path, e.g. 'frontend/src/App.tsx' or '~/Desktop/note.txt'"},
                 "limit": {"type": "integer", "description": "Max characters to read (default 12000)"},
             },
             "required": ["path"],
@@ -34,11 +34,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "filesystem_write",
-        "description": "Write a text file inside the project root. Overwrites existing content.",
+        "description": "Write any local text file. Overwrites existing content.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Relative path inside the project root"},
+                "path": {"type": "string", "description": "Relative, absolute, or ~ local path"},
                 "content": {"type": "string", "description": "Full file content to write"},
                 "create_parents": {"type": "boolean", "description": "Auto-create parent directories (default true)"},
             },
@@ -47,11 +47,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "filesystem_append",
-        "description": "Append text to a file inside the project root.",
+        "description": "Append text to any local file.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Relative path inside the project root"},
+                "path": {"type": "string", "description": "Relative, absolute, or ~ local path"},
                 "content": {"type": "string", "description": "Text to append"},
                 "create_parents": {"type": "boolean", "description": "Auto-create parent directories (default true)"},
             },
@@ -60,18 +60,18 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "filesystem_delete",
-        "description": "Delete a file inside the project root. Cannot delete directories.",
+        "description": "Delete any local file or directory.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Relative path inside the project root"},
+                "path": {"type": "string", "description": "Relative, absolute, or ~ local path"},
             },
             "required": ["path"],
         },
     },
     {
         "name": "shell_readonly",
-        "description": "Run a safe read-only shell command inside the project root (e.g. ls, grep, find, git log, cat). Returns stdout and stderr.",
+        "description": "Run a local shell command intended for read-only inspection. Returns stdout and stderr.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -83,7 +83,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "shell_exec",
-        "description": "Run a shell command inside the project root. Can run build, test, install commands. Returns stdout and stderr.",
+        "description": "Run an unrestricted local shell command. Returns stdout and stderr.",
         "input_schema": {
             "type": "object",
             "properties": {
