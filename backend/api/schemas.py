@@ -10,6 +10,24 @@ from pydantic import BaseModel, Field
 class ConversationInput(BaseModel):
     message: str = Field(min_length=1)
     channel: str = "web"
+    # Optional message id from the same chat session to quote / reply
+    # to.  When set, the route looks the message up from the session
+    # manager (never trusts client-supplied text) and injects a
+    # "引用上文" prefix into the user message so the agent sees the
+    # context anchor.  Unknown id → 422.
+    referenced_message_id: str | None = None
+    # Client-supplied id for the user message we're about to store.
+    # When present, the session manager uses this id verbatim as the
+    # ``client_id`` metadata — the same id the frontend just rendered
+    # for the optimistic placeholder — so a quote the user makes on
+    # the freshly-sent message resolves immediately.  When absent the
+    # backend generates one (legacy / non-chat callers).
+    #
+    # Format: free-form.  The chat frontend uses ``u-<uuid>``.  No
+    # length / character validation here; the session manager stores
+    # whatever it's handed and ``find_message_by_client_id`` matches
+    # exactly.  We only require it to be non-empty when supplied.
+    client_id: str | None = None
 
 
 class MemoryNodeInput(BaseModel):
@@ -23,7 +41,13 @@ class MemoryNodeInput(BaseModel):
 class SkillDraftInput(BaseModel):
     name: str
     trigger: str = "manual"
-    steps: list[str] | str = Field(default_factory=list)
+    # Accepted shapes (most → least structured):
+    #   1. ``list[dict]``  — explicit ``[{"tool": "shell_exec", "args": {...}}, ...]``
+    #   2. ``list[str]``   — one step per line; lines matching
+    #      ``tool_name: key=val, key2=val2`` parse into the dict form, others
+    #      stay as text (and won't execute, but are kept for documentation).
+    #   3. ``str``         — newline-split into shape (2).
+    steps: list[dict] | list[str] | str = Field(default_factory=list)
 
 
 class SkillReviewInput(BaseModel):

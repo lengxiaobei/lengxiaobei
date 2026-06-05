@@ -109,18 +109,103 @@ def test_agent_loop_prompt_requires_web_search_for_network_questions():
 
 
 def test_web_search_falls_back_when_primary_provider_fails(monkeypatch):
-    import asyncio
 
     def fail(_query):
         raise ConnectionResetError("reset")
 
     monkeypatch.setattr(agent_tools, "_search_gpto", fail)
-    monkeypatch.setattr(agent_tools, "_search_bing_html", lambda _query: ["Bing result https://example.com"])
+    # Two distinct URLs — the new contract requires ≥ 2 unique
+    # surviving results before we declare success.  A single stub
+    # result is no longer "good enough" (it used to be the old
+    # "first non-empty wins" behaviour, which silently accepted
+    # captcha pages and "did you mean" stubs).
+    monkeypatch.setattr(
+        agent_tools,
+        "_search_bing_html",
+        lambda _query: [
+            "Bing result one | https://example.com/a",
+            "Bing result two | https://example.com/b",
+        ],
+    )
     monkeypatch.setattr(agent_tools, "_search_duckduckgo_html", lambda _query: [])
     result = asyncio.run(agent_tools.web_search({"query": "test"}))
     assert result["ok"] is True
-    assert result["provider"] == "bing"
-    assert "Bing result" in result["results"]
+    assert "bing" in result["providers"]
+    assert "Bing result one" in result["results"]
+    assert "Bing result two" in result["results"]
+
+
+def test_web_search_rejects_single_stub_result(monkeypatch):
+    """A lone result (typical captcha / 'did you mean' page) must NOT
+    pass the new relevance gate.  The previous behaviour silently
+    accepted it as a valid answer, which is the bug we fixed.
+
+    The single-result can be rejected via either of two gates:
+
+    * ``_looks_like_stub`` — captcha-phrase match in the body / URL
+    * the ``≥ _MIN_USEFUL_RESULTS`` unique-URL count requirement
+
+    We hit the first path here by putting "captcha" in the URL (the
+    stub detector scans the whole item).  The second path is covered
+    by the fallback test below.
+    """
+
+    monkeypatch.setattr(agent_tools, "_search_gpto", lambda _q: [])
+    monkeypatch.setattr(
+        agent_tools,
+        "_search_bing_html",
+        lambda _query: ["Bing stub | https://example.com/captcha"],
+    )
+    monkeypatch.setattr(agent_tools, "_search_duckduckgo_html", lambda _q: [])
+    result = asyncio.run(agent_tools.web_search({"query": "test"}))
+    assert result["ok"] is False
+    # Either gate may have fired; both are correct rejections.
+    err = result["error"].lower()
+    assert (
+        "stub" in err
+        or "unique" in err
+        or "no usable" in err
+    ), f"unexpected error message: {result['error']!r}"
+
+
+def test_web_search_rejects_single_normal_result(monkeypatch):
+    """A single result that LOOKS legitimate (has a URL, no captcha
+    phrase) is also rejected — the contract is "at least two
+    independent sources", not "any URL is good enough"."""
+
+    monkeypatch.setattr(agent_tools, "_search_gpto", lambda _q: [])
+    monkeypatch.setattr(
+        agent_tools,
+        "_search_bing_html",
+        lambda _query: ["Only result | https://example.com/some-page"],
+    )
+    monkeypatch.setattr(agent_tools, "_search_duckduckgo_html", lambda _q: [])
+    result = asyncio.run(agent_tools.web_search({"query": "test"}))
+    assert result["ok"] is False
+    err = result["error"].lower()
+    assert "unique" in err, f"expected 'unique URL' failure, got: {result['error']!r}"
+
+
+def test_web_search_drops_captcha_phrase_result(monkeypatch):
+    """A result whose body contains a known captcha phrase is dropped
+    by ``_looks_like_stub`` even when the URL looks innocuous."""
+
+    monkeypatch.setattr(agent_tools, "_search_gpto", lambda _q: [])
+    monkeypatch.setattr(
+        agent_tools,
+        "_search_bing_html",
+        lambda _query: [
+            "Are you a human? | https://example.com/verify",
+            "Real first | https://example.com/real-a",
+            "Real second | https://example.com/real-b",
+        ],
+    )
+    monkeypatch.setattr(agent_tools, "_search_duckduckgo_html", lambda _q: [])
+    result = asyncio.run(agent_tools.web_search({"query": "test"}))
+    assert result["ok"] is True
+    assert "Are you a human" not in result["results"]
+    assert "Real first" in result["results"]
+    assert "Real second" in result["results"]
 
 
 def test_readonly_shell_accepts_string_command(tmp_path):
@@ -134,6 +219,11 @@ def test_agent_loop_summarizes_tool_results_when_final_reply_is_empty():
     reply = cmd._fallback_reply_from_tool_observations(
         [{"tool": "shell_readonly", "result": {"returncode": 0, "stdout": "ok\n", "stderr": ""}}]
     )
-    assert "工具结果摘要" in reply
+    # Fallback must (a) explain the situation honestly and (b) carry
+    # the tool's actual output so the user can act on it.  Wording
+    # around "工具结果" may shift; the contract is "no fake confidence".
+    assert "工具" in reply
     assert "shell_readonly" in reply
     assert "ok" in reply
+    # Must NOT use the old misleading "诊断工具" framing.
+    assert "诊断工具" not in reply

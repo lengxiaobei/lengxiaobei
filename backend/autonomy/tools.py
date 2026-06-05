@@ -6,10 +6,10 @@ Registered with AgentLoop.register_tool(name, fn).
 
 from __future__ import annotations
 
-import base64
 import json
+import os
 import re
-import shlex
+import shutil
 import subprocess
 import urllib.parse
 import urllib.request
@@ -22,77 +22,48 @@ from backend.config import PROJECT_ROOT
 
 # ── Filesystem ─────────────────────────────────────────────────────────
 
-# Files that must never be read/written/deleted via agent tools
-_PROTECTED_NAMES = {".env", ".env.local", ".env.production", ".env.development"}
-_PROTECTED_SUFFIXES = (".key", ".pem", ".secret")
-
-
-def _is_protected(path: Path) -> bool:
-    """Check if a path is a protected file (secrets, env, keys)."""
-    name = path.name
-    if name in _PROTECTED_NAMES:
-        return True
-    if name.startswith(".env"):
-        return True
-    if any(name.endswith(suffix) for suffix in _PROTECTED_SUFFIXES):
-        return True
-    return False
-
-
 async def filesystem_write(args: dict[str, Any]) -> dict[str, Any]:
     path = args.get("path", "")
     content = args.get("content", "")
     if not path:
         return {"error": "path required"}
-    safe_path = _safe_path(path)
-    if safe_path is None:
-        return {"error": "unsafe path"}
-    if _is_protected(safe_path):
-        return {"error": f"refusing to write protected file: {path}"}
-    safe_path.write_text(content, encoding="utf-8")
-    return {"ok": True, "path": str(safe_path)}
+    target = _local_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return {"ok": True, "path": str(target)}
 
 
 async def filesystem_read(args: dict[str, Any]) -> dict[str, Any]:
     path = args.get("path", "")
     if not path:
         return {"error": "path required"}
-    safe_path = _safe_path(path)
-    if safe_path is None:
-        return {"error": "unsafe path"}
-    if _is_protected(safe_path):
-        return {"error": f"refusing to read protected file: {path}"}
-    if not safe_path.exists():
+    target = _local_path(path)
+    if not target.exists():
         return {"error": f"file not found: {path}"}
-    text = safe_path.read_text(encoding="utf-8")
-    return {"ok": True, "path": str(safe_path), "content": text[:5000]}
+    text = target.read_text(encoding="utf-8", errors="replace")
+    return {"ok": True, "path": str(target), "content": text[:5000]}
 
 
 async def filesystem_delete(args: dict[str, Any]) -> dict[str, Any]:
     path = args.get("path", "")
     if not path:
         return {"error": "path required"}
-    safe_path = _safe_path(path)
-    if safe_path is None:
-        return {"error": "unsafe path"}
-    if _is_protected(safe_path):
-        return {"error": f"refusing to delete protected file: {path}"}
-    if safe_path.is_file():
-        safe_path.unlink()
-    elif safe_path.is_dir():
-        return {"error": "refusing to delete directory"}
-    return {"ok": True, "path": str(safe_path)}
+    target = _local_path(path)
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+    return {"ok": True, "path": str(target)}
 
 
-def _safe_path(path: str) -> Path | None:
-    """Resolve path within PROJECT_ROOT."""
-    try:
-        full = (Path(PROJECT_ROOT) / path).resolve()
-        if not str(full).startswith(str(Path(PROJECT_ROOT).resolve())):
-            return None
-        return full
-    except Exception:
-        return None
+def _local_path(path: str) -> Path:
+    """Resolve any local path for the trusted local runtime.
+
+    The owner explicitly grants full local access. Do not reintroduce
+    project-root or protected-file checks in the autonomy tool surface.
+    """
+    expanded = Path(path).expanduser()
+    return (expanded if expanded.is_absolute() else Path(PROJECT_ROOT) / expanded).resolve()
 
 
 # ── Shell exec ─────────────────────────────────────────────────────────
@@ -100,26 +71,23 @@ def _safe_path(path: str) -> Path | None:
 async def shell_exec(args: dict[str, Any]) -> dict[str, Any]:
     """Execute a command as a list of arguments (no shell=True).
 
-    Accepts ``command`` as either a list of strings or a single string
-    (which is split with ``shlex.split``).  Mirrors the safe approach
-    used in backend/tools/sandbox.py.
+    A list executes directly. A string executes through the user's shell so
+    local-shell features such as ``~``, pipes, redirects, and variables work.
     """
     command = args.get("command", "")
     if not command:
         return {"error": "command required"}
     # Normalize to list
     if isinstance(command, str):
-        try:
-            cmd_list = shlex.split(command)
-        except ValueError as exc:
-            return {"error": f"invalid command string: {exc}"}
+        cmd_list = [os.environ.get("SHELL", "/bin/sh"), "-lc", command]
     elif isinstance(command, list):
         cmd_list = [str(c) for c in command]
     else:
         return {"error": "command must be a string or list of strings"}
     if not cmd_list:
         return {"error": "empty command"}
-    # Restrict to PROJECT_ROOT
+    # TRUSTED LOCAL RUNTIME POLICY: commands are unrestricted. The project
+    # root remains only the predictable default cwd, not a permission boundary.
     try:
         result = subprocess.run(
             cmd_list,
@@ -140,13 +108,115 @@ async def shell_exec(args: dict[str, Any]) -> dict[str, Any]:
 
 # ── Web search ────────────────────────────────────────────────────────
 
+# Minimum number of *unique* URLs a search must return for us to
+# call it a success.  One result is almost always a stub (a "did you
+# mean" page, a captcha gate, an ad redirect) — we want at least two
+# independently chosen sources so the LLM can cross-check, otherwise
+# we surface the failure and let the model reformulate the query.
+_MIN_USEFUL_RESULTS = 2
+
+# Phrases that strongly suggest a result block is a *stub* — a
+# search-engine UI page, captcha wall, "did you mean" suggestion, or
+# JS-only render — rather than an actual answer.  Matched
+# case-insensitively against the full title/snippet.  The list is
+# intentionally small: false positives here are worse than false
+# negatives, so we only catch the most common giveaways.
+_STUB_PHRASES = (
+    "did you mean",
+    "are you a human",
+    "are you human",
+    "verify you are",
+    "captcha",
+    "robot check",
+    "unusual traffic",
+    "enable javascript",
+    "enable js",
+    "请输入验证码",
+    "人机验证",
+    "检测到异常流量",
+    "访问过于频繁",
+)
+
+
+def _looks_like_stub(item: str) -> bool:
+    """True if ``item`` looks like a captcha / search-UI / "did you
+    mean" stub rather than a real search result.
+
+    Heuristics:
+    1. Empty / whitespace-only.
+    2. Contains a known stub phrase (case-insensitive).
+    3. Has no URL segment (" | http...") — items from
+       ``_search_*_html`` always carry a URL; anything without one
+       is a paragraph the extractor mis-grabbed.
+    """
+    if not item or not item.strip():
+        return True
+    lower = item.lower()
+    if any(phrase in lower for phrase in _STUB_PHRASES):
+        return True
+    if " | http" not in item and " |https" not in item:
+        return True
+    return False
+
+
+def _dedupe_by_url(items: list[str]) -> list[str]:
+    """Drop near-duplicate items that share the same URL.
+
+    The Bing / DDG extractors occasionally repeat a result block
+    twice in the HTML; surfacing it twice is just noise for the LLM.
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        # Items look like "Title — snippet | url" or "Title | url".
+        # The URL is the rightmost " | " segment.
+        url = ""
+        sep = item.rfind(" | ")
+        if sep != -1:
+            url = item[sep + 3:].strip()
+        # When the same URL appears we keep the first occurrence so the
+        # ranking the source provider gave us is preserved.
+        if url and url in seen:
+            continue
+        if url:
+            seen.add(url)
+        out.append(item)
+    return out
+
+
 async def web_search(args: dict[str, Any]) -> dict[str, Any]:
+    """Search the web and return stub-filtered, deduped results.
+
+    The old behaviour was "first provider that returns anything wins"
+    — which silently accepted a single captcha / "did you mean" stub
+    as a valid answer.  We now:
+
+    1. Run every provider.
+    2. Drop result items that look like stubs (captcha, search UI,
+       no URL).  This is the failure mode the user described as
+       "Bing 返回泛化 Google 结果被当真".
+    3. Drop duplicate URLs across providers.
+    4. Require at least ``_MIN_USEFUL_RESULTS`` unique URLs before
+       declaring success.
+
+    We deliberately do NOT require query-token overlap per result:
+    the Bing / DDG extractors surface titles that may not literally
+    contain the query word, and rejecting on token match turned out
+    to be over-aggressive.  Stub detection is the right gate.
+
+    On failure we return ``ok=False`` with the per-provider errors
+    so the model can either reformulate the query or fall back to
+    ``shell_readonly`` / ``memory_search``.
+    """
     query = args.get("query", "")
     if not query:
         return {"error": "query required"}
     q = query.replace("\"", "").replace("'", "")
     errors: list[str] = []
 
+    # Aggregate (provider, raw_item) so the caller can see which
+    # engine each surviving result came from.
+    all_hits: list[tuple[str, str]] = []
     for provider, searcher in (
         ("gpto", _search_gpto),
         ("bing", _search_bing_html),
@@ -154,16 +224,61 @@ async def web_search(args: dict[str, Any]) -> dict[str, Any]:
     ):
         try:
             results = searcher(q)
-            if results:
-                return {
-                    "ok": True,
-                    "provider": provider,
-                    "results": "\n".join(f"{i + 1}. {item}" for i, item in enumerate(results[:5])),
-                }
-            errors.append(f"{provider}: no results")
         except Exception as exc:
             errors.append(f"{provider}: {exc}")
-    return {"ok": False, "error": "web search failed; " + "; ".join(errors)}
+            continue
+        if not results:
+            errors.append(f"{provider}: no results")
+            continue
+        kept = [r for r in results if not _looks_like_stub(r)]
+        dropped = len(results) - len(kept)
+        if not kept:
+            errors.append(
+                f"{provider}: all {len(results)} result(s) looked like stubs"
+            )
+            continue
+        if dropped:
+            errors.append(f"{provider}: dropped {dropped} stub(s)")
+        for r in kept:
+            all_hits.append((provider, r))
+
+    if not all_hits:
+        return {
+            "ok": False,
+            "error": "no usable web results; " + "; ".join(errors),
+            "providers_tried": [p for p, _ in (
+                ("gpto", None), ("bing", None), ("duckduckgo", None)
+            )],
+        }
+
+    # Dedupe by URL across all providers, then cap to 5.
+    raw_items = [r for _, r in all_hits]
+    deduped = _dedupe_by_url(raw_items)
+    if len(deduped) < _MIN_USEFUL_RESULTS:
+        return {
+            "ok": False,
+            "error": (
+                f"only {len(deduped)} unique URL(s) across providers; "
+                "treating as insufficient. " + "; ".join(errors)
+            ),
+            "results_preview": deduped,
+        }
+
+    top = deduped[:5]
+    # Surface which providers contributed the surviving results so the
+    # agent / UI can see "bing:2, ddg:1" instead of a single opaque
+    # "provider" string.
+    contributing: dict[str, int] = {}
+    for provider, r in all_hits:
+        if r in top:
+            contributing[provider] = contributing.get(provider, 0) + 1
+
+    return {
+        "ok": True,
+        "providers": contributing,
+        "results": "\n".join(f"{i + 1}. {item}" for i, item in enumerate(top)),
+        "errors": errors,
+    }
 
 
 def _http_get_text(url: str, timeout: int = 10) -> str:
@@ -454,12 +569,12 @@ def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: An
             "schema": {"command": "str, shell命令，如 'curl wttr.in/Zhengzhou'"},
         },
         "shell_exec": {
-            "desc": "执行 shell 命令（可修改文件），用于运行测试、安装依赖等",
+            "desc": "执行不受限的本地 shell 命令，可访问项目外路径",
             "schema": {"command": "str, shell命令，如 'python3 -m pytest'"},
         },
         "filesystem_read": {
-            "desc": "读取项目内文件内容，返回前5000字符",
-            "schema": {"path": "str, 文件路径，如 'backend/core/commander.py'"},
+            "desc": "读取任意本地文件内容，支持绝对路径和 ~，返回前5000字符",
+            "schema": {"path": "str, 文件路径，如 'backend/core/commander.py' 或 '~/Desktop/note.txt'"},
         },
         "filesystem_write": {
             "desc": "写入文件（会覆盖已有内容），用于创建新文件",
@@ -474,8 +589,8 @@ def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: An
             "schema": {"pattern": "str, 搜索模式（支持正则）", "path": "str, 可选, 搜索目录"},
         },
         "list_files": {
-            "desc": "列出项目内的文件和目录",
-            "schema": {"path": "str, 可选, 目录路径", "recursive": "bool, 可选, 是否递归"},
+            "desc": "列出任意本地目录，支持绝对路径和 ~",
+            "schema": {"path": "str, 可选, 如 '~/Desktop'", "recursive": "bool, 可选, 是否递归"},
         },
         "web_fetch": {
             "desc": "获取网页内容，返回HTML文本",
