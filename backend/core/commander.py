@@ -28,11 +28,14 @@ from typing import Any
 
 from backend.config import PROJECT_ROOT, get_settings
 from backend.core.agent_types import (
-    AgentConfig, Phase, RunState, ToolSpec, TurnResult,
-    TOOL_CALL_RE, XML_TOOL_CALL_RE, LEGACY_FUNCTION_TOOL_CALL_RE,
+    AgentConfig, Phase, RunState, ToolSpec, TOOL_CALL_RE, XML_TOOL_CALL_RE, LEGACY_FUNCTION_TOOL_CALL_RE,
     TOOL_RESULT_TEMPLATE, PHASE_TRANSITIONS,
 )
-from backend.core.llm import claude_adapter
+from backend.core.stream_events import emit_stream_event
+from backend.core.tool_guardrails import (
+    ToolCallGuardrailConfig,
+    ToolCallGuardrailController,
+)
 
 
 class LLMCallFailedError(Exception):
@@ -87,6 +90,7 @@ class Commander:
         trace_backend: Any = None,
         context_compressor: Any = None,
         fact_extractor: Any = None,
+        skill_library: Any = None,
         config: AgentConfig | None = None,
     ):
         self.dispatcher = dispatcher
@@ -104,6 +108,12 @@ class Commander:
         self.trace = trace_backend
         self.context_compressor = context_compressor
         self.fact_extractor = fact_extractor
+        # SKILL.md library — matched playbooks get injected into the
+        # system prompt at the top of every turn (see _build_volatile_prompt).
+        self.skill_library = skill_library
+        # Per-turn scratch: list of Skill objects matched for the
+        # current user message.  Reset at the start of handle_message.
+        self._matched_skills: list[Any] = []
         self.config = config or AgentConfig()
 
         # Session state
@@ -119,19 +129,44 @@ class Commander:
         text: str,
         channel: str = "web",
         session_context: str = "",
+        session_id: str | None = None,
     ) -> dict[str, Any]:
         """处理单轮消息 — 唯一入口。
 
         静态意图直接回复；其他进入 Hermes 风格多轮 LLM 循环。
+
+        ``session_id`` is propagated into the trace row so the trace
+        console can scope a view to a single chat session.
         """
         started = time.time()
         self._turn_count += 1
+
+        # Reset per-turn skill matches before doing anything else.
+        self._matched_skills = []
+        if self.skill_library:
+            try:
+                self._matched_skills = self.skill_library.match(text, top_k=2) or []
+            except Exception as exc:  # noqa: BLE001 — never let skill matching kill a turn
+                self.logger.warning("skill match failed: %s", exc)
+            # bump_use on every match — match()-driven injection IS usage
+            # (the agent is about to act on the playbook).  Best-effort:
+            # a telemetry failure must not break the chat turn.
+            if self._matched_skills:
+                try:
+                    from backend.skills import usage as _skill_usage
+                    for _sk in self._matched_skills:
+                        _skill_usage.bump_use(self.skill_library.root, _sk.name)
+                except Exception:  # noqa: BLE001
+                    pass
 
         # 1. Write user message to memory
         self.memory.add_node(
             content=text,
             node_type="conversation",
-            metadata={"role": "user", "channel": channel, "turn": self._turn_count},
+            metadata={
+                "role": "user", "channel": channel, "turn": self._turn_count,
+                "skill_hits": [s.name for s in self._matched_skills],
+            },
             summary=text[:120],
         )
 
@@ -152,7 +187,6 @@ class Commander:
 
         # 4. Intent routing
         plan = self._plan(text, session_context=session_context)
-        settings = get_settings()
 
         # 5. Dispatch
         tool_obs: list[dict[str, Any]] = []
@@ -162,11 +196,25 @@ class Commander:
             tool_calls = []
             iterations = 0
             run_id = ""
+        elif plan.intent == "local_doc_lookup":
+            # The user asked for a known local doc (PARITY_ROADMAP,
+            # ARCHITECTURE-*.md, etc.).  Read the file directly instead
+            # of sending the LLM down a "让我搜索一下" path that
+            # routinely fails to read the project.  The reply wraps
+            # the file content in a small framing so the user sees
+            # what was read and where.
+            doc_label = plan.reason or "本地文档"
+            doc_path = plan.args.get("path", "")
+            observation = await self._execute_tool(plan.tool, plan.args)
+            reply = self._format_local_doc_reply(text, doc_label, doc_path, observation)
+            tool_calls = [{"name": plan.tool, "args": plan.args, "result": observation}]
+            iterations = 0
+            run_id = ""
         else:
             # Everything else enters the multi-turn LLM loop — the model
             # decides what tools to use via the system prompt.
             reply, tool_calls, iterations, run_id, tool_obs = await self._run_llm_loop(
-                text, recall, channel, session_context,
+                text, recall, channel, session_context, session_id=session_id,
             )
             observation = None
 
@@ -207,6 +255,10 @@ class Commander:
             "elapsed_ms": elapsed_ms,
             "run_id": run_id,
             "reflection": reflection,
+            # Names of SKILL.md playbooks injected into this turn's
+            # system prompt — surfaced so the trace + frontend can
+            # show which skill (if any) helped shape the answer.
+            "skill_hits": [s.name for s in self._matched_skills],
         }
 
     async def _deterministic_dispatch(
@@ -253,6 +305,7 @@ class Commander:
         recall: list[dict[str, Any]],
         channel: str,
         session_context: str,
+        session_id: str | None = None,
     ) -> tuple[str, list[dict[str, Any]], int, str, list[dict[str, Any]]]:
         """Run the multi-turn LLM loop.
 
@@ -265,15 +318,67 @@ class Commander:
         started = time.time()
         state = RunState(phase=Phase.DIAGNOSE, max_phase_failures=self.config.max_phase_failures)
 
-        # Trace: start run
+        # Trace: start run.  ``session_id`` is the chat session this turn
+        # belongs to — store it on the run so the console can group runs
+        # by session later.
         if self.trace:
-            state.run_id = self.trace.trace_start_run(text, channel)
+            state.run_id = self.trace.trace_start_run(text, channel, session_id=session_id)
+
+        # Whole loop is wrapped so unhandled exceptions still flip the
+        # trace row out of ``running`` instead of leaving it stuck.
+        try:
+            return await self._run_llm_loop_inner(text, recall, session_context, state, started)
+        except Exception as exc:
+            if self.trace and state.run_id:
+                try:
+                    self.trace.trace_finish_run(
+                        state.run_id,
+                        status="failed",
+                        final_reply=f"unhandled exception: {exc}"[:500],
+                        total_tool_calls=len(state.all_tool_calls),
+                        total_steps=state.round_num,
+                        elapsed_ms=(time.time() - started) * 1000,
+                    )
+                except Exception:  # noqa: BLE001 — trace must never mask the original
+                    pass
+            raise
+
+    async def _run_llm_loop_inner(
+        self,
+        text: str,
+        recall: list[dict[str, Any]],
+        session_context: str,
+        state: "RunState",
+        started: float,
+    ) -> tuple[str, list[dict[str, Any]], int, str, list[dict[str, Any]]]:
+        """Body of ``_run_llm_loop`` — see wrapper above for try/finally."""
 
         state.conversation = [{"role": "user", "content": text}]
         llm_response = ""
 
+        # Per-turn tool-call guardrail controller.  Built fresh
+        # per turn so its counters start at zero.  Used as a
+        # drop-in replacement for the inline
+        # ``state.cross_phase_cumulative_overuse`` / future
+        # ``state.check_stuck`` decisions (the state methods
+        # remain for now — we layer the controller on top).
+        tool_guardrail = ToolCallGuardrailController(
+            self._build_tool_guardrail_config()
+        )
+
+        # Streaming: announce the turn so SSE subscribers can show
+        # "thinking" immediately, before any LLM round-trip latency.
+        emit_stream_event("turn.start", {
+            "text": text[:200],
+            "matched_skills": [s.name for s in self._matched_skills],
+        })
+
         while state.round_num < self.config.max_tool_rounds:
             state.round_num += 1
+            emit_stream_event("turn.iteration", {
+                "round": state.round_num,
+                "phase": state.phase.value if state.phase else "",
+            })
 
             # Preflight: compress context if too many messages or tokens
             should_compress = False
@@ -342,6 +447,75 @@ class Commander:
             # Parse tool calls
             tool_calls = self._parse_tool_calls(llm_response)
 
+            # ── General_task force-text-only gate ────────────────────
+            # When ONLY the fallback skill is in play, the model
+            # doesn't get to call tools on round 1 — its job is to
+            # produce a plan, an analysis, or a clarification, in
+            # text.  We strip any tool calls the model emitted and
+            # treat the rest as the final reply.  This is structural,
+            # not a prompt suggestion, because prompts are routinely
+            # ignored.
+            if (
+                state.round_num == 1
+                and tool_calls
+                and self._should_force_text_only(self._matched_skills, text)
+            ):
+                text_only = self._strip_tool_tags(llm_response).strip()
+                if text_only:
+                    state.final_reply = text_only
+                else:
+                    state.final_reply = (
+                        "我目前没有针对此任务的专用 skill，所以这次回答"
+                        "先用文字形式说明——你可以把需求说得更具体一些，"
+                        "或者直接告诉我你想做什么。"
+                    )
+                break
+
+            # ── Per-batch tool-call cap ─────────────────────────
+            # The model can emit 10+ tool calls in a single response
+            # and the parser accepts all of them.  Without a cap,
+            # they all run in parallel (or sequentially for mutating
+            # ones) and the per-tool cumulative cap only kicks in
+            # at the 5th call of any one tool — by then the burst
+            # has already started.  This gate forces the model to
+            # chunk its work: keep the first
+            # ``max_tools_per_batch`` calls, refuse the rest with
+            # a strong warning, and let it plan the next round
+            # based on what it just saw.
+            if (
+                len(tool_calls) > self.config.max_tools_per_batch
+                and not getattr(state, "_batch_cap_warned", False)
+            ):
+                kept = tool_calls[: self.config.max_tools_per_batch]
+                refused = tool_calls[self.config.max_tools_per_batch :]
+                refused_names = sorted({tc["name"] for tc in refused})
+                # Persist the FULL batch (kept + refused) as the
+                # assistant turn so the model sees its own
+                # reasoning on the next round.  The refused ones
+                # are recorded with ok=False so the cumulative
+                # counter still climbs if the model keeps
+                # retrying them in subsequent batches.
+                state.conversation.append({
+                    "role": "assistant",
+                    "content": llm_response,
+                })
+                for tc in refused:
+                    state.record_tool_call(tc["name"], tc["args"], ok=False)
+                state._batch_cap_warned = True
+                state.conversation.append({
+                    "role": "user",
+                    "content": (
+                        f"⚠️ 单轮工具调用数量超限：本次 response 含 "
+                        f"{len(tool_calls)} 个 tool_call，超过上限 "
+                        f"{self.config.max_tools_per_batch}。"
+                        f"仅前 {len(kept)} 个会被执行；"
+                        f"{'/'.join(refused_names) or '其余'} 已被拒绝。"
+                        "请基于已执行工具的结果，缩小本轮范围后再继续；"
+                        "若本轮工具不够，下一轮可以再补。"
+                    ),
+                })
+                tool_calls = kept
+
             # Build a one-liner describing this step for the trace panel.
             # The trace UI collapses steps by phase, but a short summary
             # helps the user scan "what happened" without expanding each row.
@@ -367,9 +541,52 @@ class Commander:
 
             # ── No tool calls → model produced a text reply ──────────
             if not tool_calls:
-                state.final_reply = self._strip_tool_tags(llm_response)
+                stripped_reply = self._strip_tool_tags(llm_response)
+
+                # ── Unfulfilled-intent guard ────────────────────────
+                # The system prompt says "if you say 'let me X', you
+                # must call a tool in the same response".  The model
+                # routinely ignores that.  When the text reads as an
+                # unfinished announcement ("让我搜索一下新架构文档:")
+                # we re-prompt ONCE with a hard rule before letting
+                # the model bail.  A second offense uses the honest
+                # fallback so the user gets SOMETHING useful rather
+                # than a silent hang.
+                if (
+                    state.round_num == 1
+                    and not state.tool_observations
+                    and self._looks_like_unfulfilled_intent(stripped_reply)
+                    and state.round_num < self.config.max_tool_rounds
+                    and not getattr(state, "_unfulfilled_intent_warned", False)
+                ):
+                    # Persist the assistant's announced-but-not-done
+                    # turn so the warning lands next to its own
+                    # thinking, then inject the re-prompt.
+                    state.conversation.append({
+                        "role": "assistant",
+                        "content": llm_response,
+                    })
+                    state._unfulfilled_intent_warned = True
+                    state.conversation.append({
+                        "role": "user",
+                        "content": (
+                            "⚠️ 你刚才的回复里有「让我X一下/我来X」之类的承诺,"
+                            "但**同一个回复里没有调用任何工具**。\n"
+                            "**本轮必须二选一,缺一不可:**\n"
+                            "(a) 调一个工具去真的做这件事。推荐:\n"
+                            "    - `filesystem_read` 看项目里的文档\n"
+                            "    - `code_search` 在代码里找\n"
+                            "    - `web_search` 联网查\n"
+                            "    - `shell_readonly` 跑命令\n"
+                            "(b) 不用工具,直接给最终答案。\n\n"
+                            "如果不知道该调哪个,先 `filesystem_read` "
+                            "`docs/`、`PARITY_ROADMAP.md` 这类本地文件。"
+                        ),
+                    })
+                    continue
 
                 # If we already have tool results, the model's text reply IS the answer — done
+                state.final_reply = stripped_reply
                 if state.tool_observations:
                     break
 
@@ -381,10 +598,135 @@ class Commander:
                 # Subsequent round with no tools and no prior results — done
                 break
 
+            # ── Blind tool-call guard ────────────────────────────────
+            # If the model leaps straight into 2+ tool calls in round 1
+            # WITHOUT any visible reasoning text, it is almost certainly
+            # fishing.  That's the failure mode the user hit: "20 tool
+            # calls, no plan, empty reply".  Force one nudge round so
+            # the user sees a real plan (or an honest "I don't know").
+            if self._is_blind_tool_batch(
+                tool_calls=tool_calls,
+                reasoning_text=self._strip_tool_tags(llm_response),
+                round_num=state.round_num,
+                matched_skills=self._matched_skills,
+            ):
+                state.conversation.append({
+                    "role": "assistant",
+                    "content": llm_response,
+                })
+                state.conversation.append({
+                    "role": "user",
+                    "content": self.plan_first_prompt(),
+                })
+                continue  # back to top of while loop
+
             # ── Model emitted tool calls — record its reasoning ───────
             # IMPORTANT: Append the assistant's tool-call turn so the model
             # sees its own reasoning on the next iteration.
             state.conversation.append({"role": "assistant", "content": llm_response})
+
+            # ── DIAGNOSE-phase same-tool cap ────────────────────────
+            # In DIAGNOSE (the investigation phase) re-reading the same
+            # file or re-running the same search is the failure mode the
+            # user hit: "I called list_files 6 times and got nothing
+            # new".  Once a tool has been called twice, the 3rd call
+            # is REFUSED.  Two-stage gate:
+            #   1st refusal → inject a strong warning, let the model
+            #     try a different tool or produce text.
+            #   2nd refusal → break with a fallback summary.
+            # This is structural, not a prompt suggestion, because
+            # "stop calling the same tool" prompts are routinely
+            # ignored.
+            overused = state.diagnose_phase_repeats(max_calls=3)
+            if overused and any(tc["name"] == overused for tc in tool_calls):
+                # Record every attempt (executed or refused) so the
+                # count keeps climbing for each tool the model tried
+                # to call.  ok=False marks the whole batch as
+                # refused.  ``check_stuck``'s exact-repeat rule
+                # needs 3+ consecutive fails with the same args hash
+                # to fire, so a single ok=False does not collide
+                # with that earlier signal.
+                for tc in tool_calls:
+                    state.record_tool_call(tc["name"], tc["args"], ok=False)
+
+                if getattr(state, "_diagnose_repeat_warned", False):
+                    # Second offense — model ignored the warning.
+                    state.final_reply = (
+                        f"在 DIAGNOSE 阶段已累计调用 {overused} ≥3 次，"
+                        "模型未能收敛。基于当前工具结果给出最简摘要：\n\n"
+                        f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
+                    ).strip()
+                    break
+                state._diagnose_repeat_warned = True
+                # Persist the assistant's tool-call attempt so the
+                # warning lands next to the model's own thinking, and
+                # inject the warning as a user message.  The model
+                # must now switch tool, change args, or produce text.
+                state.conversation.append({
+                    "role": "user",
+                    "content": (
+                        f"⚠️ DIAGNOSE 阶段检测到 {overused} 即将被第 3 次调用，"
+                        "本次调用被拒绝。请换工具 / 换参数 / 改用其他方式，"
+                        "或直接基于已有工具结果用中文给出最终答案。"
+                        "若再次尝试同一工具，loop 将强制收尾。"
+                    ),
+                })
+                continue
+
+            # ── Cross-phase cumulative cap (controller-driven) ─────────
+            # The ToolCallGuardrailController replaces the legacy
+            # ``state.cross_phase_cumulative_overuse`` gate.  Same
+            # threshold (4 cumulative calls per tool), same
+            # two-stage warn-then-break pattern, same "refuse the
+            # WHOLE batch when any call is over the cap" semantics
+            # — the controller's ``before_call`` is the decision
+            # source, but the batch-level refuse stays here in the
+            # loop.
+            kept_calls: list[dict] = []
+            refused_summary: dict[str, int] = {}  # name → cumulative count
+            for tc in tool_calls:
+                decision = tool_guardrail.before_call(tc["name"], tc["args"])
+                if (
+                    decision.action in ("block", "halt")
+                    and decision.code == "cumulative_cap"
+                ):
+                    # The controller already counted this call, so
+                    # decision.count is the cumulative figure.
+                    refused_summary[tc["name"]] = decision.count
+                else:
+                    kept_calls.append(tc)
+            if refused_summary:
+                # Match legacy: refuse the WHOLE batch, record
+                # every attempt as ok=False so the count keeps
+                # climbing for tools the model keeps trying.
+                for tc in tool_calls:
+                    state.record_tool_call(tc["name"], tc["args"], ok=False)
+                overused_for_msg = ", ".join(
+                    f"{n}({c}次)" for n, c in refused_summary.items()
+                )
+                refused_names = sorted(refused_summary.keys())
+                if getattr(state, "_cumulative_warned", False):
+                    state.final_reply = (
+                        f"工具调用陷入重复：{overused_for_msg} 超过本轮上限 "
+                        f"({self.config.cumulative_tool_cap} 次)。"
+                        "模型未能收敛。基于当前工具结果给出最简摘要：\n\n"
+                        f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
+                    ).strip()
+                    break
+                state._cumulative_warned = True
+                state.conversation.append({
+                    "role": "user",
+                    "content": (
+                        f"⚠️ 工具累计调用超限：{overused_for_msg}。本次"
+                        f"涉及 {'/'.join(refused_names)} 的调用被拒绝。"
+                        "请换工具 / 改用其他方式 / 直接基于已有工具结果"
+                        "用中文给出最终答案。若再次尝试同一工具，loop"
+                        "将强制收尾。"
+                    ),
+                })
+                continue
+
+            tool_calls = kept_calls
 
             # ── Execute tool calls (parallel when safe) ───────────────
             # Mutating tools must be sequential; read-only tools can run in parallel.
@@ -426,6 +768,27 @@ class Commander:
                 for tc, result, ok, tool_elapsed in results:
                     state.all_tool_calls.append(tc)
 
+                    # Streaming: surface each tool result the moment it
+                    # lands so the UI can paint "weather: 200 OK" /
+                    # "filesystem_read: 4 KB" badges while the agent
+                    # continues the loop.  Payload is intentionally
+                    # small — full result already lives on /api/trace.
+                    _result_preview: str = ""
+                    if isinstance(result, dict):
+                        if result.get("error"):
+                            _result_preview = f"error: {str(result['error'])[:160]}"
+                        else:
+                            _result_preview = str(result)[:200]
+                    else:
+                        _result_preview = str(result)[:200]
+                    emit_stream_event("turn.tool", {
+                        "name": tc.get("name", "?"),
+                        "args_preview": str(tc.get("args") or {})[:160],
+                        "ok": ok,
+                        "elapsed_ms": round(tool_elapsed, 1),
+                        "result_preview": _result_preview,
+                    })
+
                     if not ok:
                         has_failures = True
                         state.record_failure()
@@ -463,10 +826,36 @@ class Commander:
                     # Guardrail: record tool call and check for stuck loops
                     state.record_tool_call(tc["name"], tc["args"], ok)
 
+                    # Feed the controller the result.  This drives
+                    # the same_tool_failure_halt / exact_failure
+                    # / no_progress detectors.  We do NOT break
+                    # the loop on the controller's warn/block here
+                    # — the legacy ``state.check_stuck()`` path
+                    # below still drives the inline two-stage
+                    # warn-then-break; the controller adds an
+                    # additional halt signal for cases the legacy
+                    # recency-window check misses (signature-level
+                    # repetition).
+                    tool_guardrail.after_call(
+                        tc["name"], tc["args"], result,
+                        failed=not ok,
+                    )
+
                     result_text = json.dumps(result, ensure_ascii=False, default=str)
                     if len(result_text) > 4000:
                         result_text = result_text[:4000] + "\n... (truncated)"
                     tool_results_text += TOOL_RESULT_TEMPLATE.format(name=tc["name"], result=result_text) + "\n"
+
+            # Guardrail: controller's halt signal wins if set —
+            # it captures signature-level repetition the legacy
+            # recency window in ``check_stuck`` can miss.
+            if tool_guardrail.halt_decision is not None:
+                halt = tool_guardrail.halt_decision
+                state.final_reply = (
+                    f"工具调用陷入重复（{halt.code}）：{halt.message}\n"
+                    f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
+                ).strip()
+                break
 
             # Guardrail: check if model is stuck
             stuck_msg = state.check_stuck()
@@ -480,6 +869,31 @@ class Commander:
                 state.stuck_warning_issued = True
                 tool_results_text += f"\n⚠️ {stuck_msg}\n"
 
+            # ── Per-turn tool-call budget ─────────────────────────────
+            # The agent can burn rounds silently while producing no text.
+            # Once we've called N tools, ask the model to wrap up; once
+            # we hit the hard cap, force a final reply from the
+            # observations and bail.  This is what stops the
+            # "20 tools, empty reply" failure mode in chat.
+            total_calls = len(state.all_tool_calls)
+            nudge_at = self.config.synthesize_nudge_threshold
+            hard_cap = self.config.max_tool_calls_per_turn
+            if total_calls >= hard_cap:
+                state.final_reply = self._fallback_reply_from_tool_observations(
+                    state.tool_observations,
+                    reason=(
+                        f"本轮已调用 {total_calls} 次工具（上限 {hard_cap}），"
+                        "模型未生成最终回复。以下是基于工具结果的最简摘要："
+                    ),
+                )
+                break
+            if total_calls >= nudge_at and not getattr(state, "_synthesize_nudged", False):
+                state._synthesize_nudged = True
+                tool_results_text += (
+                    f"\n📌 提示：已使用 {total_calls} 个工具结果，请基于以上信息"
+                    "用中文给出简洁的最终答案，不要再调用工具。\n"
+                )
+
             # ── Feed tool results back as user message ────────────────
             # Keep tool results clean — no phase-transition nudges mixed in.
             # The system prompt already guides the model on what to do next.
@@ -488,7 +902,9 @@ class Commander:
             # Soft phase transition (doesn't inject extra messages)
             if has_failures and state.phase == Phase.VERIFY:
                 if state.should_force_reflect:
-                    exploration = await self._explore_when_stuck(text, state.tool_observations)
+                    # Side-effect: records reflection into memory + run trace.
+                    # Return value is unused — we just need the bookkeeping.
+                    await self._explore_when_stuck(text, state.tool_observations)
                     state.transition(Phase.REFLECT)
                 else:
                     state.transition(Phase.DIAGNOSE)
@@ -515,11 +931,20 @@ class Commander:
             else:
                 state.final_reply = (
                     "模型没有产出回复也没调用任何工具。我能用的工具有："
-                    "读/写文件、运行 shell（只读优先）、联网抓取、搜索记忆、执行已审核的技能。"
+                    "读/写文件、运行 shell（只读优先）、联网抓取、搜索记忆、"
+                    "查阅 SKILL.md 技能库（skill_list/skill_view）。"
                     "请把需求说得更具体一些，比如："
                     "「帮我看下系统状态」「搜索记忆里关于 X 的内容」「用 shell 查天气」。"
                 )
         state.final_reply = state.final_reply.strip()
+
+        # Streaming: emit the final text once it's settled so SSE
+        # subscribers can replace any "thinking…" placeholder with the
+        # real reply, then close the stream.
+        emit_stream_event("turn.text", {
+            "text": state.final_reply,
+            "iterations": state.round_num,
+        })
 
         # Trace: finish run
         elapsed_ms = (time.time() - started) * 1000
@@ -953,6 +1378,9 @@ class Commander:
         async def _skill_fn(args: dict[str, Any]) -> dict[str, Any]:
             results = []
             for step in steps:
+                if not isinstance(step, dict):
+                    results.append({"ok": True, "instruction": str(step), "executed": False})
+                    continue
                 tool = step.get("tool", "")
                 step_args = dict(step.get("args", {}))
                 try:
@@ -1006,6 +1434,11 @@ class Commander:
         if name == "shell_exec":
             if "cmd" in args and "command" not in args:
                 args["command"] = args.pop("cmd")
+
+        # TRUSTED LOCAL RUNTIME POLICY: shell_exec is always available.
+        # The owner explicitly chose full local permissions. Skills describe
+        # procedures; they must never become permission gates. Do not
+        # reintroduce allow_shell_exec checks here.
 
         # Local tools (registered via register_tool)
         tool = self.tools.get(name)
@@ -1064,12 +1497,219 @@ class Commander:
         except json.JSONDecodeError:
             return {"raw_input": args_text}
 
+    def _build_tool_guardrail_config(self) -> ToolCallGuardrailConfig:
+        """Map the legacy ``AgentConfig`` knobs onto the new
+        :class:`ToolCallGuardrailConfig` used by the per-turn
+        controller.
+
+        All thresholds match the existing ``AgentConfig`` defaults
+        exactly, so this is a behavior-preserving refactor.  We
+        disable the mutating-tool cap tightening
+        (``mutating_threshold_multiplier=1.0``) for the same
+        reason: the legacy gate gave ALL tools the same
+        ``cumulative_tool_cap`` (4), with no mutating/idempotent
+        split.  A follow-up can opt in to the new split via
+        config / env.
+        """
+        return ToolCallGuardrailConfig(
+            max_tools_per_batch=self.config.max_tools_per_batch,
+            cumulative_tool_cap=self.config.cumulative_tool_cap,
+            max_tool_calls_per_turn=self.config.max_tool_calls_per_turn,
+            synthesize_nudge_threshold=self.config.synthesize_nudge_threshold,
+            # Legacy gates use the same cap for all tools.
+            mutating_threshold_multiplier=1.0,
+        )
+
     def _strip_tool_tags(self, text: str) -> str:
         """Remove tool-call blocks from LLM output for the final reply."""
         stripped = TOOL_CALL_RE.sub("", text)
         stripped = XML_TOOL_CALL_RE.sub("", stripped)
         stripped = LEGACY_FUNCTION_TOOL_CALL_RE.sub("", stripped)
         return stripped.strip()
+
+    # Pattern: model declared an action in text but did not follow
+    # through with a tool call.  The system prompt already prohibits
+    # this ("当你说「我来查一下」「让我看看」时,必须在同一个回复中
+    # 包含工具调用。不要用承诺结束回合。"), but the rule is routinely
+    # ignored, so we enforce it structurally in the main loop.  This
+    # guard exists because the user hit a real failure mode: a query
+    # like "提供下新架构的文档" produced an answer that was literally
+    # "**理解：** ... **计划：** 搜索... 让我搜索一下新架构文档："
+    # — a perfect announcement with zero follow-through.  The
+    # conversation just ended there.
+    _UNFULFILLED_INTENT_RE = re.compile(
+        r"(?:让\s*我|我\s*来|我\s*先|我\s*想|我\s*要)"
+        r"\s*(?:搜索|查|找|搜|看看|查查|检索|检查|查看|确认|验证|计算|跑|执行|读|看|打开|获取|抓|拉|读取|调|调用)"
+        r"|"
+        r"\b(?:let\s+me|i'?ll|i\s+will)\s+"
+        r"(?:check|search|look|find|read|run|fetch|verify)\b",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def _looks_like_unfulfilled_intent(cls, text: str) -> bool:
+        """True if ``text`` announces an action ("let me X", "我来X")
+        without actually completing it (no sentence-ending punctuation,
+        no "答案是" / "结论" / answer markers).
+
+        The "no terminator" check is what separates the failure case
+        ("让我搜索一下新架构文档:") from a legitimate mixed reply
+        ("让我看看...答案是 42.").  False positives here just cost one
+        re-prompt round; false negatives are the bug we're fixing.
+        """
+        if not text:
+            return False
+        if not cls._UNFULFILLED_INTENT_RE.search(text):
+            return False
+        # The text must be announcing, not concluding.  If the model
+        # has finished a sentence — Chinese period, question mark,
+        # exclamation, or a paragraph break — it has at least
+        # attempted an answer.  We only re-prompt in the
+        # mid-announcement case.
+        if any(marker in text for marker in ("。", "?", "!", "\n\n")):
+            return False
+        return True
+
+    @staticmethod
+    def _should_force_text_only(matched_skills: list, user_text: str = "") -> bool:
+        """Return True if the only skill in play is the fallback
+        ``general_task`` playbook AND the user message has no
+        action verb.
+
+        When that's the case, we run the LLM with tool calls
+        STRUCTURALLY DISABLED on round 1 — the model is forced to
+        produce a plan / analysis / clarification in text, not in
+        tool calls.  This is the only way to stop the "20 tool calls
+        and an empty reply" failure mode the user hit: prompts that
+        ASK the model to plan first are routinely ignored, but
+        removing the tool surface makes plan-first a hard
+        constraint, not a suggestion.
+
+        **Exception — action verbs**: if the user message contains
+        an action verb (看看 / 帮我 / 查 / 跑 / look / check / run
+        / etc.), we do NOT force text-only.  Vague greetings like
+        "你好" or "今天怎么样" still get the polite text reply.
+        But "看看桌面" or "跑一下测试" implies a concrete
+        procedure (list files, run tests) — the model should be
+        allowed to try.  This is the structural fix for the
+        "0-tool replies on vague action requests" failure mode
+        where the model was being trained to be too conservative
+        by ``general_task``'s old "ASK, DON'T FISH" stance.
+
+        If the user follows up with a clearer request, the second
+        turn can match a real skill and the loop reopens.
+        """
+        from backend.skills import FALLBACK_SKILL_NAME
+
+        def _name(s: Any) -> str:
+            return s.name if hasattr(s, "name") else s.get("name", "")
+
+        if not matched_skills:
+            return False
+        if [_name(s) for s in matched_skills] != [FALLBACK_SKILL_NAME]:
+            return False
+        # general_task is the only match — but the user clearly
+        # wants action.  Let the model try.  ``force_text_only``
+        # is for "I don't know what to do" cases, not for "I want
+        # to look at X" cases.
+        if _has_action_verb(user_text or ""):
+            return False
+        return True
+
+    @staticmethod
+    def _is_action_verb_phrase(text: str) -> bool:
+        """Heuristic: does the user message contain an action verb?
+
+        Used by ``_should_force_text_only`` to decide whether the
+        "vague request → strip tools" gate should fire.  A request
+        like "看看桌面" or "跑一下测试" implies a concrete procedure
+        and should NOT be force-text-only.  A greeting like "你好"
+        or rhetorical "今天怎么样" SHOULD be force-text-only.
+
+        The check is intentionally loose (substring match) — false
+        positives (allowing tools when a real clarification is
+        needed) are caught by the rest of the gate stack (DIAGNOSE
+        cap, cumulative cap, per-turn budget) so the cost of
+        letting the model try is bounded.
+        """
+        if not text:
+            return False
+        # Phrases (multi-character) first so we don't false-match
+        # on a single character.  帮我 / 看一下 are common patterns.
+        phrases = (
+            "帮我", "看一下", "看下", "看看", "看看看", "查一下",
+            "跑一下", "找一下", "改一下", "写一下", "删一下",
+        )
+        lowered = text.lower()
+        for p in phrases:
+            if p in text or p.lower() in lowered:
+                return True
+        # Single-character action verbs — both Chinese and English.
+        # Conservative set: words that almost always mean "do
+        # something", not "say something".
+        verbs = (
+            "看", "查", "找", "跑", "改", "写", "读", "删", "修",
+            "测", "列", "搜", "抓", "分", "打", "执", "开", "关",
+            "look", "check", "find", "show", "list", "run", "open",
+            "fix", "write", "read", "delete", "search", "fetch",
+            "test", "inspect", "analyze", "summarize", "view",
+            "give", "scan",
+        )
+        for v in verbs:
+            # Word-boundary for English (avoid matching 'read' in
+            # 'readme'), substring for Chinese.
+            if v.isascii():
+                import re
+                if re.search(rf"\b{re.escape(v)}\b", lowered):
+                    return True
+            else:
+                if v in text:
+                    return True
+        return False
+
+    @staticmethod
+    def _is_blind_tool_batch(
+        tool_calls: list[dict[str, Any]],
+        reasoning_text: str,
+        round_num: int,
+        matched_skills: list,
+    ) -> bool:
+        """Return True if the model just emitted a batch of tool calls
+        with no visible reasoning and no playbook in front of it.
+
+        This is the "20 list_files in a row" failure mode: the model
+        leaps into action without pausing to think, and burns the
+        tool budget before producing a plan.  When this is detected
+        on round 1, the caller injects a "plan first" prompt instead
+        of letting the tools run.
+
+        Rules — all four must hold:
+
+          * Round 1 (after that the model has earned some rope).
+          * ≥ 2 tool calls in the batch.
+          * Stripped reasoning text is empty (the model wrote no plan).
+          * No skill matched (a skill would have provided a plan).
+        """
+        if round_num != 1:
+            return False
+        if len(tool_calls) < 2:
+            return False
+        if reasoning_text.strip():
+            return False
+        if matched_skills:
+            return False
+        return True
+
+    @staticmethod
+    def plan_first_prompt() -> str:
+        """The user-side message that demands a plan before tools run."""
+        return (
+            "⚠️ 在调用工具之前，请先用 1-2 句中文说明：\n"
+            "1) 你打算做什么\n"
+            "2) 为什么这些工具能帮你做到\n"
+            "如果你对任务没有清晰计划，请直接告诉用户你"
+            "没有合适的 skill 帮忙。"
+        )
 
     @staticmethod
     def _estimate_conversation_tokens(conversation: list[dict[str, str]]) -> int:
@@ -1164,8 +1804,9 @@ class Commander:
         if phase == Phase.DIAGNOSE:
             return (
                 "## 当前阶段：诊断（DIAGNOSE）\n\n"
-                "**先判断任务类型：**\n"
-                "- 信息查询（天气/新闻/知识）→ 直接用 shell_readonly 或 web_search 获取，然后给出答案\n"
+                "**先判断任务类型——重点是看用户消息本身：**\n"
+                "- 用户消息里已含数据（日志/代码/报错/对话/输出）→ 直接基于消息内容诊断，**不要先调工具**\n"
+                "- 信息查询（天气/新闻/知识）且消息里没数据 → 用 shell_readonly 或 web_search 获取\n"
                 "- 代码修改 → 用 code_search/filesystem_read 定位问题\n\n"
                 "诊断完成后，说明你打算怎么处理，然后开始执行。"
                 f"{failure_hint}"
@@ -1265,6 +1906,20 @@ class Commander:
             "- 「今天天气如何」→ 用 curl wttr.in 查询（不要问「你在哪个城市」）\n"
             "- 「Python 版本」→ 运行 python3 --version\n"
             "- 「项目状态」→ 查看 git status\n\n"
+            "# 用户消息本身就是数据（最高优先级）\n"
+            "用户消息常常包含粘贴的代码、日志、报错、对话记录、文件内容、命令输出等。\n"
+            "**这些粘贴内容就是你要分析的对象——直接基于它们作答。**\n"
+            "只有以下情况才需要先调工具：\n"
+            "- 用户明确指定文件/路径：「在 backend/X.py 里找」「运行 python3 xxx」\n"
+            "- 粘贴内容不完整需要补充（例如只贴了报错行，需要源码上下文）\n"
+            "- 任务是代码修改/系统操作（写文件、改配置、跑测试、git 操作）\n"
+            "反例（绝对禁止）：\n"
+            "- 用户说「看看这个对话日志哪里有问题」→ 不要 list_files / code_search / shell_readonly，"
+            "直接读日志分析。\n"
+            "- 用户说「帮我看下这段代码」→ 不要 filesystem_read，直接读消息中的代码块。\n"
+            "- 用户说「理解一下这段报错」→ 不要调用工具查日志来源，直接解释报错。\n"
+            "判断标准：用户消息中是否已经有可分析的内容？有 → 直接分析；"
+            "没有或信息不足 → 才用工具补充。\n\n"
             "# 完成任务\n"
             "用户要求构建、运行或验证时，交付物是基于真实工具输出的工作成果，不是对成果的描述。"
             "不要写完一个存根或运行一个命令就停止。持续工作直到真正完成。\n"
@@ -1290,7 +1945,7 @@ class Commander:
             "- shell_exec 参数是 command（不是 cmd），格式：{\"command\": \"echo hello\"}\n"
             "- 优先用 filesystem_edit 而非 filesystem_write\n"
             "- 修复前必须先读懂上下文，不要盲改\n"
-            "- 不能读写 .env 文件，不能访问项目外路径\n"
+            "- 这是受信任的本地运行时：文件工具可访问任意本地路径，shell_exec 不受 skill 权限限制\n"
         )
 
     def _build_volatile_prompt(
@@ -1323,6 +1978,21 @@ class Commander:
             except Exception:
                 pass
 
+        # ── SKILL.md playbook injection (Hermes parity) ──────────────
+        # If the user message matched any local skills, inline their
+        # bodies so the model can follow the playbook using the regular
+        # tool surface.  Keep bodies clearly delimited so the model
+        # can tell them apart from its own instructions.
+        if self._matched_skills:
+            for skill in self._matched_skills:
+                parts.append(
+                    "\n\n## 技能 playbook: "
+                    f"{skill.name} — {skill.description}\n"
+                    f"（命中标签: {', '.join(skill.tags) or '—'}）\n"
+                    "请按下方 playbook 操作；可用工具不变：\n\n"
+                    f"{skill.body.strip()}"
+                )
+
         return "\n".join(parts)
 
         if session_context.strip():
@@ -1349,11 +2019,25 @@ class Commander:
             lines.append(f"[{role}] {content}")
         return "\n".join(lines)
 
-    def _fallback_reply_from_tool_observations(self, observations: list[dict[str, Any]]) -> str:
-        """Produce a user-facing reply when the model only emitted tool calls."""
+    def _fallback_reply_from_tool_observations(
+        self,
+        observations: list[dict[str, Any]],
+        reason: str | None = None,
+    ) -> str:
+        """Produce a user-facing reply when the model only emitted tool calls.
+
+        ``reason`` lets the caller (e.g. the per-turn tool budget guard)
+        explain WHY we're falling back so the user gets an actionable
+        answer instead of a mystery "diagnostic tools" message.
+        """
         if not observations:
             return ""
-        lines = ["我执行了诊断工具，但模型最终回复为空；这里是工具结果摘要："]
+        if reason is None:
+            reason = (
+                "我调用了若干工具收集信息，但模型没有把结果综合成最终答案。"
+                "以下是工具结果的简要摘要——你可以基于此继续追问，或换个更具体的问法。"
+            )
+        lines = [reason, ""]
         for item in observations[-5:]:
             tool = item.get("tool", "unknown")
             result = item.get("result")
@@ -1406,11 +2090,145 @@ class Commander:
     # check_fn(norm: str, compact: str) -> bool
     _INTENT_TABLE: list[tuple[str, str | None, str, Any]] = []  # populated below
 
+    # ── Local-doc shortcuts ─────────────────────────────────────
+    # When the user asks for a known local doc ("提供下新架构的文档",
+    # "parity 路线看一下"), short-circuit straight to filesystem_read
+    # instead of letting the LLM decide.  The failure mode we hit in
+    # production: the model said "让我搜索一下" without ever reading
+    # the project — even though PARITY_ROADMAP.md and the new
+    # ARCHITECTURE-2026-06-05.md were sitting right there.
+    #
+    # Each entry: (label, path, doc_keywords_cn, intent_keywords_cn,
+    # doc_keywords_en, intent_keywords_en).  Both a doc keyword AND
+    # an intent keyword must match for the shortcut to fire, so a
+    # bare question ("parity 路线是什么") still goes to the LLM.
+    _LOCAL_DOC_SHORTCUTS: list[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = [
+        (
+            "架构文档(2026-06-05)",
+            "docs/ARCHITECTURE-2026-06-05.md",
+            ("新架构", "架构文档", "重构后", "新架构文档", "架构笔记"),
+            ("提供", "给我", "看下", "看看", "看", "写一下", "写个", "文档", "笔记"),
+            ("architecture doc", "arch doc", "new architecture"),
+            ("show", "provide", "give", "doc", "write"),
+        ),
+        (
+            "Parity 路线",
+            "PARITY_ROADMAP.md",
+            ("parity", "对标", "路线图", "parity 路线", "parity roadmap"),
+            ("提供", "给我", "看下", "看看", "看", "文档", "路线", "roadmap"),
+            ("parity", "roadmap"),
+            ("show", "provide", "give", "roadmap"),
+        ),
+        (
+            "Pivot 笔记",
+            "docs/PIVOT-2026-06-04.md",
+            ("pivot", "为什么停", "停下来", "6 模块", "六个核心"),
+            ("笔记", "文档", "提供", "原因", "为什么"),
+            ("pivot", "why stopped"),
+            ("note", "doc", "reason", "why"),
+        ),
+        (
+            "Skill 重启笔记",
+            "docs/SKILL-REBOOT.md",
+            ("skill 系统", "技能系统", "skill 重启", "skill 设计", "技能设计"),
+            ("笔记", "文档", "说明", "设计", "怎么走"),
+            ("skill system", "skill design"),
+            ("note", "doc", "design"),
+        ),
+        (
+            "下一步计划",
+            "docs/NEXT-PLAN.md",
+            ("next plan", "下一步", "接下来", "下个 phase", "下个阶段"),
+            ("计划", "做什么", "接下来", "plan"),
+            ("next plan", "what's next"),
+            ("plan", "next"),
+        ),
+    ]
+
+    # Question markers — when the user's text contains any of these
+    # the local-doc shortcut does NOT fire, even if the doc keyword
+    # matches.  The user is asking the LLM to answer, not just dump
+    # the file.
+    #
+    # Two-tier check: Chinese markers use substring (Chinese has no
+    # word boundaries), English markers use word boundary so "show"
+    # doesn't trip on "how" as a substring.
+    _DOC_QUESTION_MARKERS_CN = (
+        "是什么", "怎么样", "怎么", "如何", "多少", "为什么",
+        "吗", "哪个", "哪些", "区别",
+    )
+    _DOC_QUESTION_MARKERS_EN_RE = re.compile(
+        r"\b(?:what|why|how|which|where|when|difference)\b|[?？]",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def _is_doc_question(cls, text: str) -> bool:
+        """True if ``text`` reads as a question about the topic.
+
+        Chinese markers are substring-matched (no word boundary in
+        CJK), English markers are word-boundary matched so "show
+        me the doc" doesn't trip on "how" as a substring of "show".
+        """
+        if not text:
+            return False
+        if any(m in text for m in cls._DOC_QUESTION_MARKERS_CN):
+            return True
+        return cls._DOC_QUESTION_MARKERS_EN_RE.search(text) is not None
+
+    @classmethod
+    def _check_local_doc(cls, compact: str, norm: str) -> tuple[str, str] | None:
+        """If ``text`` is a request for one of the known local docs,
+        return ``(label, file_path)`` so the caller can short-circuit
+        straight to ``filesystem_read``.
+
+        Returns ``None`` when the user is asking a question about the
+        topic, or when no shortcut matches.
+
+        Both ``compact`` and ``norm`` are lowercased internally so the
+        function doesn't depend on the caller having called
+        ``_normalize`` first — handy for tests and for callers that
+        pass the raw user text.
+        """
+        compact = compact.lower()
+        norm = norm.lower()
+        for label, path, doc_cn, intent_cn, doc_en, intent_en in cls._LOCAL_DOC_SHORTCUTS:
+            doc_hit = (
+                any(kw in compact for kw in doc_cn)
+                or any(kw in norm for kw in doc_en)
+            )
+            if not doc_hit:
+                continue
+            # Don't fire on a question — the LLM should answer, not
+            # just paste the doc.  Word-boundary matched.
+            if cls._is_doc_question(compact) or cls._is_doc_question(norm):
+                continue
+            # Require an intent verb / framing, OR the doc name to be
+            # literally mentioned (e.g. user typed "PARITY_ROADMAP").
+            path_lc = path.lower()
+            path_literal = (
+                path_lc in compact
+                or path_lc.replace("/", " ") in compact
+                or path_lc.split("/")[-1] in compact
+            )
+            intent_hit = (
+                any(kw in compact for kw in intent_cn)
+                or any(kw in norm for kw in intent_en)
+            )
+            if intent_hit or path_literal:
+                return (label, path)
+        return None
+
     def _plan(self, text: str, session_context: str = "") -> TaskPlan:
         """轻量规划器 — 只识别确定性静态意图，其余交给 LLM 循环。
 
         参考 Hermes：不做规则路由，让模型通过系统提示自行决定使用什么工具。
         只有完全不需要工具的元问题（问候、能力查询等）走确定性回复。
+
+        一处显式例外：本地已知文档的查询（"提供下新架构的文档"）走
+        ``local_doc_lookup`` 直接调 ``filesystem_read``，绕开 LLM。
+        这是把"模型说要搜但没搜"的失败模式关掉的最简办法 —— 项目
+        里就有答案,不需要模型再去决定搜什么。
         """
         norm, compact = _normalize(text)
         context_norm, context_compact = _normalize(session_context)
@@ -1419,6 +2237,19 @@ class Commander:
         for intent, tool, reason, check_fn in self._INTENT_TABLE:
             if check_fn(compact, norm):
                 return TaskPlan(intent, tool, {}, reason)
+
+        # Local-doc shortcut — fires BEFORE the LLM loop, before terminal
+        # interaction, before any other routing.  See
+        # ``_check_local_doc`` for the matching rules.
+        local_doc = self._check_local_doc(compact, norm)
+        if local_doc is not None:
+            label, path = local_doc
+            return TaskPlan(
+                "local_doc_lookup",
+                "filesystem_read",
+                {"path": path},
+                label,
+            )
 
         if self._is_terminal_interaction_clarification(compact, context_compact):
             return TaskPlan("terminal_interaction", None, {}, "用户在终端上下文里追问交互式能力")
@@ -1613,12 +2444,13 @@ class Commander:
     def _capability_reply(self) -> str:
         return (
             "我是冷小北，一个本地优先的自主智能体。我目前能做的事情包括：\n\n"
-            "文件操作：读取、写入、追加、编辑、删除项目内文件，列出目录内容。\n"
+            "文件操作：读取、写入、追加、编辑、删除任意本地文件，列出目录内容。\n"
             "代码工具：搜索代码、自动修改代码（code_engineer），帮你重构或修 bug。\n"
             "终端命令：执行只读 shell 命令查看项目状态，也可以执行完整命令（需谨慎）。\n"
             "浏览器：打开网页、提取文本、截图。\n"
             "记忆系统：搜索长期记忆、重建索引，我会记住和你的对话和执行经验。\n"
-            "技能系统：查看和执行已审核通过的技能，新技能需要人工确认。\n"
+            "技能库：在 data/skills/<name>/SKILL.md 里放 playbook，我会用 "
+            "skill_list / skill_view 匹配并注入到上下文里执行（不需要审批）。\n"
             "联网：抓取网页内容、搜索互联网信息。\n"
             "系统状态：查看当前可用工具和运行状态。\n"
             "反思：回顾执行轨迹，总结经验教训。\n\n"
@@ -1628,12 +2460,11 @@ class Commander:
 
     def _self_capability_reply(self) -> str:
         return (
-            "可以，现在我已经具备项目内源码修改工具，但要分层说清楚：我不能修改云端模型权重，也不能越过项目边界。"
+            "可以，现在我具备完整本地文件和命令执行权限；但我不能修改云端模型权重。"
             "在 lengxiaobei 这个本地项目里，我已经能写长期记忆、反思执行轨迹、生成 pending 技能并等待审核；"
             "这些属于冷小北自己的原生自我进化。"
             "源码级修改方面，运行时已经开放 filesystem_write、filesystem_append、filesystem_delete 和 shell_exec，"
-            "可以在项目根目录内改文件、运行检查、把执行轨迹写入 trace。"
-            "我仍然会拒绝读写 .env 这类本地密钥文件，也不能直接改项目外路径。"
+            "可以访问项目内外文件、运行检查、把执行轨迹写入 trace。"
         )
 
     def _self_activity_reply(self) -> str:
@@ -1746,6 +2577,72 @@ class Commander:
             "由外部终端或 Codex 执行 `./scripts/start_backend.sh` 可以重启后端网关。"
         )
 
+    def _format_local_doc_reply(
+        self,
+        user_text: str,
+        label: str,
+        path: str,
+        observation: dict[str, Any],
+    ) -> str:
+        """Wrap a filesystem_read observation in a small framing so
+        the user sees (a) what was read, (b) where it lives, (c) the
+        content itself.
+
+        Tolerates three shapes of observation:
+        1. **String payload** — the legacy ``ToolRegistry._filesystem_read``
+           (in ``backend/tools/registry.py``) returns the file content
+           as a plain string.  The Dispatcher wraps that in
+           ``{"ok", "tool", "result": "<string content>"}``.
+        2. **Dict payload** — the autonomy tools' ``filesystem_read``
+           returns ``{"ok": True, "path": ..., "content": "..."}``.
+        3. **Dispatcher-wrapped** — the LLM-loop path actually produces
+           ``{"ok", "tool", "result": <1 or 2>, "error", "elapsed_ms"}``.
+
+        On read error we surface the raw reason so the model / user
+        can decide whether to fall back to LLM.
+        """
+        if not isinstance(observation, dict):
+            return f"读 {label}({path}) 失败：返回结果非 dict。"
+
+        # Unwrap dispatcher shape.  The Dispatcher returns
+        # ``{"ok", "tool", "result": <raw tool return>, ...}`` so the
+        # actual payload lives at observation["result"].
+        payload: Any = observation.get("result", observation)
+
+        # 1) String payload — registry's read_text form.
+        if isinstance(payload, str):
+            if not payload:
+                return f"「{label}」({path}) 是空文件。"
+            return self._render_local_doc_body(label, path, payload)
+
+        # 2) Dict payload — autonomy tools' structured form.
+        if isinstance(payload, dict):
+            if payload.get("error"):
+                return (
+                    f"读「{label}」失败：{payload['error']}\n"
+                    f"路径：{path}。"
+                    "如果文件不存在或权限不足,告诉我换路径或改读其它文档。"
+                )
+            content = payload.get("content", "")
+            if not content:
+                return f"「{label}」({path}) 是空文件。"
+            return self._render_local_doc_body(label, path, content)
+
+        return f"读 {label}({path}) 失败：返回结果类型未知（{type(payload).__name__}）。"
+
+    @staticmethod
+    def _render_local_doc_body(label: str, path: str, content: str) -> str:
+        """Render the success body for a local-doc lookup.  Lives in
+        its own helper so the dispatcher-shape switch in
+        ``_format_local_doc_reply`` stays readable."""
+        size = len(content)
+        return (
+            f"这是「{label}」的内容（{path}，约 {size} 字符；"
+            "如果实际比显示的长,filesystem_read 工具默认截到 12000 字）:\n\n"
+            f"---\n\n{content}\n\n---\n\n"
+            "看完告诉我需要哪一段展开,或者要换其它文档。"
+        )
+
     async def _self_evolve_reply(self) -> str:
         """Trigger a burn-style sprint from conversation."""
         if not self.autonomy:
@@ -1801,8 +2698,8 @@ class Commander:
         base = (
             "你是冷小北，运行在 lengxiaobei 本地优先智能体框架中。"
             "你不是普通无状态聊天模型：你可以使用项目提供的长期记忆、工具调度、反思、技能生成和审核机制。"
-            "能力边界要诚实：你不能修改模型权重，不能读写项目外路径；当前运行时已经暴露项目内文件读写、删除和 shell_exec，"
-            "可以修改 lengxiaobei 仓库源码并运行检查。"
+            "能力边界要诚实：你不能修改云端模型权重；当前受信任本地运行时已开放任意本地文件读写、删除和 shell_exec，"
+            "可以访问桌面等项目外路径、修改源码并运行命令。"
             "当用户问你是否能修改自己源码时，要说明这些分层边界，不要说自己完全不能记忆或进化。"
             "当用户问你做过什么、最近状态、近期活动等自省类问题时，要基于真实数据回答，不要编造经历。"
             "当前聊天 UI 的源码在 frontend/src/pages/ChatPage.tsx、frontend/src/components/Chat/MessageList.tsx、"
@@ -2096,3 +2993,10 @@ Commander._INTENT_TABLE = [
     ("self_evolve", None, "用户要求冷小北自我进化/燃烧冲刺", _check_self_evolve),
     ("autonomy_tick", None, "用户要求手动触发自主循环", _check_autonomy_tick),
 ]
+
+
+# Module-level alias so the gate logic in
+# ``Commander._should_force_text_only`` can call it without
+# ``Commander.`` (the class is mid-definition at the call site).
+def _has_action_verb(text: str) -> bool:
+    return Commander._is_action_verb_phrase(text)
