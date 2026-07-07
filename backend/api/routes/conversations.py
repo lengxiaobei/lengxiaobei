@@ -180,7 +180,7 @@ def _record_task_failure_event(
         or "task did not complete with verifiable evidence"
     )
     objective = str(task_run.get("objective") or user_text).strip()
-    message_id = str(task_run.get("id") or result.get("run_id") or "")
+    message_id = str(task_run.get("id") or "")
     user_signal = f"auto_task_failure status={status}; objective={objective}; reason={reason}"
 
     try:

@@ -277,6 +277,7 @@ def test_conversation_route_failure_learning_uses_task_run_not_legacy_assessment
     source = _read("backend/api/routes/conversations.py")
 
     assert 'result.get("task_assessment")' not in source
+    assert 'result.get("run_id")' not in source
     assert "_turn_mapping(result.get(\"task_run\"))" in source
 
 

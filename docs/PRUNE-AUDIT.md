@@ -96,6 +96,8 @@ in the product tree.
 - Removed plan-based inline-answer inference from the public turn-result
   adapter. Plain-answer task surfaces are now controlled only by Commander's
   explicit `inline_answer` field.
+- Moved top-level `run_id` out of normal non-debug Commander results. Product
+  adapters use `TaskRun.id`; trace run ids stay on the explicit debug path.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

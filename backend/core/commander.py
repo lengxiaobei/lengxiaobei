@@ -299,7 +299,6 @@ class Commander:
             "task_run": public_task_run,
             "iterations": iterations,
             "elapsed_ms": elapsed_ms,
-            "run_id": run_id,
             "inline_answer": self._should_inline_task_surface(plan, assessment_contract),
         }
         if include_debug:
@@ -311,6 +310,7 @@ class Commander:
                 "recall": recall,
                 "tool_calls": public_tool_calls,
                 "reflection": reflection,
+                "run_id": run_id,
             })
         return result
 

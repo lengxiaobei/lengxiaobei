@@ -356,3 +356,13 @@ def test_handle_message_returns_all_expected_keys():
     expected_keys = {"text", "plan", "observation", "recall", "tool_calls",
                      "iterations", "elapsed_ms", "run_id", "reflection"}
     assert expected_keys.issubset(set(result.keys()))
+
+
+def test_handle_message_non_debug_result_hides_run_id():
+    cmd = _make_commander()
+    result = asyncio.run(cmd.handle_message("你好", include_debug=False))
+
+    assert "run_id" not in result
+    assert "plan" not in result
+    assert "tool_calls" not in result
+    assert {"text", "task_run", "iterations", "elapsed_ms", "inline_answer"}.issubset(result.keys())
