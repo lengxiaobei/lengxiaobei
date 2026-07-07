@@ -271,6 +271,85 @@ Delete or hide:
 - static scoring tables and phrase patches that do not protect a current
   capability boundary.
 
+## Boundary Audit
+
+Measured on 2026-07-08, excluding `.venv`, `node_modules`, and build output:
+
+- backend production code: about 25.1k lines;
+- backend tests: about 14.9k lines;
+- frontend source: about 8.4k lines;
+- docs and scripts: about 0.7k lines;
+- total project source surface: about 49.2k lines.
+
+This is still too large for the current product value.  The reduction target is
+not a vanity line-count target; it is to make the execution kernel small enough
+that failures have one obvious owner.
+
+| Area | Product Role | Current Problem | Decision | Next Gate |
+| --- | --- | --- | --- | --- |
+| `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
+| `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation | refactor | capability families, not wording branches |
+| `backend/core/response_formatting.py` | last-mile cleanup | keeps attracting reply-quality patches | shrink | no new material-analysis or handoff-tail filters |
+| `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
+| `backend/core/bounded_execution.py` | deterministic executor | useful kernel piece | keep | all actions report evidence and verification |
+| `backend/core/local_artifacts.py` | desktop artifact workflow | too much parsing/IO/preview logic in one file | refactor | split only with net deletion or clearer ownership |
+| `backend/autonomy/*` | internal repair primitives | not product-ready, historically noisy | isolate | no product route, no auto tick by default |
+| `backend/skills/*` | current `SKILL.md` playbooks | useful but must not become second planner | keep guarded | tool registration stays explicit and test-covered |
+| `backend/storage/*` | storage boundaries | moving in the right direction | keep/refactor | storage slices own tables, `SQLiteBackend` stays facade |
+| `frontend/src/pages/ChatPage.tsx` | main product UI | still too large | refactor | render `TaskRun`, not internal contracts |
+| `frontend/src/stores/chatStore.ts` | chat state | mixes transport, queue, task state, UI affordances | refactor | separate transport/result shaping from UI state |
+| `frontend/src/styles.css` | visual system | largest frontend file | shrink | delete unused styles before splitting |
+| `frontend/src/components/Chat/TaskResultCards.tsx` | work result rendering | legacy assessment fallback | delete fallback later | render only `TaskRun` for new work |
+| test files over 700 lines | regression coverage | mixed ownership hides obsolete tests | split/delete | tests map to source owner and user-visible contract |
+
+### Reply-Layer Red Line
+
+The reply sanitizer may remove leaked tool-call syntax, scaffolding headings, or
+generic pushy follow-up tails.  It must not:
+
+- infer task meaning from pasted material;
+- replace model answers with canned analysis;
+- add a new regex for every awkward sentence;
+- become the place where planner, executor, or verifier failures are hidden.
+
+When a bad reply appears, the default fix order is:
+
+1. interpreter boundary;
+2. planner requirements;
+3. executor behavior;
+4. verifier evidence;
+5. product presentation.
+
+Only after those layers are ruled out may a sanitizer rule be added, and it must
+delete or replace a larger broken rule.
+
+## Next Execution Batches
+
+Batch 1: stop reply-patch rebound.
+
+- remove the restored material-analysis sanitizer and its tests;
+- keep only broad sanitizer behavior that prevents leaked internals;
+- add no replacement wording table.
+
+Batch 2: make the boundary executable.
+
+- add a small architecture guard test that rejects known reply-patch symbols and
+  product UI dependencies on `task_contract` / `task_assessment`;
+- use it as a tripwire, not as a new runtime feature.
+
+Batch 3: move one real path to `TaskRun`.
+
+- pick one user-visible execution path, preferably local artifact creation or
+  browser/search work;
+- require objective, actions, evidence, artifacts, verification, failure, and
+  next actions;
+- remove the matching frontend fallback once the path is complete.
+
+Batch 4: prune by ownership.
+
+- split or delete mixed tests only when each new file maps to a source owner;
+- avoid mechanical extraction that leaves total code larger.
+
 ## Implementation Phases
 
 ### Phase 0: Freeze Product Surface

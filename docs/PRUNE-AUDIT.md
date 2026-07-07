@@ -69,30 +69,36 @@ in the product tree.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
+- Rejected the restored material-analysis reply sanitizer as patch debt.  This
+  class of issue belongs to interpreter, planner, executor, verifier, or
+  presentation ownership, not to an expanding sanitizer phrase table.
+- Added a small architecture-boundary test so this sanitizer patch family cannot
+  be reintroduced as another wording-specific fallback.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 46.5k lines.
-- `backend`: about 37.1k lines.
-- `backend/tests`: about 13.2k lines.
-- Production backend code: about 23.8k lines.
-- `frontend/src`: about 9.1k lines.
-- `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
-  keeping only current boundary docs.
+- Total tracked source/docs/scripts: about 49.2k lines.
+- Production backend code: about 25.1k lines.
+- `backend/tests`: about 14.9k lines.
+- `frontend/src`: about 8.4k lines.
+- `docs` and `scripts`: about 0.7k lines after keeping only current boundary
+  docs.
 
 Largest current files:
 
-- `frontend/src/styles.css`: about 2.6k lines.
+- `frontend/src/styles.css`: about 2.8k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
 - `backend/memory/sqlite_backend.py`: about 1.1k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
-- `backend/core/commander.py`: about 0.8k lines after extracting tool
+- `backend/core/task_contract.py`: about 1.0k lines.
+- `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
-- `backend/tests/test_task_contract.py`: about 0.8k lines after moving local
+- `backend/tests/test_commander_fallback.py`: about 1.3k lines.
+- `backend/tests/test_task_contract.py`: about 1.1k lines after moving local
   artifact and bounded-execution flow tests out.
 
 ## Product Boundary
