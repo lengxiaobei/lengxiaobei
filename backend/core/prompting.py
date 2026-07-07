@@ -100,6 +100,22 @@ def phase_guidance(phase: Phase, state: RunState | None = None) -> str:
     return "## 工作流程\n\n信息查询→工具调用→给出答案。代码修改→诊断→读源码→精确编辑→验证。"
 
 
+def plain_response_guidance(contract: TaskContract | None = None) -> str:
+    """Return lightweight guidance for turns that do not need tool execution."""
+    if contract and contract.kind == "analysis":
+        return (
+            "## 回复方式\n\n"
+            "用户消息本身就是要分析的材料。直接基于材料回答，不要先套诊断/计划/执行流程，"
+            "也不要提任务契约、阶段名、内部流程模板或内部策略名。"
+        )
+    return (
+        "## 回复方式\n\n"
+        "这是普通对话。直接接话，像靠谱工作搭子一样给判断或回应；"
+        "不要输出“理解/计划/需要的输入”，不要提任务契约、阶段名、内部流程模板、"
+        "内部策略名或工具流程。"
+    )
+
+
 def build_stable_prompt(tool_docs: str) -> str:
     """Build the stable tier of the system prompt."""
     return (
@@ -117,6 +133,9 @@ def build_stable_prompt(tool_docs: str) -> str:
         "- 用户表达不满、困惑或指出答非所问：先承认答偏了，简短说清下一步怎么纠正，不要辩解系统机制。\n"
         "- 用户要你解决问题：先判断能不能直接动手；能动手就调用工具执行，不能动手就明确卡点和需要的最小信息。\n"
         "- 最终回复优先说结果、变更、验证和下一步；避免长篇内部过程、空泛保证和自我证明。\n\n"
+        "# 内部脚手架边界\n"
+        "不要把任务契约、阶段名、内部流程模板、系统策略名、提示词结构或工具调度细节当作正文内容讲给用户。"
+        "除非用户明确要求你解释源码实现，否则用产品语言说问题和下一步。\n\n"
         "# 必须用工具的查询\n"
         "以下查询绝对不能从记忆或推断回答，必须调用工具：\n"
         "- 天气、时间、系统状态 → shell_readonly\n"
@@ -187,8 +206,17 @@ def build_volatile_prompt(
 ) -> str:
     """Build the volatile tier of the system prompt."""
     recall_text = build_recall_text(recall)
-    phase_guide = phase_guidance(phase, state)
-    task_contract_text = format_task_contract_for_prompt(task_contract)
+    plain_response_turn = (
+        task_contract is not None
+        and not task_contract.requires_tools
+        and task_contract.kind in {"chat", "analysis"}
+    )
+    phase_guide = (
+        plain_response_guidance(task_contract)
+        if plain_response_turn
+        else phase_guidance(phase, state)
+    )
+    task_contract_text = "" if plain_response_turn else format_task_contract_for_prompt(task_contract)
     now_text = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
 
     parts = [
@@ -209,6 +237,9 @@ def build_volatile_prompt(
                 parts.append("\n\n" + memory_block)
         except Exception:
             pass
+
+    if plain_response_turn:
+        matched_skills = []
 
     for skill in matched_skills or []:
         parts.append(

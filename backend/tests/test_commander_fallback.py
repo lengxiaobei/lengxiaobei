@@ -367,6 +367,30 @@ def test_plain_chat_enters_llm_loop():
     assert plan.intent not in DETERMINISTIC_INTENTS
 
 
+def test_plain_chat_prompt_does_not_inject_execution_scaffold():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("你感觉你被设计的合理吗")
+
+    prompt = commander._build_volatile_prompt([], task_contract=contract)
+
+    assert "## 回复方式" in prompt
+    assert "普通对话" in prompt
+    assert "## 当前阶段" not in prompt
+    assert "## 本轮任务契约" not in prompt
+    assert "playbook" not in prompt.lower()
+
+
+def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("看看这个报错：\nTraceback: boom")
+
+    prompt = commander._build_volatile_prompt([], task_contract=contract)
+
+    assert "用户消息本身就是要分析的材料" in prompt
+    assert "## 当前阶段" not in prompt
+    assert "## 本轮任务契约" not in prompt
+
+
 def test_ping_stays_model_chat_not_static_reply():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     plan = commander._plan("ping")

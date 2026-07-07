@@ -417,6 +417,19 @@ def test_planner_keeps_generic_action_as_general_task_not_chat():
     assert plan.args["objective"] == "继续改造吧"
 
 
+def test_reply_rigidity_source_request_is_code_work():
+    cmd = _make_commander()
+    text = "别把问题推回给我。你现在直接去找导致回复僵硬的源头，找一个最可能的文件名。"
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert "code_work" in contract.capabilities
+    assert "code_search" in contract.preferred_tools
+    assert plan.intent == "general_task"
+    assert plan.args["kind"] == "code_work"
+
+
 def test_general_task_reply_is_compacted_to_user_readable_summary():
     calls = {"count": 0}
 
@@ -437,10 +450,33 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
-    assert "处理完了：继续改造吧" in result["text"]
+    assert "这轮只留下了处理记录，还没形成结论：继续改造吧" in result["text"]
     assert "运行：pwd" in result["text"]
+    assert "处理完了：" not in result["text"]
     assert "## 执行日志" not in result["text"]
     assert "内部过程说明" not in result["text"]
+
+
+def test_general_task_preserves_substantive_answer_after_tools():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return '<tool name="shell_readonly">\n{"command": "pwd"}\n</tool>'
+        return "最可能的源头文件是 backend/core/prompting.py。下一步应该先把普通聊天从执行阶段提示里拆出来。"
+
+    cmd = _make_commander(llm_completer=fake_llm)
+
+    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件"))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert result["task_assessment"]["status"] in {"completed", "completed_unverified"}
+    assert "backend/core/prompting.py" in result["text"]
+    assert "下一步应该先把普通聊天" in result["text"]
+    assert "处理完了：" not in result["text"]
+    assert "处理记录：" in result["text"]
+    assert "运行：pwd" in result["text"]
 
 
 def _split_small_prompt() -> str:

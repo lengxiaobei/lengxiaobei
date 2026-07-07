@@ -123,6 +123,20 @@ def compact_general_task_reply(
         return reply
 
     evidence = getattr(assessment, "evidence", None)
+    evidence_lines = general_task_evidence_lines(evidence)
+    user_reply = (reply or "").strip()
+    if plan.intent == "general_task" and _is_user_facing_general_task_reply(user_reply):
+        lines = [user_reply]
+        if evidence_lines and "处理记录：" not in user_reply:
+            lines.append("")
+            lines.append("处理记录：")
+            lines.extend(evidence_lines)
+        next_action = _general_task_next_action(status)
+        if next_action and next_action not in user_reply:
+            lines.append("")
+            lines.append(next_action)
+        return "\n".join(lines).strip()
+
     objective = (
         str((plan.args or {}).get("original_objective") or "").strip()
         or str((plan.args or {}).get("objective") or "").strip()
@@ -148,7 +162,7 @@ def compact_general_task_reply(
         }.get(status, "检查已处理")
     else:
         title = {
-            "completed": "处理完了",
+            "completed": "这轮只留下了处理记录，还没形成结论",
             "completed_unverified": "已执行，待检查",
             "incomplete": "这轮没做完整",
             "blocked": "这轮卡住了",
@@ -156,22 +170,46 @@ def compact_general_task_reply(
         }.get(status, "这轮已处理")
 
     lines = [f"{title}：{objective}"]
-    evidence_lines = general_task_evidence_lines(evidence)
     if evidence_lines:
         lines.append("")
         lines.append("处理记录：")
         lines.extend(evidence_lines)
 
-    next_action = {
+    next_action = _general_task_next_action(status)
+    if next_action:
+        lines.append("")
+        lines.append(next_action)
+    return "\n".join(lines).strip() or reply
+
+
+def _general_task_next_action(status: str) -> str:
+    return {
         "completed_unverified": "下一步：补一次检查，确认结果真的可用。",
         "incomplete": "下一步：把目标拆小，只补缺的那一步。",
         "blocked": "下一步：换一种执行方式，或先解决上面的阻塞点。",
         "stalled": "下一步：重新拆成一个必须调用工具的最小动作。",
     }.get(status, "")
-    if next_action:
-        lines.append("")
-        lines.append(next_action)
-    return "\n".join(lines).strip() or reply
+
+
+def _is_user_facing_general_task_reply(reply: str) -> bool:
+    """Keep real conclusions, replace only internal process dumps."""
+    text = (reply or "").strip()
+    if not text:
+        return False
+    lowered = text.lower()
+    internal_markers = (
+        "## 执行日志",
+        "进入诊断阶段",
+        "当前阶段",
+        "本轮任务契约",
+        "任务契约",
+        "内部过程",
+        "准备继续分析",
+        "tool-backed work",
+        "task_contract",
+        "<tool",
+    )
+    return not any(marker.lower() in lowered for marker in internal_markers)
 
 
 def general_task_evidence_lines(evidence: Any) -> list[str]:

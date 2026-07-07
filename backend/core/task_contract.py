@@ -578,7 +578,8 @@ def _looks_like_chat_surface_code_target(text: str) -> bool:
     mutation_or_project_hit = any(marker in compact or marker in lowered for marker in (
         "优化", "改进", "改造", "更改", "修改", "修复", "调整", "重构",
         "清理", "删掉", "删除", "收紧", "代码", "源码", "项目", "前端",
-        "后端", "界面", "页面", "ui", "webui", "web ui",
+        "后端", "界面", "页面", "ui", "webui", "web ui", "源头", "定位",
+        "文件名", "哪个文件", "导致", "僵硬", "生硬", "答非所问",
     ))
     return mutation_or_project_hit
 
