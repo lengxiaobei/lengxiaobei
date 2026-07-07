@@ -9,16 +9,12 @@ mark empty action turns as stalled.
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
-from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
-from backend.core import task_feedback
 from backend.core.commander import Commander
-from backend.core.intent_router import TaskPlan
 from backend.core.task_contract import infer_task_contract
-from backend.tests.helpers import CodeEngineerDispatcherStub, MemoryStub
+from backend.tests.helpers import MemoryStub
 
 
 class _Dispatcher:
@@ -30,7 +26,7 @@ def _make_commander(llm_completer=None) -> Commander:
     return Commander(
         dispatcher=_Dispatcher(),
         memory=MemoryStub(),
-        logger=logging.getLogger("test-task-contract"),
+        logger=None,
         tools={},
         llm_completer=llm_completer,
         config=AgentConfig(max_tool_rounds=4),
@@ -45,80 +41,6 @@ def test_chat_ui_improvement_is_code_work_not_plain_chat():
     assert contract.artifact_expected is True
     assert contract.verification_required is True
     assert "代码修改必须产生真实源码文件变更" in contract.acceptance_checks
-
-
-def test_task_progress_labels_keep_explicit_user_facing_boundary():
-    assert set(USER_PROGRESS_LABELS_BY_PLAN_INTENT) == {
-        "browser_action",
-        "fast_research",
-        "local_html_artifact",
-        "local_markdown_artifact",
-        "open_recent_artifact",
-        "install_recent_artifact",
-        "remove_recent_artifact",
-        "git_status",
-        "project_check",
-        "code_engineer_task",
-        "local_doc_lookup",
-        "local_file_read",
-        "direct_shell",
-    }
-    labels = task_feedback.task_progress_labels(TaskPlan(
-        "general_task",
-        None,
-        {"kind": "code_work"},
-        "用户请求需要工具执行",
-    ))
-
-    assert labels["planned"] == "准备动手"
-    assert labels["executing"] == "正在修改代码"
-    assert labels["verifying"] == "正在检查结果"
-
-
-def _split_small_prompt() -> str:
-    return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
-
-原目标：修复 backend/core/commander.py 里的工具调用问题
-上一轮状态：卡住了
-失败点：code_engineer: no changes
-已有改动/相关文件：backend/core/commander.py；frontend/src/pages/ChatPage.tsx
-已有检查：pytest backend/tests/test_task_contract.py -q
-原验收条件：
-- 代码修改必须产生真实源码文件变更
-
-要求：
-- 不要写长报告。
-- 只选一个最小动作执行。
-- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。
-- 如果还是不能执行，直接说阻塞点。"""
-
-
-def test_split_small_task_reply_is_compacted_with_recovery_wording():
-    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/commander.py"])
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=MemoryStub(),
-        logger=logging.getLogger("test-split-small-code-engineer"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message(_split_small_prompt()))
-
-    assert result["plan"]["intent"] == "split_small_task"
-    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
-    assert dispatcher.calls[0][1]["target_files"] == [
-        "backend/core/commander.py",
-        "frontend/src/pages/ChatPage.tsx",
-    ]
-    assert dispatcher.calls[0][1]["max_iterations"] == 1
-    assert "只做一个最小源码改动" in dispatcher.calls[0][1]["task"]
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/commander.py"]
-    assert result["task_assessment"]["evidence"]["verification"] == ["code_engineer completed"]
-    assert "已拆小执行：修复 backend/core/commander.py 里的工具调用问题" in result["text"]
-    assert "处理文件：backend/core/commander.py" in result["text"]
-    assert "检查：code_engineer completed" in result["text"]
 
 
 def test_artifact_requests_map_to_general_code_work_not_a_demo_command():

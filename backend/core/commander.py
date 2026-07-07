@@ -38,6 +38,7 @@ from backend.core.llm_loop_round import (
 from backend.core.llm_loop_iteration import handle_tool_call_iteration
 from backend.core.llm_loop_text import handle_text_only_reply
 from backend.core import failure_reflection
+from backend.core import chat_turn
 from backend.core import deterministic_replies
 from backend.core import intent_router
 from backend.core import loop_guardrails
@@ -174,6 +175,7 @@ class Commander:
 
         # 4. Dispatch
         tool_obs: list[dict[str, Any]] = []
+        finish_text_trace = False
         if stream_task_metadata:
             task_feedback.emit_task_progress(plan, "executing")
         bounded = await run_bounded_plan(
@@ -190,6 +192,17 @@ class Commander:
             tool_obs = bounded.tool_observations
             iterations = bounded.iterations
             run_id = bounded.run_id
+        elif self._should_keep_turn_text_only(task_contract):
+            chat_result = await self._run_chat_turn(text, session_context)
+            reply = chat_result.reply
+            observation = None
+            tool_calls = []
+            iterations = chat_result.calls
+            if self.trace:
+                run_id = self.trace.trace_start_run(text, channel, session_id=session_id)
+                finish_text_trace = True
+            else:
+                run_id = f"chat-{self._turn_count}-{int(started * 1000)}"
         else:
             # Everything else enters the multi-turn LLM loop — the model
             # decides what tools to use via the system prompt.
@@ -240,6 +253,15 @@ class Commander:
         public_task_contract = assessment_contract.as_dict() if expose_task_metadata else None
         public_task_assessment = task_assessment.as_dict() if expose_task_metadata else None
         public_task_run = task_run.to_public_dict() if expose_task_metadata else None
+        if finish_text_trace and self.trace and run_id:
+            self.trace.trace_finish_run(
+                run_id,
+                status="completed",
+                final_reply=reply[:500],
+                total_tool_calls=0,
+                total_steps=iterations,
+                elapsed_ms=(time.time() - started) * 1000,
+            )
 
         # 6. Write assistant reply to memory
         self.memory.add_node(
@@ -289,6 +311,25 @@ class Commander:
             "run_id": run_id,
             "reflection": reflection,
         }
+
+    async def _run_chat_turn(
+        self,
+        text: str,
+        session_context: str,
+    ) -> chat_turn.ChatTurnResult:
+        try:
+            return await chat_turn.compose_chat_turn(
+                user_text=text,
+                session_context=session_context,
+                call_llm=self._call_llm,
+                parse_tool_calls=self._parse_tool_calls,
+                strip_tool_tags=self._strip_tool_tags,
+            )
+        except LLMCallFailedError as exc:
+            return chat_turn.ChatTurnResult(
+                reply=self._format_llm_failure_reply("llm_call_failed", str(exc)),
+                calls=1,
+            )
 
     @staticmethod
     def _should_stream_task_metadata(plan: TaskPlan, contract: TaskContract) -> bool:

@@ -43,6 +43,8 @@ of the product path.
 - `backend/main.py` mounts the FastAPI gateway.
 - `backend/gateway/server.py` wires product routes and runtime dependencies.
 - `backend/core/commander.py` coordinates the turn.
+- `backend/core/chat_turn.py` owns text-only conversational turns that must not
+  enter the tool loop.
 - `backend/core/intent_router.py` handles deterministic routing before the LLM
   loop.
 - `backend/core/bounded_execution.py` runs bounded deterministic executors.
@@ -252,6 +254,8 @@ Refactor:
 
 - `commander.py`: keep only turn coordination; move interpretation, planning,
   loop iteration, verification, and presentation into owned modules.
+- `chat_turn.py`: keep text-only turns out of the tool loop without adding
+  phrase-specific reply-quality filters.
 - `task_contract.py`: shrink from phrase accumulation into capability-family
   classification plus regression fixtures.
 - `chatStore.ts` and chat components: render from `TaskRun` first; keep legacy
@@ -288,6 +292,7 @@ that failures have one obvious owner.
 | Area | Product Role | Current Problem | Decision | Next Gate |
 | --- | --- | --- | --- | --- |
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
+| `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
 | `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation | refactor | capability families, not wording branches |
 | `backend/core/response_formatting.py` | last-mile cleanup | keeps attracting reply-quality patches | shrink | no new material-analysis or handoff-tail filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
@@ -430,9 +435,8 @@ Gate:
 
 The project is still too large. Biggest pressure points:
 
-- `backend/tests/test_task_contract.py` is still a mixed contract/regression
-  file, though local-artifact and bounded-execution flows now have their own
-  test modules.
+- `backend/tests/test_task_contract.py` is now much smaller, but it should stay
+  limited to task-contract inference and must not become a new catch-all file.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.

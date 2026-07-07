@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import asyncio
+
+from backend.core.chat_turn import build_chat_turn_system_prompt, compose_chat_turn
+from backend.core.tool_calling import parse_tool_calls
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
+
+
+def _strip_tool_tags(text: str) -> str:
+    return text.replace('<tool name="shell_readonly">{"command":"date"}</tool>', "").strip()
+
+
+def test_compose_chat_turn_retries_tool_tags_once():
+    calls: list[tuple[list[dict[str, str]], str]] = []
+
+    async def _call_llm(history, system):
+        calls.append(([dict(message) for message in history], system))
+        if len(calls) == 1:
+            return '我查一下。\n<tool name="shell_readonly">{"command":"date"}</tool>'
+        return "这轮只是普通对话，不该调用工具。"
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="随便聊聊",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=_strip_tool_tags,
+    ))
+
+    assert result.calls == 2
+    assert result.reply == "这轮只是普通对话，不该调用工具。"
+    assert calls[0][0] == [{"role": "user", "content": "随便聊聊"}]
+    assert "工具调用格式" not in calls[0][1]
+    assert calls[1][0][-1]["role"] == "user"
+
+
+def test_compose_chat_turn_blank_reply_uses_empty_reply_boundary():
+    async def _call_llm(history, system):
+        return "   "
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="你好",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert result.reply == EMPTY_ASSISTANT_REPLY
+    assert result.calls == 1
+
+
+def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
+    prompt = build_chat_turn_system_prompt("上一轮：用户在抱怨回复不可读")
+
+    assert "最近对话上下文" in prompt
+    assert "用户在抱怨回复不可读" in prompt
+    assert "工具调用格式" not in prompt
+    assert "当前阶段" not in prompt

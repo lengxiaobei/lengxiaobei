@@ -204,15 +204,21 @@ def test_handle_message_empty_llm_reply_is_actionable():
     assert result["task_run"] is None
 
 
-def test_handle_message_chat_enters_llm_loop():
-    """chat intent should enter LLM loop so model can use tools."""
+def test_handle_message_chat_uses_direct_text_turn():
+    seen = {"systems": [], "histories": []}
+
     async def _mock_llm(prompt="", system="", history=None):
+        seen["systems"].append(system)
+        seen["histories"].append([dict(item) for item in history])
         return "好的，我来聊聊技术。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("随便聊点技术"))
     assert result["plan"]["intent"] == "chat"
-    assert result["iterations"] >= 1
+    assert result["iterations"] == 1
+    assert "工具调用格式" not in seen["systems"][0]
+    assert "当前阶段" not in seen["systems"][0]
+    assert seen["histories"][0] == [{"role": "user", "content": "随便聊点技术"}]
     assert result["task_contract"] is None
     assert result["task_assessment"] is None
     assert result["task_run"] is None

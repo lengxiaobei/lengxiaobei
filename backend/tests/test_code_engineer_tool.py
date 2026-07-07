@@ -174,6 +174,52 @@ def test_code_engineer_reply_does_not_push_processing_record_by_default():
     assert "处理记录" not in reply
 
 
+def _split_small_prompt() -> str:
+    return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
+
+原目标：修复 backend/core/commander.py 里的工具调用问题
+上一轮状态：卡住了
+失败点：code_engineer: no changes
+已有改动/相关文件：backend/core/commander.py；frontend/src/pages/ChatPage.tsx
+已有检查：pytest backend/tests/test_task_contract.py -q
+原验收条件：
+- 代码修改必须产生真实源码文件变更
+
+要求：
+- 不要写长报告。
+- 只选一个最小动作执行。
+- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。
+- 如果还是不能执行，直接说阻塞点。"""
+
+
+def test_split_small_task_reply_is_compacted_with_recovery_wording():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/commander.py"])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-split-small-code-engineer"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(_split_small_prompt()))
+
+    assert result["plan"]["intent"] == "split_small_task"
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["target_files"] == [
+        "backend/core/commander.py",
+        "frontend/src/pages/ChatPage.tsx",
+    ]
+    assert dispatcher.calls[0][1]["max_iterations"] == 1
+    assert "只做一个最小源码改动" in dispatcher.calls[0][1]["task"]
+    assert result["task_assessment"]["status"] == "completed"
+    assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/commander.py"]
+    assert result["task_assessment"]["evidence"]["verification"] == ["code_engineer completed"]
+    assert "已拆小执行：修复 backend/core/commander.py 里的工具调用问题" in result["text"]
+    assert "处理文件：backend/core/commander.py" in result["text"]
+    assert "检查：code_engineer completed" in result["text"]
+
+
 def test_code_engineer_task_runs_once_and_reports_changed_files():
     dispatcher = CodeEngineerDispatcherStub(files_changed=["frontend/src/pages/ChatPage.tsx"])
     cmd = Commander(

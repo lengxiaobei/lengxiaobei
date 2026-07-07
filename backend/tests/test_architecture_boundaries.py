@@ -141,6 +141,7 @@ def test_text_loop_does_not_grow_static_feedback_fallbacks():
 
 def test_plain_chat_does_not_regrow_static_conversation_contracts():
     sources = "\n".join([
+        _read("backend/core/chat_turn.py"),
         _read("backend/core/task_contract.py"),
         _read("backend/core/prompting.py"),
         _read("backend/core/llm_loop_text.py"),
@@ -170,6 +171,12 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
         "用陈述句收尾",
         "最终句不用问号",
         "索取补充信息结尾",
+        "不要让用户重说",
+        "不把问题退回给用户重说",
+        "_turns_back_to_user",
+        "重新说",
+        "再说一遍",
+        "test_plain_text_turn_retries_when_model_hands_back_current_message",
         "判断 + 理由",
         "为什么让人不舒服",
         "判断点明错位",
@@ -178,6 +185,38 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
 
     for marker in forbidden:
         assert marker not in sources
+
+
+def test_chat_turn_does_not_grow_static_tail_phrase_filters():
+    source = _read("backend/core/chat_turn.py")
+
+    forbidden = [
+        "final_revision_prompt",
+        "_turns_back_to_user",
+        "不要让用户重说",
+        "不把问题退回给用户重说",
+        "重新说",
+        "再说一遍",
+        "你直接",
+        "告诉我",
+        "想说就说",
+        "最终句不用问号",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_direct_chat_turn_tests_do_not_pin_two_llm_passes():
+    source = _read("backend/tests/test_unified_loop.py")
+
+    forbidden = [
+        'result["iterations"] == 2',
+        'len(seen["histories"][1])',
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
 
 
 def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
