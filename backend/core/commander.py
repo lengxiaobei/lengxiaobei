@@ -18,13 +18,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import inspect
-import json
 import time
 from dataclasses import asdict
 from typing import Any
 
 from backend.core.agent_types import (
-    AgentConfig, Phase, RunState, ToolSpec, TOOL_RESULT_TEMPLATE, PHASE_TRANSITIONS,
+    AgentConfig, Phase, RunState, ToolSpec, PHASE_TRANSITIONS,
 )
 from backend.core.bounded_execution import run_bounded_plan
 from backend.core.local_doc_shortcuts import (
@@ -36,6 +35,7 @@ from backend.core.llm_loop_round import (
     prepare_llm_round,
     settle_empty_llm_response,
 )
+from backend.core.llm_loop_tools import execute_tool_calls
 from backend.core import failure_reflection
 from backend.core import deterministic_replies
 from backend.core import intent_router
@@ -778,111 +778,16 @@ class Commander:
             tool_calls = kept_calls
 
             # ── Execute tool calls (parallel when safe) ───────────────
-            # Mutating tools must be sequential; read-only tools can run in parallel.
-            MUTATING_TOOLS = {"shell_exec", "filesystem_write", "filesystem_edit", "filesystem_delete", "filesystem_append"}
-            tool_results_text = ""
-            has_failures = False
-
-            # Split into sequential groups: mutating tools block, read-only tools parallel
-            async def _exec_one(tc: dict) -> tuple[dict, Any, bool, float]:
-                """Execute a single tool call and return (tc, result, ok, elapsed_ms)."""
-                started = time.time()
-                result = await self._execute_tool(tc["name"], tc["args"])
-                elapsed = (time.time() - started) * 1000
-                ok = not (isinstance(result, dict) and result.get("error"))
-                return tc, result, ok, elapsed
-
-            # Group consecutive read-only calls for parallel execution
-            groups: list[list[dict]] = []
-            current_group: list[dict] = []
-            for tc in tool_calls:
-                if tc["name"] in MUTATING_TOOLS:
-                    if current_group:
-                        groups.append(current_group)
-                        current_group = []
-                    groups.append([tc])  # Mutating tool runs alone
-                else:
-                    current_group.append(tc)
-            if current_group:
-                groups.append(current_group)
-
-            for group in groups:
-                if len(group) == 1:
-                    # Single tool — execute directly
-                    results = [await _exec_one(group[0])]
-                else:
-                    # Multiple read-only tools — execute in parallel
-                    results = await asyncio.gather(*[_exec_one(tc) for tc in group])
-
-                for tc, result, ok, tool_elapsed in results:
-                    state.all_tool_calls.append(tc)
-
-                    # Streaming: surface each tool result the moment it
-                    # lands so the UI can paint "weather: 200 OK" /
-                    # "filesystem_read: 4 KB" badges while the agent
-                    # continues the loop.  Payload is intentionally
-                    # small; full details stay in the internal trace store.
-                    _result_preview: str = ""
-                    if isinstance(result, dict):
-                        if result.get("error"):
-                            _result_preview = f"error: {str(result['error'])[:160]}"
-                        else:
-                            _result_preview = str(result)[:200]
-                    else:
-                        _result_preview = str(result)[:200]
-                    emit_stream_event("turn.tool", {
-                        "name": tc.get("name", "?"),
-                        "args_preview": str(tc.get("args") or {})[:160],
-                        "ok": ok,
-                        "elapsed_ms": round(tool_elapsed, 1),
-                        "result_preview": _result_preview,
-                    })
-
-                    if not ok:
-                        has_failures = True
-                        state.record_failure()
-
-                    # Trace
-                    if self.trace and state.run_id:
-                        error_msg = str(result.get("error", "")) if (not ok and isinstance(result, dict)) else ""
-                        self.trace.trace_add_tool_call(
-                            state.run_id, tc["name"], tc["args"], result,
-                            step_id=step_id, ok=ok, error=error_msg,
-                            elapsed_ms=tool_elapsed,
-                        )
-                        if not ok and error_msg:
-                            try:
-                                self.trace.record_failure_pattern(
-                                    pattern=f"tool:{tc['name']}:{error_msg[:100]}",
-                                    tool=tc["name"], error_signature=error_msg[:200],
-                                )
-                            except Exception:
-                                pass
-
-                    state.tool_observations.append({"tool": tc["name"], "args": tc["args"], "result": result})
-
-                    # Guardrail: record tool call and check for stuck loops
-                    state.record_tool_call(tc["name"], tc["args"], ok)
-
-                    # Feed the controller the result.  This drives
-                    # the same_tool_failure_halt / exact_failure
-                    # / no_progress detectors.  We do NOT break
-                    # the loop on the controller's warn/block here
-                    # — the legacy ``state.check_stuck()`` path
-                    # below still drives the inline two-stage
-                    # warn-then-break; the controller adds an
-                    # additional halt signal for cases the legacy
-                    # recency-window check misses (signature-level
-                    # repetition).
-                    tool_guardrail.after_call(
-                        tc["name"], tc["args"], result,
-                        failed=not ok,
-                    )
-
-                    result_text = json.dumps(result, ensure_ascii=False, default=str)
-                    if len(result_text) > 4000:
-                        result_text = result_text[:4000] + "\n... (truncated)"
-                    tool_results_text += TOOL_RESULT_TEMPLATE.format(name=tc["name"], result=result_text) + "\n"
+            execution = await execute_tool_calls(
+                tool_calls=tool_calls,
+                state=state,
+                step_id=step_id,
+                execute_tool=self._execute_tool,
+                trace=self.trace,
+                tool_guardrail=tool_guardrail,
+            )
+            tool_results_text = execution.tool_results_text
+            has_failures = execution.has_failures
 
             # Guardrail: controller's halt signal wins if set —
             # it captures signature-level repetition the legacy
