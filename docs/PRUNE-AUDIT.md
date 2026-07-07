@@ -107,13 +107,17 @@ in the product tree.
   writes go through `MemoryTree(SQLiteBackend)`.
 - Moved `MemoryTree.count()` and `MemoryTree.prune()` off direct
   `memory_nodes` SQL and back onto the storage facade.
+- Split local HTML/Markdown artifact templates into
+  `backend/core/local_artifact_templates.py`. `local_artifacts.py` now owns
+  the execution loop: write, verify, preview, install, open, remove, and
+  artifact path helpers.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.0k lines.
+- Total tracked source/docs/scripts: about 49.1k lines.
 - Production backend code: about 24.8k lines.
 - `backend/tests`: about 15.1k lines.
 - `frontend/src`: about 8.4k lines.
@@ -128,12 +132,14 @@ Largest current files:
 - `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting
   memory-node storage and deleting the obsolete flat-memory adapter.
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
-- `backend/core/local_artifacts.py`: about 1.0k lines.
 - `backend/core/task_contract.py`: about 1.0k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
 - `backend/tests/test_commander_fallback.py`: about 1.0k lines after deleting
   phrase-tail sanitizer tests.
+- `backend/core/local_artifacts.py`: about 0.56k lines after moving templates
+  out.
+- `backend/core/local_artifact_templates.py`: about 0.45k lines.
 - `backend/tests/test_task_contract.py`: about 0.18k lines after moving local
   artifact, bounded-execution, assessment, planner, general-task reply,
   task-feedback, and code-engineer recovery tests out.
@@ -203,9 +209,9 @@ Delete or isolate code that only exists as:
 
 7. `backend/core/local_artifacts.py`
 
-   Keep the product artifact workflow, but separate command parsing, file IO,
-   preview metadata, and recent-artifact lookup so artifact features stop
-   accreting in one file.
+   Template generation has been split out. Keep the product artifact workflow,
+   but continue separating command parsing, file IO, preview metadata, and
+   recent-artifact lookup so artifact execution stays owned and testable.
 
 8. `docs/`
 

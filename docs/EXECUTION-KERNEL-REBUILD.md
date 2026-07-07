@@ -55,6 +55,10 @@ of the product path.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
 - `backend/core/response_formatting.py` strips internal markup/scaffolding and
   unverified local-state claims; it does not own ordinary chat style.
+- `backend/core/local_artifacts.py` owns local artifact execution: write,
+  verify, preview, install, open, and remove.
+- `backend/core/local_artifact_templates.py` owns built-in local HTML/Markdown
+  template generation.
 - `backend/storage/memory_node_store.py` owns the `memory_nodes` table and
   memory-node CRUD/search/archive operations.
 - `backend/memory/tree.py` is the runtime memory facade; it should delegate
@@ -303,7 +307,8 @@ that failures have one obvious owner.
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
 | `backend/core/bounded_execution.py` | deterministic executor | useful kernel piece | keep | all actions report evidence and verification |
-| `backend/core/local_artifacts.py` | desktop artifact workflow | too much parsing/IO/preview logic in one file | refactor | split only with net deletion or clearer ownership |
+| `backend/core/local_artifacts.py` | desktop artifact executor | templates split out; still mixes parsing/file IO/preview/recent-artifact logic | refactor | split only with clearer ownership or deletion |
+| `backend/core/local_artifact_templates.py` | built-in artifact templates | intentionally template-only | keep guarded | no tool execution or filesystem writes |
 | `backend/autonomy/*` | internal repair primitives | not product-ready, historically noisy | isolate | no product route, no auto tick by default |
 | `backend/skills/*` | current `SKILL.md` playbooks | useful but must not become second planner | keep guarded | tool registration stays explicit and test-covered |
 | `backend/storage/*` | storage boundaries | moving in the right direction | keep/refactor | storage slices own tables, `SQLiteBackend` stays facade |

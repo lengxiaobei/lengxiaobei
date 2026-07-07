@@ -293,3 +293,36 @@ def test_memory_tree_does_not_own_memory_node_sql():
 
     for marker in forbidden:
         assert marker not in source
+
+
+def test_local_artifact_executor_does_not_own_html_templates():
+    source = _read("backend/core/local_artifacts.py")
+
+    forbidden = [
+        "def build_pomodoro_html",
+        "def build_todo_html",
+        "def build_calculator_html",
+        "def build_notes_html",
+        "def build_snake_html",
+        "def base_html_head",
+        "def local_html_artifact_options",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_local_artifact_templates_do_not_execute_tools_or_write_files():
+    source = _read("backend/core/local_artifact_templates.py")
+
+    forbidden = [
+        "execute_tool",
+        "filesystem_write",
+        "shell_exec",
+        "shell_readonly",
+        "browser_screenshot",
+        "Path.home()",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
