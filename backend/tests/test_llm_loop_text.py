@@ -94,6 +94,32 @@ def test_repeated_text_only_unfulfilled_intent_stops_without_leaking_promise():
     assert "我现在重新查" not in state.final_reply
 
 
+def test_repeated_plain_reply_review_unfulfilled_intent_answers_directly():
+    state = RunState(round_num=2)
+    state._unfulfilled_intent_warned = True
+    contract = TaskContract(
+        objective="看看你这回复哪里不对",
+        kind="chat",
+        capabilities=["conversation", "reply_review"],
+        requires_tools=False,
+    )
+
+    decision = handle_text_only_reply(
+        llm_response="正确做法是现在就真去查一下：",
+        state=state,
+        task_contract=contract,
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda text: "查一下" in text,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert decision.action == "break"
+    assert "没有直接评价上一轮回复" in state.final_reply
+    assert "请把" not in state.final_reply
+    assert "目标" not in state.final_reply
+
+
 def test_text_only_deferred_tool_offer_after_observations_gets_reprompt():
     state = RunState(round_num=2)
     state.tool_observations.append({"tool": "web_search", "args": {}, "result": {"ok": True}})

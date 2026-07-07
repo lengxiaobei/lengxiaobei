@@ -61,7 +61,7 @@ def handle_text_only_reply(
             state._unfulfilled_intent_warned = True
             state.conversation.append({"role": "user", "content": _unfulfilled_intent_warning()})
             return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
-        state.final_reply = _unfulfilled_intent_final_reply()
+        state.final_reply = _unfulfilled_intent_final_reply(task_contract)
         return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
     if state.tool_observations:
@@ -100,7 +100,14 @@ def _unfulfilled_intent_warning() -> str:
     )
 
 
-def _unfulfilled_intent_final_reply() -> str:
+def _unfulfilled_intent_final_reply(task_contract: TaskContract | None = None) -> str:
+    if task_contract and not task_contract.requires_tools and task_contract.kind in {"chat", "analysis"}:
+        if "reply_review" in task_contract.capabilities:
+            return (
+                "问题在这：我没有直接评价上一轮回复，"
+                "而是又把你的反馈拐成了“要查/要做”的动作。"
+            )
+        return "这句不用查工具；我应该直接接住你的话，而不是把它变成任务确认。"
     return (
         "我刚才只是在说要做，但没有实际执行；这不能算处理完。\n\n"
         "这次先停在这里，不假装已经处理。请把要查、要读、要改的目标说成一个明确动作。"

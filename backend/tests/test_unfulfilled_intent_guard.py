@@ -86,6 +86,12 @@ def test_detects_multiline_empty_research_promise():
     ) is True
 
 
+def test_detects_correct_approach_empty_action_tail():
+    assert Commander._looks_like_unfulfilled_intent(
+        "正确做法是现在就真去查一下："
+    ) is True
+
+
 # ── Negative cases (must NOT trigger) ─────────────────────────
 
 
