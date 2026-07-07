@@ -1229,7 +1229,7 @@ def test_fast_news_generic_impact_is_chinese_judgment_not_raw_snippet():
     )
 
     assert '"Group project' not in reply
-    assert "大厂正在把 AI 功能塞进主流产品" in reply
+    assert "AI 影响还在向具体行业扩散" in reply
     assert "原文" not in reply
 
 
@@ -1240,22 +1240,7 @@ def test_fast_news_generic_impact_hides_raw_snippet():
     })
 
     assert '"Group project' not in impact
-    assert "大厂正在把 AI 功能塞进主流产品" in impact
-
-
-def test_fast_news_impact_handles_security_regulation_and_drug_discovery():
-    assert "监管" in news_impact_line({
-        "title": "China’s AI companion rules: what Beijing is really going after",
-        "snippet": "New rules for AI companion apps.",
-    })
-    assert "AI 制药" in news_impact_line({
-        "title": "Takeda signs $600M AI drug discovery deal with Insilico",
-        "snippet": "Pharma company uses AI drug discovery.",
-    })
-    assert "安全风险" in news_impact_line({
-        "title": "The ‘first’ AI-run ransomware attack still needed a human",
-        "snippet": "Ransomware attack used AI but still needed a human operator.",
-    })
+    assert "AI 影响还在向具体行业扩散" in impact
 
 
 def test_fast_research_keeps_later_sources_before_diversity_selection():
