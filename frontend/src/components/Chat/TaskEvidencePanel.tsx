@@ -125,7 +125,7 @@ export function TaskEvidencePanel({
           aria-expanded={detailsOpen}
         >
           {detailsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          查看处理记录
+          查看细节
           <span>{detailCount} 项</span>
         </button>
       )}
