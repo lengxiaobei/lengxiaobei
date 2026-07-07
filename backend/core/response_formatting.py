@@ -7,42 +7,37 @@ import json
 import re
 from typing import Any
 
-from backend.config import get_settings
 from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 
 
 def format_llm_failure_reply(reason: str, message: str) -> str:
-    settings = get_settings()
-    provider = settings.llm_provider
-    model = settings.llm_model
-    current = f"`{provider}/{model}`"
     if reason == "auth":
         return (
-            f"这轮没法继续：当前模型 {current} 认证没通过。"
-            "要恢复：更新 `.env` 里的 `LLM_API_KEY`，或切到一个已经能调用成功的模型配置。"
+            "模型这边卡住了：当前密钥认证没通过。"
+            "先更新 `.env` 里的 `LLM_API_KEY`，或切到一个已经能调用成功的模型配置。"
         )
     if reason == "billing":
         return (
-            f"这轮没法继续：当前模型 {current} 的账号额度不可用。"
-            "要恢复：确认余额/套餐/额度，或者先切到另一个可用 provider。"
+            "模型这边卡住了：账号额度不可用。"
+            "先确认余额/套餐/额度，或者临时切到另一个可用 provider。"
         )
     if reason == "model_not_found":
         return (
-            f"这轮没法继续：当前模型配置 {current} 不存在或没有权限。"
-            "要恢复：核对模型名、base URL 和这个 key 的模型权限。"
+            "模型这边卡住了：这个模型配置不存在或没有权限。"
+            "先核对模型名、base URL 和这个 key 的模型权限。"
         )
     if reason == "rate_limit":
         return (
-            f"这轮没法继续：当前模型 {current} 被限流。"
-            "要恢复：等限流窗口过去，或临时切到备用 provider。"
+            "模型这边卡住了：请求被限流。"
+            "先等限流窗口过去，或临时切到备用 provider。"
         )
     if reason == "context_overflow":
         return (
-            "这轮没法继续：上下文太长，模型拒绝处理。"
-            "要恢复：开一个新会话，或把输入拆成更小的一段再让我处理。"
+            "模型这边卡住了：上下文太长。"
+            "先开一个新会话，或把输入拆成更小的一段再让我处理。"
         )
-    detail = f"阻塞点：{message[:160]}" if message else "阻塞点：模型后端没有返回可用结果。"
-    return f"这轮没法继续：当前模型 {current} 调用失败。{detail}"
+    detail = f"卡点：{message[:160]}" if message else "卡点：模型后端没有返回可用结果。"
+    return f"模型这边卡住了：调用失败。{detail}"
 
 
 def fallback_reply_from_tool_observations(

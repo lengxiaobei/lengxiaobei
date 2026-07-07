@@ -13,6 +13,7 @@ from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core import prompting as prompt_builder
 from backend.core.response_formatting import (
     fallback_reply_from_conversation,
+    format_llm_failure_reply,
     summarize_tool_result,
 )
 from backend.core.static_intents import is_gateway_restart_request
@@ -81,6 +82,16 @@ def test_router_local_fallback_matches_work_partner_tone():
     assert "connection refused" not in reply.lower()
     assert "假装" in reply
     assert "本地项目" in reply
+
+
+def test_llm_failure_reply_hides_provider_model_internals():
+    reply = format_llm_failure_reply("auth", "Provider minimax model MiniMax-M3 returned 401")
+
+    assert "密钥认证没通过" in reply
+    assert "LLM_API_KEY" in reply
+    assert "minimax" not in reply.lower()
+    assert "MiniMax-M3" not in reply
+    assert "Provider" not in reply
 
 
 def test_self_capability_question_stays_model_chat_not_static_task():
