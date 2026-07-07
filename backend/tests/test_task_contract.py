@@ -594,6 +594,22 @@ ValueError: broken
     assert contract.capabilities == ["analyze_provided_context"]
 
 
+def test_pasted_dialogue_about_news_does_not_trigger_fast_research():
+    cmd = _make_commander()
+    text = """看看这段对话哪里不对：
+用户：帮我查今天 AI 资讯
+助手：我查了一轮，先给你整理 4 条，来源放在证据里
+"""
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "analysis"
+    assert contract.requires_tools is False
+    assert "analyze_provided_context" in contract.capabilities
+    assert plan.intent == "chat"
+
+
 def test_current_news_requires_tool_backed_research():
     contract = infer_task_contract("查一下今天最新 AI 资讯")
 

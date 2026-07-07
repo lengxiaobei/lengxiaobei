@@ -86,6 +86,7 @@ _CODE_TARGET_RE = re.compile(
 _PASTED_DATA_MARKERS = (
     "traceback", "error:", "warning:", "exception", "```", "stack trace",
     "stdout", "stderr", "日志", "报错", "错误", "输出", "粘贴",
+    "用户：", "助手：", "user:", "assistant:",
 )
 _RESEARCH_MARKERS = (
     "最新", "新闻", "资讯", "官网", "价格", "费用",

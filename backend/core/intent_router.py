@@ -168,6 +168,14 @@ def plan_text(
             "用户明确请求打开浏览器或用浏览器搜索",
         )
 
+    if "analyze_provided_context" in task_contract.capabilities:
+        return TaskPlan(
+            "chat",
+            None,
+            {},
+            "用户消息已包含可分析内容，直接基于消息回答",
+        )
+
     fast_research = extract_fast_research_query(text)
     if fast_research:
         return TaskPlan(
