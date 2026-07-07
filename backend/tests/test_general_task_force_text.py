@@ -20,6 +20,7 @@ import logging
 
 from backend.core.agent_types import AgentConfig, RunState
 from backend.core.commander import Commander
+from backend.core.task_contract import infer_task_contract
 from backend.skills import FALLBACK_SKILL_NAME
 
 
@@ -49,6 +50,21 @@ def test_no_force_when_mixed_skills():
     the loop run."""
     skills = [{"name": "weather"}, {"name": FALLBACK_SKILL_NAME}]
     assert Commander._should_force_text_only(skills, "今天怎么样") is False
+
+
+def test_no_force_when_task_contract_requires_tools():
+    """Fallback skill must not block a foreground task that already
+    requires tools.  This covers terse requests like 前端验证吧, where
+    the intent contract is strong but the old verb heuristic was weak."""
+    skills = [{"name": FALLBACK_SKILL_NAME}]
+    contract = infer_task_contract("你去做下前端验证吧")
+
+    assert contract.requires_tools is True
+    assert Commander._should_force_text_only(
+        skills,
+        "你去做下前端验证吧",
+        contract,
+    ) is False
 
 
 # ── action-verb override ───────────────────────────────────────

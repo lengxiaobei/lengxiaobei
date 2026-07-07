@@ -629,6 +629,24 @@ def test_project_check_does_not_require_file_change():
     assert contract.requires_tools is True
     assert contract.artifact_expected is False
     assert contract.verification_required is True
+    assert "运行匹配的项目检查或测试" in contract.acceptance_checks
+    assert "修改前定位相关文件" not in contract.acceptance_checks
+
+
+def test_frontend_verification_does_not_require_file_change():
+    cmd = _make_commander()
+    contract = infer_task_contract("你去做下前端验证吧")
+    plan = cmd._plan("你去做下前端验证吧")
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.artifact_expected is False
+    assert contract.verification_required is True
+    assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks
+    assert "运行匹配的项目检查或测试" in contract.acceptance_checks
+    assert "修改前定位相关文件" not in contract.acceptance_checks
+    assert plan.intent == "project_check"
+    assert plan.args["mode"] == "frontend"
 
 
 def test_reading_local_document_does_not_expect_new_artifact():

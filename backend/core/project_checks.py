@@ -55,7 +55,7 @@ def project_check_mode_for_files(files: list[str]) -> str:
 
 def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
     if mode == "frontend":
-        return [("前端/构建检查", "npm run check", 120)]
+        return [("前端/构建检查", "cd frontend && npm run build", 120)]
     if mode == "backend":
         return [(
             "后端测试",
@@ -63,7 +63,7 @@ def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
             180,
         )]
     return [
-        ("前端/构建检查", "npm run check", 120),
+        ("前端/构建检查", "cd frontend && npm run build", 120),
         (
             "后端测试",
             "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",

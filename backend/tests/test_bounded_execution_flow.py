@@ -192,6 +192,7 @@ def test_direct_shell_planner_does_not_run_vague_natural_language():
     vague = cmd._plan("运行一下测试")
     backend_check = cmd._plan("运行后端测试")
     frontend_check = cmd._plan("运行前端构建")
+    frontend_verify = cmd._plan("你去做下前端验证吧")
 
     assert direct.intent == "direct_shell"
     assert direct.args["command"] == "ls"
@@ -201,6 +202,8 @@ def test_direct_shell_planner_does_not_run_vague_natural_language():
     assert backend_check.args["mode"] == "backend"
     assert frontend_check.intent == "project_check"
     assert frontend_check.args["mode"] == "frontend"
+    assert frontend_verify.intent == "project_check"
+    assert frontend_verify.args["mode"] == "frontend"
 
 
 def test_explicit_browser_requests_route_to_browser_tools_without_llm_loop():
@@ -305,11 +308,11 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
     assert result["task_assessment"]["status"] == "completed"
     assert [call["name"] for call in result["tool_calls"]] == ["shell_exec", "shell_exec"]
     assert [args["command"] for _name, args in dispatcher.calls] == [
-        "npm run check",
+        "cd frontend && npm run build",
         "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
     ]
     assert result["task_assessment"]["evidence"]["commands_run"] == [
-        "npm run check",
+        "cd frontend && npm run build",
         "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
     ]
     assert len(result["task_assessment"]["evidence"]["verification"]) == 2

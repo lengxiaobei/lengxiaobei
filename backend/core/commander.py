@@ -470,7 +470,7 @@ class Commander:
             if (
                 state.round_num == 1
                 and tool_calls
-                and self._should_force_text_only(self._matched_skills, text)
+                and self._should_force_text_only(self._matched_skills, text, task_contract)
             ):
                 text_only = self._strip_tool_tags(llm_response).strip()
                 if text_only:
@@ -680,8 +680,16 @@ class Commander:
         return loop_guardrails.looks_like_deferred_tool_offer(text)
 
     @staticmethod
-    def _should_force_text_only(matched_skills: list, user_text: str = "") -> bool:
-        return loop_guardrails.should_force_text_only(matched_skills, user_text)
+    def _should_force_text_only(
+        matched_skills: list,
+        user_text: str = "",
+        task_contract: TaskContract | None = None,
+    ) -> bool:
+        return loop_guardrails.should_force_text_only(
+            matched_skills,
+            user_text,
+            task_contract,
+        )
 
     @staticmethod
     def _should_keep_turn_text_only(task_contract: TaskContract | None) -> bool:

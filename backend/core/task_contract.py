@@ -148,6 +148,10 @@ _CODE_MUTATION_MARKERS_EN_RE = re.compile(
 _NON_MUTATING_CHECK_MARKERS = (
     "检查项目", "项目检查", "跑测试", "运行测试", "执行测试", "全量测试",
     "跑检查", "运行检查", "测试状态", "看下测试", "看看测试",
+    "前端验证", "跑前端验证", "运行前端验证", "执行前端验证",
+    "前端检查", "跑前端检查", "运行前端检查", "执行前端检查",
+    "前端构建", "跑前端构建", "运行前端构建", "执行前端构建",
+    "后端验证", "后端检查",
     "run tests", "run check", "run checks",
 )
 _DELETE_ARTIFACT_MARKERS = (
@@ -285,12 +289,13 @@ def infer_task_contract(text: str) -> TaskContract:
     wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
     wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
     wants_explicit_local_read = _asks_to_read_local_file(raw)
+    wants_project_check = _asks_for_project_check(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     wants_code = code_target_hit and (
         has_action
         or _asks_to_mutate_code(raw)
         or _asks_to_read_local_file(raw)
-        or _asks_for_project_check(raw)
+        or wants_project_check
         or _asks_to_locate_reply_source(raw)
     )
     wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
@@ -378,11 +383,15 @@ def infer_task_contract(text: str) -> TaskContract:
     if wants_code and not wants_explicit_local_read:
         kind = "code_work"
         capabilities.append("code_work")
-        preferred_tools.extend([
-            "code_search", "filesystem_read", "filesystem_edit",
-            "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
-        ])
-        checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
+        if wants_project_check:
+            preferred_tools.extend(["shell_exec", "shell_readonly"])
+            checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
+        else:
+            preferred_tools.extend([
+                "code_search", "filesystem_read", "filesystem_edit",
+                "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
+            ])
+            checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
         if wants_code_mutation:
             checks.append("代码修改必须产生真实源码文件变更")
         requires_tools = True
@@ -835,6 +844,7 @@ def _asks_for_project_check(text: str) -> bool:
     return any(marker in compact or marker in lowered for marker in (
         "检查项目", "项目检查", "跑测试", "运行测试", "执行测试",
         "全量测试", "跑检查", "运行检查", "测试状态",
+        "前端验证", "前端检查", "前端构建", "后端验证", "后端检查",
         "run tests", "run checks",
     ))
 

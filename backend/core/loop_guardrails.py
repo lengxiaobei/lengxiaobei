@@ -106,13 +106,19 @@ def looks_like_deferred_tool_offer(text: str) -> bool:
     ))
 
 
-def should_force_text_only(matched_skills: list, user_text: str = "") -> bool:
+def should_force_text_only(
+    matched_skills: list,
+    user_text: str = "",
+    task_contract: Any | None = None,
+) -> bool:
     """Return True when the fallback skill should not be allowed tools."""
     from backend.skills import FALLBACK_SKILL_NAME
 
     def _name(skill: Any) -> str:
         return skill.name if hasattr(skill, "name") else skill.get("name", "")
 
+    if getattr(task_contract, "requires_tools", False):
+        return False
     if not matched_skills:
         return False
     if [_name(skill) for skill in matched_skills] != [FALLBACK_SKILL_NAME]:
