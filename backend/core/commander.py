@@ -246,7 +246,8 @@ class Commander:
             content=reply,
             node_type="conversation",
             metadata={"role": "assistant", "channel": channel, "intent": plan.intent,
-                       "tool_calls": tool_calls, "iterations": iterations},
+                      "task_run_id": task_run.id, "tool_call_count": len(tool_calls),
+                      "iterations": iterations},
             summary=reply[:120],
         )
 

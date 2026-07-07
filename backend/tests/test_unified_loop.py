@@ -231,6 +231,22 @@ def test_handle_message_greeting_does_not_surface_task_metadata():
     assert result["task_run"] is None
 
 
+def test_handle_message_memory_metadata_keeps_tool_summary_not_raw_calls():
+    async def _mock_llm(prompt="", system="", history=None):
+        return "在。"
+
+    memory = _Memory()
+    cmd = _make_commander(memory=memory, llm_completer=_mock_llm)
+    asyncio.run(cmd.handle_message("你好"))
+
+    assistant_node = memory.nodes[-1]
+    meta = assistant_node["metadata"]
+    assert meta["role"] == "assistant"
+    assert meta["tool_call_count"] == 0
+    assert meta["task_run_id"]
+    assert "tool_calls" not in meta
+
+
 def test_handle_message_reply_quality_feedback_stays_plain():
     async def _mock_llm(prompt="", system="", history=None):
         return "你说得对，这个回复是答偏了。"
