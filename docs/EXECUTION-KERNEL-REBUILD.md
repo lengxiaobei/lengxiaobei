@@ -57,15 +57,15 @@ do not mix that WIP into backend/kernel cleanup commits.
 - `git ls-files --others --exclude-standard | wc -l` reports 0 untracked
   source paths.
 - Effective repository size across `backend`, `frontend/src`, `scripts`, and
-  `docs`, excluding dependency/runtime/build output: about 49,206 lines.
-- Backend Python files: about 38,185 lines.
+  `docs`, excluding dependency/runtime/build output: about 46,873 lines.
+- Backend Python files: about 38,398 lines.
 - Current oversized files:
-  - `backend/core/commander.py`: 1,405 lines after the first executor,
+  - `backend/core/commander.py`: 1,330 lines after the first executor,
     planning-parser, direct-turn formatting, prompt-construction,
     response-formatting, loop-guardrail, autonomy-reporting, and tool-calling
     extractions, plus task-feedback, intent-router, and bounded-execution
     extractions.
-  - `frontend/src/components/Chat/MessageList.tsx`: about 579 lines after the
+  - `frontend/src/components/Chat/MessageList.tsx`: about 580 lines after the
     presentation-component extractions.
   - `frontend/src/pages/MemoryPage.tsx`: 815 lines after personal memory
     editing and conversation search; keep it as product surface, then split
@@ -230,6 +230,11 @@ correct action is extraction behind stable contracts, not removal.
    - `intent_router.py` still owns many pre-LLM task branches. Keep branches
      only when they route into a closed execution loop with evidence and
      verification; remove plan names that only change wording or metadata.
+   - Current `backend/core` has about 196 static/keyword routing or
+     intent-branch matches (`marker in`, `TaskPlan(...)`, `plan.intent ==`,
+     static intent checks, and local-doc shortcuts). That is not capability;
+     it is a warning that a second rule engine has grown beside the model and
+     `TaskContract`.
    - Tool-shaped user requests such as memory search or system status should
      be classified by `TaskContract` and enter foreground task handling; they
      should not be kept in plain chat by router exceptions.
@@ -245,6 +250,36 @@ correct action is extraction behind stable contracts, not removal.
 5. Failure learning is not a first-class product loop.
    - Failures appear in traces/tests/audits, but not as a consistent
      `FailureEvent` that can generate a small verified improvement task.
+
+### 3.6 Static Intent Boundary
+
+Static routing is allowed only for narrow, low-ambiguity entrypoints whose
+executor already closes the full loop:
+
+- explicit local document/file read
+- explicit direct shell command
+- explicit browser open/search action
+- project check/test command
+- recent artifact open/install/remove
+- system-control intents such as gateway restart
+
+Static routing is not allowed for broad product understanding, user
+complaints, design judgement, topical news categories, or "optimize this"
+requests. Those must enter `TaskSpec`/Planner/Executor and prove completion
+through evidence.
+
+Next reduction target:
+
+- stop adding new keyword categories to `intent_router.py`,
+  `task_contract.py`, `local_artifact_planning.py`, `local_action_planning.py`,
+  `code_task_planning.py`, or `fast_research.py`;
+- collapse overlapping capability inference into one `TaskSpec` source of
+  truth;
+- make `bounded_execution.py` dispatch by `TaskSpec.kind` and executor
+  registry instead of a long `plan.intent` chain;
+- keep hardcoded local artifact templates (`snake`, `pomodoro`, `todo`,
+  `calculator`, `notes`) as implementation templates, not as the product's
+  definition of what "create a local tool" means.
 
 ## 4. Target Architecture
 
@@ -441,7 +476,7 @@ Deliverables:
   - `InternalExecutionDetails.tsx` owns the expandable raw tool execution log.
   - `taskResultUtils.ts` keeps shared status normalization and de-duplication
     helpers out of the message shell.
-  - `MessageList.tsx` dropped from about 2,554 lines to about 545 lines and
+  - `MessageList.tsx` dropped from about 2,554 lines to about 580 lines and
     no longer owns compact summaries, evidence chips, local artifact delivery,
     code/research/work result cards, failure recovery actions, or evidence
     panel/internal execution detail implementations.
@@ -686,3 +721,6 @@ Unless the user explicitly changes them, use these defaults:
 - MicroTask: internal self-improvement executor only.
 - Skills: context playbooks only, not a frontstage product.
 - First vertical slice: local artifact loop.
+- New static intent: reject by default unless it points at a complete executor
+  with objective, actions, evidence, artifact/result, verification, failure
+  reason, and next action.

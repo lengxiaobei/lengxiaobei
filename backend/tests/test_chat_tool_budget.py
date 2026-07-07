@@ -239,3 +239,24 @@ def test_guardrail_final_prefers_web_synthesis_over_diagnostics():
 
     assert "Anthropic 发布更新" in out
     assert "工具调用陷入重复" not in out
+
+
+def test_guardrail_final_uses_plain_blocker_when_no_synthesis_available():
+    obs = [
+        {
+            "tool": "shell_readonly",
+            "args": {"command": "pwd"},
+            "result": {"returncode": 0, "stdout": "/tmp/project\n", "stderr": ""},
+        },
+    ]
+
+    out = reply_formatter.final_reply_from_observations_or_diagnostic(
+        obs,
+        "这轮卡在重复动作上，已经停止继续重复。",
+    )
+
+    assert "这轮卡在重复动作上" in out
+    assert "命令输出" in out
+    assert "/tmp/project" in out
+    assert "工具调用陷入重复" not in out
+    assert "模型未能收敛" not in out

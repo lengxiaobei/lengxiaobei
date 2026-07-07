@@ -7,6 +7,8 @@ export function normalizeTaskStatus(status: string, text: string): string {
       || text.includes("被标记为 stalled")
       || text.includes("任务被标记为 stalled")
       || text.includes("这轮没有真正动手")
+      || text.includes("这轮卡在重复动作上")
+      || text.includes("这轮卡在同一个动作上")
       || text.includes("没有把结果综合成最终答案")
     )
   ) {

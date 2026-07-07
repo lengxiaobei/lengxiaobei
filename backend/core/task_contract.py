@@ -722,6 +722,8 @@ def _reply_indicates_blocked(text: str) -> bool:
         "被标记为 stalled",
         "任务被标记为 stalled",
         "这轮没有真正动手",
+        "这轮卡在重复动作上",
+        "这轮卡在同一个动作上",
         "没有把结果综合成最终答案",
         "没有把结果收成一句可交付的结论",
     )

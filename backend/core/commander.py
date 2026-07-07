@@ -752,8 +752,8 @@ class Commander:
                 if getattr(state, "_diagnose_repeat_warned", False):
                     # Second offense — model ignored the warning.
                     state.final_reply = (
-                        f"在 DIAGNOSE 阶段已累计调用 {overused} ≥3 次，"
-                        "模型未能收敛。基于当前工具结果给出最简摘要：\n\n"
+                        "这轮卡在同一个动作上，继续重复也不会更接近结果。"
+                        "我先把已经拿到的内容列出来：\n\n"
                         f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
                     ).strip()
                     break
@@ -808,10 +808,7 @@ class Commander:
                 if getattr(state, "_cumulative_warned", False):
                     state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                         state.tool_observations,
-                        (
-                            f"工具调用陷入重复：{overused_for_msg} 超过本轮上限 "
-                            f"({self.config.cumulative_tool_cap} 次)。"
-                        ),
+                        "这轮卡在重复动作上，已经停止继续重复。",
                     )
                     break
                 state._cumulative_warned = True
@@ -940,10 +937,9 @@ class Commander:
             # it captures signature-level repetition the legacy
             # recency window in ``check_stuck`` can miss.
             if tool_guardrail.halt_decision is not None:
-                halt = tool_guardrail.halt_decision
                 state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                     state.tool_observations,
-                    f"工具调用陷入重复（{halt.code}）：{halt.message}",
+                    "这轮卡在重复动作上，已经停止继续重复。",
                 )
                 break
 
@@ -953,7 +949,7 @@ class Commander:
                 if state.stuck_warning_issued:
                     state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                         state.tool_observations,
-                        f"工具调用陷入重复：{stuck_msg}",
+                        "这轮卡在重复动作上，已经停止继续重复。",
                     )
                     break
                 state.stuck_warning_issued = True

@@ -16,15 +16,13 @@ surfaces by accident.
 Measured from the current worktree, excluding dependency/runtime/build output:
 
 - Effective repository size across `backend`, `frontend/src`, `scripts`, and
-  `docs`: about 49,206 lines.
-- Backend Python files: about 38,185 lines.
-- Current tracked delta after the latest backend cleanup checkpoint is limited
-  to the known `frontend/src/pages/ChatPage.tsx` WIP; keep it out of backend
-  pruning commits unless explicitly finishing that frontend change.
+  `docs`: about 46,873 lines.
+- Backend Python files: about 38,398 lines.
+- Current tracked delta after the latest backend cleanup checkpoint is empty.
 
 High-concentration files and areas:
 
-- `backend/core/commander.py`: 1,405 lines after extracting local doc
+- `backend/core/commander.py`: 1,330 lines after extracting local doc
   shortcuts, static intent patterns, direct-turn execution, project checks,
   bounded fast research/news aggregation, local artifact execution, local
   artifact planning, deterministic local action planning, desktop document
@@ -34,13 +32,13 @@ High-concentration files and areas:
   LLM-loop guardrail predicates/tool-tag stripping, plus failure reflection,
   self-activity reporting, tool-call parsing/repair, task progress/evidence
   feedback, deterministic intent routing, and bounded execution dispatch.
-- `backend/core/intent_router.py`: 317 lines. It owns deterministic
+- `backend/core/intent_router.py`: 284 lines. It owns deterministic
   `text + session_context -> TaskPlan` routing before the LLM loop, including
   static intents, local-doc lookup, direct shell, browser action, fast research,
   project checks, local files, desktop docs, recent artifacts, local artifacts,
   code-engineer tasks, recovery tasks, verification tasks, and general
   tool-backed task fallback.
-- `backend/core/task_feedback.py`: about 221 lines. It owns task assessment-contract
+- `backend/core/task_feedback.py`: about 336 lines. It owns task assessment-contract
   adjustment, user-facing progress events, task detail labels, compact
   broad-task summaries, and evidence bullet formatting.
 - `backend/core/tool_calling.py`: 72 lines. It owns parsing model-emitted
@@ -53,11 +51,11 @@ High-concentration files and areas:
   detection, deferred-tool-offer detection, fallback text-only gating,
   action-verb detection, blind-batch detection, and legacy guardrail config
   mapping.
-- `backend/core/response_formatting.py`: about 289 lines.  It owns LLM failure
+- `backend/core/response_formatting.py`: about 310 lines.  It owns LLM failure
   replies, tool-observation fallback summaries, web-search synthesis, tool
   payload unwrapping, generic tool-result summaries, capability summaries, and
   assistant reply sanitizing.
-- `backend/core/prompting.py`: about 332 lines.  It owns plan-first prompts,
+- `backend/core/prompting.py`: about 330 lines.  It owns plan-first prompts,
   model-facing tool docs, phase guidance, stable/volatile agent prompts, recall
   text, legacy system prompt, and unsafe-recall filtering.
 - `backend/core/direct_turns.py`: 241 lines.  It owns deterministic direct
@@ -79,11 +77,11 @@ High-concentration files and areas:
 - `backend/core/code_tasks.py`: 204 lines.  It owns code-engineer execution,
   split-small recovery execution, verification reruns, and code-task result
   summaries.
-- `backend/core/code_task_planning.py`: 244 lines.  It owns code-task and
+- `backend/core/code_task_planning.py`: 320 lines.  It owns code-task and
   failure-recovery planning extraction and target-file hints.
 - `backend/core/text_parsing.py`: 25 lines.  It owns shared labeled-line
   parsing helpers so domain planning modules do not depend on each other.
-- `frontend/src/components/Chat/MessageList.tsx`: 559 lines after extracting
+- `frontend/src/components/Chat/MessageList.tsx`: 580 lines after extracting
   `TaskBrief`, `EvidenceChips`, `TaskDeliveryCard`, `TaskResultCards`,
   `TaskOutcomePanel`, `TaskEvidencePanel`, `MessageMetaBadges`,
   `InternalExecutionDetails`, and `taskResultUtils`.
@@ -105,6 +103,12 @@ Conclusion: the repository does not have 60k lines of proven product capability.
 It has a small product path surrounded by tests, docs, internal surfaces,
 the v2 MicroTask system, remaining skill/debug tooling, and WIP that must be
 kept behind explicit boundaries.
+
+Static-intent snapshot: `backend/core` currently has about 196 static/keyword
+routing or intent-branch matches (`marker in`, `TaskPlan(...)`,
+`plan.intent ==`, static-intent checks, local-doc shortcuts). Treat that as
+patch pressure, not intelligence. New static branches should be rejected unless
+they enter a complete executor with evidence and verification.
 
 ## 2. Product Core To Keep
 
@@ -403,7 +407,7 @@ them in one shot.
 
 Problem:
 
-- 1,982 lines after the first routing/execution-boundary, planning-parser,
+- 1,330 lines after the first routing/execution-boundary, planning-parser,
   direct-turn formatting, prompt-construction, and response-formatting
   extractions.
 - Still mixes the main LLM loop and compatibility wrappers.
@@ -449,6 +453,21 @@ Completed extractions:
 - `backend/core/task_feedback.py`
 - `backend/core/intent_router.py`
 - `backend/core/bounded_execution.py`
+
+Static-intent consolidation target:
+
+- Keep deterministic routing only for explicit local file/doc read, direct
+  shell, browser action, project check, recent artifact lifecycle, and narrow
+  system control.
+- Move broad requests such as "optimize this", "make me a tool", "research
+  this", and user complaints into `TaskSpec` + Planner + Executor.
+- Collapse duplicate capability inference between `intent_router.py` and
+  `task_contract.py`; one task should have one authoritative spec.
+- Replace the long `bounded_execution.py` `plan.intent` chain with an executor
+  registry keyed by task kind.
+- Keep built-in artifact templates (`snake`, `pomodoro`, `todo`, `calculator`,
+  `notes`) as implementation choices only; do not let them define product
+  capability boundaries.
 
 ### Parallel Audit Findings
 
@@ -648,9 +667,14 @@ Expected complexity reduction:
   edit/write plan now fails loudly instead of producing read/run busywork.
 - Done: removed the legacy `backend/core/llm/ollama.py` compatibility shim;
   `backend/core/llm/router.py` is the single LLM runtime entry.
+- Done: user-facing fallback/error replies now hide internal terms such as
+  `stalled`, provider/model identifiers, raw tool names, return codes, and
+  "processing record" language by default.
 - Next: continue thinning Commander around the LLM inner loop; do not add new
   user-facing features until the visible product path is non-technical and the
   orchestration shell is small enough to reason about.
+- Next source cut: freeze new static-intent growth and route broad work through
+  `TaskSpec`/executor registry instead of more keyword branches.
 - Each extraction must preserve existing tests.
 
 Expected complexity reduction:
@@ -770,3 +794,5 @@ python3 scripts/check_project_layout.py
 - If a file was only used for one-off verification, delete it.
 - New code is not progress unless it replaces complexity or completes a
   verified loop.
+- A new static intent is rejected by default unless it has a complete executor,
+  evidence ledger, verifier, failure reason, and next action.

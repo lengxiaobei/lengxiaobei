@@ -810,6 +810,18 @@ def test_assessment_marks_action_without_tools_as_stalled():
     assert "no tool" in assessment.reason
 
 
+def test_assessment_marks_plain_repetition_blocker_as_blocked():
+    contract = infer_task_contract("查一下今天最新 AI 资讯")
+    assessment = assess_task_result(
+        contract,
+        [{"tool": "web_search", "args": {"query": "AI 最新资讯"}, "result": {"ok": True}}],
+        "这轮卡在重复动作上，已经停止继续重复。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.productive is False
+
+
 def test_assessment_accepts_artifact_with_verification():
     contract = infer_task_contract("帮我做一个番茄钟网页工具")
     assessment = assess_task_result(
