@@ -1,27 +1,27 @@
 import { create } from "zustand";
-import { apiJson, streamSse, SseError, ApiError } from "../api/client";
+import { apiJson, streamSse, ApiError } from "../api/client";
 import { recordFailureFeedback } from "../api/failureFeedback";
 
 const EMPTY_ASSISTANT_REPLY = "这轮没产出可用回复。可以重试一次，或把目标拆成一个能直接执行的小动作。";
 
-function formatChatConnectionFailure(error: unknown, fallback = "请求失败"): string {
+export function formatChatConnectionFailure(error: unknown, fallback = "请求失败"): string {
   const raw = error instanceof Error
     ? error.message
     : typeof error === "string"
       ? error
       : fallback;
   const text = String(raw || fallback).trim();
-  let detail = "";
+  let detail = "我已经停止等待，避免一直卡在这里。";
   if (error instanceof ApiError && error.status === 404) {
-    detail = "后端没有这个接口，可能前后端版本不一致。";
+    detail = "当前对话入口不可用，可能需要刷新页面后重试。";
+  } else if (error instanceof ApiError && error.status >= 500) {
+    detail = "本地执行服务这轮没有稳定返回，我已经停止等待。";
   } else if (/stream truncated|no done event|SSE response has no body|stream error/i.test(text)) {
-    detail = "流式回复中断了，后端没有完整发回结果。";
+    detail = "这次回复中途断开，我已经停止等待。";
   } else if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
-    detail = "浏览器没有连上后端。";
-  } else if (text) {
-    detail = `原因：${text.length > 140 ? `${text.slice(0, 139)}…` : text}`;
+    detail = "本地服务暂时没连上，我已经停止等待。";
   }
-  return `这轮连接断了，我没有拿到可用回复。${detail ? `${detail} ` : ""}可以重试一次，或先确认后端还在运行。`;
+  return `这轮没拿到完整结果。${detail} 可以直接重试；如果连续失败，就把目标拆成一个更小的动作再执行。`;
 }
 
 export type ToolCall = {
@@ -670,13 +670,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     } catch (err) {
       // AbortError means a newer send superseded us — don't surface it.
       if ((err as Error)?.name === "AbortError") return;
-      // Network or protocol error → fall back to the one-shot POST so a
+      // Network or protocol error -> fall back to the one-shot POST so a
       // 502/timeout from a misbehaving proxy doesn't kill the chat.
       // Skip the fallback if the route itself 404s (older backend) —
       // that's a real "endpoint missing" failure, not a transient.
       const isMissing = err instanceof ApiError && err.status === 404;
-      const isProtocol = err instanceof SseError;
-      if (isMissing || isProtocol) {
+      if (isMissing) {
         patchDraft((m) => ({
           ...m,
           text: formatChatConnectionFailure(err, "stream error"),
