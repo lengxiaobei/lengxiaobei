@@ -172,9 +172,10 @@ def test_fallback_handles_shell_result_shape():
 def test_llm_failure_reply_is_actionable_not_customer_support_copy():
     out = format_llm_failure_reply("auth", "Invalid API Key")
 
-    assert out.startswith("这轮没法继续")
-    assert "要恢复" in out
+    assert out.startswith("模型这边卡住了")
+    assert "先更新" in out
     assert "LLM_API_KEY" in out
+    assert "当前模型" not in out
     assert "模型认证失败" not in out
     assert "请检查服务商后台" not in out
 
@@ -182,8 +183,9 @@ def test_llm_failure_reply_is_actionable_not_customer_support_copy():
 def test_llm_failure_reply_for_unknown_keeps_blocker_short():
     out = format_llm_failure_reply("unknown", "Connection refused while connecting to provider")
 
-    assert out.startswith("这轮没法继续")
-    assert "阻塞点" in out
+    assert out.startswith("模型这边卡住了")
+    assert "卡点" in out
+    assert "当前模型" not in out
     assert "暂时不可用" not in out
 
 
