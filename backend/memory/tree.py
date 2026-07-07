@@ -147,24 +147,8 @@ class MemoryTree:
 
     def count(self, node_type: str | None = None) -> int:
         """Count memory nodes, optionally filtered by type."""
-        with self.sqlite.connect() as conn:
-            if node_type:
-                row = conn.execute("SELECT COUNT(*) as c FROM memory_nodes WHERE type = ?", (node_type,)).fetchone()
-            else:
-                row = conn.execute("SELECT COUNT(*) as c FROM memory_nodes").fetchone()
-        return row["c"] if row else 0
+        return self.sqlite.count(node_type=node_type)
 
     def prune(self, keep_count: int = 5000) -> int:
         """Remove oldest nodes beyond keep_count. Returns count removed."""
-        total = self.count()
-        if total <= keep_count:
-            return 0
-        to_remove = total - keep_count
-        with self.sqlite.connect() as conn:
-            rows = conn.execute(
-                "SELECT id FROM memory_nodes ORDER BY created_at ASC LIMIT ?",
-                (to_remove,),
-            ).fetchall()
-            for row in rows:
-                conn.execute("DELETE FROM memory_nodes WHERE id = ?", (row["id"],))
-        return len(rows)
+        return self.sqlite.prune_memory_nodes(keep_count=keep_count)

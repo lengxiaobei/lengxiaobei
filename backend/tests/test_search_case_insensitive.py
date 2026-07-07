@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from backend.memory.sqlite_backend import SQLiteBackend, SQLiteMemoryBackend
+from backend.memory.sqlite_backend import SQLiteBackend
+from backend.memory.tree import MemoryTree
 
 
 @pytest.fixture
@@ -16,7 +17,7 @@ def db(tmp_path):
 
 @pytest.fixture
 def memory(tmp_path):
-    return SQLiteMemoryBackend(tmp_path / "agent.db")
+    return MemoryTree(SQLiteBackend(tmp_path / "agent.db"))
 
 
 # ── memory_nodes ──────────────────────────────────────────────

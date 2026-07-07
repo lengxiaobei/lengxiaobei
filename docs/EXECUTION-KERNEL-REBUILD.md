@@ -57,6 +57,8 @@ of the product path.
   unverified local-state claims; it does not own ordinary chat style.
 - `backend/storage/memory_node_store.py` owns the `memory_nodes` table and
   memory-node CRUD/search/archive operations.
+- `backend/memory/tree.py` is the runtime memory facade; it should delegate
+  storage operations instead of owning `memory_nodes` SQL.
 - `backend/tools/registry.py` registers local tools.
 - `backend/skills/loader.py` loads current `SKILL.md` playbooks.
 
@@ -283,8 +285,8 @@ Delete or hide:
 
 Measured on 2026-07-08, excluding `.venv`, `node_modules`, and build output:
 
-- backend production code: about 25.0k lines;
-- backend tests: about 14.9k lines;
+- backend production code: about 24.8k lines;
+- backend tests: about 15.1k lines;
 - frontend source: about 8.4k lines;
 - docs and scripts: about 0.7k lines;
 - total project source surface: about 49.2k lines.

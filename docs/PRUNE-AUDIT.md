@@ -102,15 +102,20 @@ in the product tree.
   iteration/prune paths into `backend/storage/memory_node_store.py`.
   `SQLiteBackend` now stays a compatibility facade for memory-node callers
   instead of owning that table directly.
+- Removed the obsolete `SQLiteMemoryBackend` / `MemoryNode` flat-memory
+  adapter from `backend/memory/sqlite_backend.py`. Current production memory
+  writes go through `MemoryTree(SQLiteBackend)`.
+- Moved `MemoryTree.count()` and `MemoryTree.prune()` off direct
+  `memory_nodes` SQL and back onto the storage facade.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.1k lines.
-- Production backend code: about 25.0k lines.
-- `backend/tests`: about 14.9k lines.
+- Total tracked source/docs/scripts: about 49.0k lines.
+- Production backend code: about 24.8k lines.
+- `backend/tests`: about 15.1k lines.
 - `frontend/src`: about 8.4k lines.
 - `docs` and `scripts`: about 0.7k lines after keeping only current boundary
   docs.
@@ -120,8 +125,8 @@ Largest current files:
 - `frontend/src/styles.css`: about 2.8k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
-- `backend/memory/sqlite_backend.py`: about 0.7k lines after splitting
-  memory-node storage.
+- `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting
+  memory-node storage and deleting the obsolete flat-memory adapter.
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
 - `backend/core/task_contract.py`: about 1.0k lines.
@@ -192,8 +197,9 @@ Delete or isolate code that only exists as:
 6. `backend/memory/sqlite_backend.py`
 
    Trace, session, failure-pattern, profile, MicroTask, and memory-node schema
-   storage have been split out. Continue only by moving another clearly owned
-   table slice; do not put new table DDL or direct SQL back into this facade.
+   storage have been split out, and the obsolete flat-memory adapter is gone.
+   Continue only by moving another clearly owned table slice; do not put new
+   table DDL, direct SQL, or legacy memory facades back into this file.
 
 7. `backend/core/local_artifacts.py`
 

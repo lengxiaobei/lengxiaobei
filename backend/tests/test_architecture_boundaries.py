@@ -266,6 +266,9 @@ def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
     source = _read("backend/memory/sqlite_backend.py")
 
     forbidden = [
+        "class MemoryNode",
+        "class SQLiteMemoryBackend",
+        "CREATE TABLE IF NOT EXISTS nodes",
         "CREATE TABLE IF NOT EXISTS memory_nodes",
         "INSERT INTO memory_nodes",
         "SELECT * FROM memory_nodes",
@@ -273,6 +276,19 @@ def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
         "idx_memory_type",
         "def _decode_memory_row",
         "def _parent_path",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_memory_tree_does_not_own_memory_node_sql():
+    source = _read("backend/memory/tree.py")
+
+    forbidden = [
+        "SELECT COUNT(*) as c FROM memory_nodes",
+        "DELETE FROM memory_nodes",
+        "ORDER BY created_at ASC LIMIT",
     ]
 
     for marker in forbidden:
