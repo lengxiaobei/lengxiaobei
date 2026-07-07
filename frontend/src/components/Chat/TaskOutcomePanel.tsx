@@ -5,9 +5,6 @@ import { shortPath } from "./evidenceLabels";
 import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export function TaskOutcomePanel({
-  assessment,
-  messageText,
-  contract,
   taskRun,
   canRetry,
   retryDisabled,
@@ -15,10 +12,7 @@ export function TaskOutcomePanel({
   onSplitSmall,
   onVerify,
 }: {
-  assessment?: NonNullable<ChatMessage["taskAssessment"]>;
-  messageText: string;
-  contract?: ChatMessage["taskContract"];
-  taskRun?: ChatMessage["taskRun"];
+  taskRun: NonNullable<ChatMessage["taskRun"]>;
   canRetry: boolean;
   retryDisabled: boolean;
   onRetry: () => void;
@@ -26,17 +20,16 @@ export function TaskOutcomePanel({
   onVerify: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const status = normalizeTaskStatus(taskRun?.status || assessment?.status || "unknown", taskRun?.user_result || messageText);
+  const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
   const failures = uniqueStrings([
-    ...(assessment?.evidence?.failures ?? []),
-    ...(taskRun?.failure?.evidence ?? []),
+    ...(taskRun.failure?.evidence ?? []),
   ]);
-  const title = taskRun?.presentation?.headline || taskOutcomeTitle(status);
-  const reason = taskRun?.presentation?.detail
-    || taskRun?.failure?.summary
-    || humanOutcomeReason(assessment?.reason || "", status, failures);
-  const next = taskRun?.failure?.next_step || taskOutcomeNextAction(status, contract, failures);
-  const primaryActionId = taskRun?.presentation?.primary_action?.id || "";
+  const title = taskRun.presentation?.headline || taskOutcomeTitle(status);
+  const reason = taskRun.presentation?.detail
+    || taskRun.failure?.summary
+    || humanOutcomeReason(status, failures);
+  const next = taskRun.failure?.next_step || taskOutcomeNextAction(status, failures);
+  const primaryActionId = taskRun.presentation?.primary_action?.id || "";
   const verifyFirst = primaryActionId === "verify" || (!primaryActionId && shouldShowVerifyAction(status));
   const splitFirst = !primaryActionId && shouldShowSplitSmallAction(status) && !verifyFirst;
   const copyReason = useCallback(async () => {
@@ -303,30 +296,10 @@ export function taskOutcomeTone(status: string): "warn" | "error" {
   return "error";
 }
 
-export function humanOutcomeReason(reason: string, status: string, failures: string[]): string {
-  const raw = (reason || "").trim();
-  if (raw === "task required tools but no tool was executed") {
-    return "这类事需要它实际动手，但刚才没有开始执行。";
-  }
-  if (raw === "final reply indicates the loop stalled or hit repeated tool calls") {
-    return "它在同一步附近打转，最后只给了一个不可靠的总结。";
-  }
-  if (raw === "all observed tool activity failed or produced no usable progress") {
-    return "已经尝试过，但没有产出可用结果。";
-  }
-  if (raw === "artifact was expected but no created/changed file was observed") {
-    return "这次应该交付文件，但没有看到实际产物。";
-  }
-  if (raw === "work progressed but no verification command/result was observed") {
-    return "已经做了一部分，但还没有检查它是否真的可用。";
-  }
-  if (raw === "browser action was expected but not observed") {
-    return "这次应该打开或操作浏览器，但没有看到真实动作。";
-  }
+export function humanOutcomeReason(status: string, failures: string[]): string {
   if (failures.length) {
     return `失败点：${humanFailureDetail(failures[0])}`;
   }
-  if (raw) return "刚才没有完成，具体原因已记录。";
   if (status === "completed_unverified") return "已经有进展，但还没确认结果可用。";
   return "现在还不能确认这件事已经办完。";
 }
@@ -368,14 +341,10 @@ function taskOutcomeIcon(status: string) {
 
 function taskOutcomeNextAction(
   status: string,
-  contract?: ChatMessage["taskContract"],
   failures: string[] = [],
 ): string {
   if (status === "completed_unverified") {
     return "先补一次检查，确认文件、页面或命令真的可用。";
-  }
-  if (status === "incomplete" && contract?.artifact_expected) {
-    return "把目标缩成一个明确产物，再让它只做这一小步。";
   }
   if (status === "stalled") {
     return "优先拆小再试，避免它继续原地空转。";

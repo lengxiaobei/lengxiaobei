@@ -370,10 +370,7 @@ function MessageBubble({
 
       {showOutcomePanel && (
         <TaskOutcomePanel
-          assessment={message.taskAssessment}
-          messageText={message.text}
-          contract={message.taskContract}
-          taskRun={message.taskRun}
+          taskRun={message.taskRun!}
           canRetry={canRegenerate}
           retryDisabled={sending}
           onRetry={() => {
