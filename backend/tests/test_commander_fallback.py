@@ -585,6 +585,31 @@ def test_tool_call_markup_is_not_exposed():
     assert "shell_exec" not in reply
 
 
+def test_scaffold_sections_are_not_exposed():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "\n".join([
+            "**理解：** 你想让我评价回复为什么不对。",
+            "**计划：** 我先说明原因，再给你下一步。",
+            "你说得对，这个回复答偏了。问题不在你，是我把普通聊天包装成了任务汇报。",
+            "",
+            "证据：",
+            "- https://example.com/raw-source",
+            "- 下方证据里还有原文",
+        ]),
+        "回复全都驴唇不对马嘴",
+    )
+
+    assert "你说得对" in reply
+    assert "答偏" in reply
+    assert "理解" not in reply
+    assert "计划" not in reply
+    assert "证据" not in reply
+    assert "原文" not in reply
+    assert "https://example.com" not in reply
+
+
 def test_memory_search_summary_does_not_expose_embeddings():
     reply = summarize_tool_result(
         "搜索记忆",

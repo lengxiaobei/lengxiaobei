@@ -292,12 +292,13 @@ def sanitize_assistant_reply(
     is_gateway_restart_request: Callable[[str, str], bool],
     gateway_restart_reply: Callable[[], str],
 ) -> str:
-    """Prevent raw tool-call markup from leaking into the chat UI."""
+    """Prevent raw internal scaffolding from leaking into the chat UI."""
     if not reply:
         return reply
     stripped = re.sub(r"<tool_call>.*?</tool_call>", "", reply, flags=re.DOTALL | re.IGNORECASE)
     stripped = re.sub(r"<function=[^>]+>.*?</function>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = re.sub(r"<parameter=[^>]+>.*?</parameter>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
+    stripped = strip_scaffold_sections(stripped)
     if stripped.strip() == reply.strip():
         return reply
     cleaned = stripped.strip()
@@ -308,3 +309,46 @@ def sanitize_assistant_reply(
     if is_gateway_restart_request(compact, norm):
         return gateway_restart_reply()
     return "我刚才生成了内部工具调用格式，但这个聊天界面不能直接执行那种标记。请直接说明要执行的动作，我会走可用的系统工具。"
+
+
+_SCAFFOLD_HEADING_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*"
+    r"(理解|计划|证据|原文|资料|已处理|执行记录|处理记录|任务闭环)"
+    r"\s*(?:\*\*)?\s*[：:]\s*(.*)$"
+)
+
+
+def strip_scaffold_sections(text: str) -> str:
+    """Drop assistant scaffolding headings while preserving the actual answer."""
+    lines = (text or "").splitlines()
+    if not lines:
+        return text
+    kept: list[str] = []
+    removed = False
+    skipping_scaffold_body = False
+    for line in lines:
+        match = _SCAFFOLD_HEADING_RE.match(line)
+        if not match and skipping_scaffold_body:
+            if not line.strip():
+                skipping_scaffold_body = False
+                kept.append(line)
+                continue
+            if re.match(r"^\s*(?:[-*]\s+|\d+\.\s+|https?://|\[.+\]\()", line):
+                removed = True
+                continue
+            skipping_scaffold_body = False
+        if not match:
+            kept.append(line)
+            continue
+        removed = True
+        tail = match.group(2).strip()
+        label = match.group(1)
+        if label in {"证据", "原文", "资料", "执行记录", "处理记录", "任务闭环"}:
+            skipping_scaffold_body = True
+            continue
+        if tail and label not in {"理解", "计划", "已处理"}:
+            kept.append(tail)
+    if not removed:
+        return text
+    cleaned = "\n".join(kept).strip()
+    return cleaned or text
