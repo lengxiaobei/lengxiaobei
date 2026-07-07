@@ -128,6 +128,7 @@ class _EventCommander:
 def _fast_research_result() -> dict[str, Any]:
     return {
         "text": "挑这 5 条值得关注的 AI 资讯。",
+        "inline_answer": True,
         "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
         "task_contract": {"kind": "research"},
         "task_assessment": {"status": "completed", "evidence": {"web_queries": ["https://example.com/feed.xml"]}},

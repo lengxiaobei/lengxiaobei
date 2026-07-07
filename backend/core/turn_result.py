@@ -22,21 +22,10 @@ def public_turn_result(
     ``task_run`` contract instead of legacy contracts, assessments, or raw tool
     call traces.
     """
-    hide_task_surface = bool(result.get("inline_answer")) or _is_inline_answer_result(result)
+    hide_task_surface = bool(result.get("inline_answer"))
     return {
         "text": result.get("text") or default_text,
         "task_run": None if hide_task_surface else result.get("task_run"),
         "iterations": result.get("iterations", 0),
         "elapsed_ms": result.get("elapsed_ms", 0),
     }
-
-
-def _is_inline_answer_result(result: dict[str, Any]) -> bool:
-    plan = result.get("plan")
-    if not isinstance(plan, dict):
-        return False
-    if str(plan.get("intent") or "") == "fast_research":
-        return True
-    args = plan.get("args") if isinstance(plan.get("args"), dict) else {}
-    capabilities = args.get("capabilities") if isinstance(args, dict) else None
-    return isinstance(capabilities, list) and "weather_lookup" in capabilities

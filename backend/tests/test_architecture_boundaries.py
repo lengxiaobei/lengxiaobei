@@ -296,6 +296,14 @@ def test_product_adapters_request_non_debug_commander_results():
     assert route_source.count("include_debug=False") == 2
 
 
+def test_public_turn_result_does_not_infer_inline_answers_from_plan():
+    source = _read("backend/core/turn_result.py")
+
+    assert 'result.get("plan")' not in source
+    assert "_is_inline_answer_result" not in source
+    assert 'result.get("inline_answer")' in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

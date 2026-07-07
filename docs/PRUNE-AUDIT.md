@@ -93,6 +93,9 @@ in the product tree.
 - Added an explicit Commander `include_debug` boundary. Normal API and CLI
   calls request non-debug results, while CLI `--show-plan` is the explicit
   debug path for plan summaries.
+- Removed plan-based inline-answer inference from the public turn-result
+  adapter. Plain-answer task surfaces are now controlled only by Commander's
+  explicit `inline_answer` field.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

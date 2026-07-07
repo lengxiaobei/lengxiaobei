@@ -103,6 +103,7 @@ class _StructuredCommander:
 def _fast_research_result(text: str, session_id: str | None = None):
     return {
         "text": "挑这 5 条值得关注的 AI 资讯。",
+        "inline_answer": True,
         "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
         "task_contract": {"kind": "research", "objective": text},
         "task_assessment": {"status": "completed", "evidence": {"web_queries": ["https://example.com/feed.xml"]}},
@@ -241,6 +242,7 @@ def test_assistant_metadata_hides_raw_tool_payloads():
 def test_assistant_metadata_hides_fast_research_task_surface():
     meta = _assistant_message_metadata({
         "text": "挑这 5 条值得关注的 AI 资讯。",
+        "inline_answer": True,
         "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
         "task_contract": {"kind": "research"},
         "task_assessment": {"status": "completed"},

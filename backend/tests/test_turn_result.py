@@ -45,6 +45,7 @@ def test_public_turn_result_exposes_only_task_run_for_foreground_work() -> None:
 def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
     result = public_turn_result({
         "text": "挑这 5 条值得关注的 AI 资讯。",
+        "inline_answer": True,
         "plan": {"intent": "fast_research", "tool": None},
         "task_contract": {"kind": "research"},
         "task_assessment": {"status": "completed"},
@@ -79,9 +80,21 @@ def test_public_turn_result_uses_inline_answer_without_plan() -> None:
     assert "plan" not in result
 
 
+def test_public_turn_result_does_not_hide_task_run_from_plan_alone() -> None:
+    result = public_turn_result({
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "plan": {"intent": "fast_research", "tool": None},
+        "task_run": {"kind": "research", "status": "completed"},
+        "iterations": 0,
+    })
+
+    assert result["task_run"] == {"kind": "research", "status": "completed"}
+
+
 def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
     result = public_turn_result({
         "text": "北京现在 22°C，空气不太好。",
+        "inline_answer": True,
         "plan": {
             "intent": "general_task",
             "tool": None,
