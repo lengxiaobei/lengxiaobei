@@ -247,9 +247,9 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     done_payload = next(p for n, p in events if n == "done")
     assert done_payload["text"] == "the answer"
     assert done_payload["iterations"] == 1
-    assert done_payload["run_id"] == "run-xyz"
+    assert "run_id" not in done_payload
     assert "skill_hits" not in done_payload
-    assert done_payload["plan"]["intent"] == "chat"
+    assert "plan" not in done_payload
 
 
 def test_stream_endpoint_passes_session_context_to_commander():
@@ -338,12 +338,12 @@ def test_stream_endpoint_persists_structured_assistant_metadata():
 
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
-    assert meta["plan"]["intent"] == "local_file_read"
-    assert meta["task_contract"] is None
-    assert meta["task_assessment"] is None
+    assert "plan" not in meta
+    assert "task_contract" not in meta
+    assert "task_assessment" not in meta
     assert meta["task_run"]["evidence"]["files_read"] == ["backend/core/commander.py"]
-    assert meta["tool_calls"] == []
-    assert meta["run_id"] == "run-stream-structured"
+    assert "tool_calls" not in meta
+    assert "run_id" not in meta
 
 
 def test_stream_endpoint_hides_fast_research_task_surface():
@@ -367,15 +367,15 @@ def test_stream_endpoint_hides_fast_research_task_surface():
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
 
-    assert done_payload["plan"]["intent"] == "fast_research"
-    assert done_payload["task_contract"] is None
-    assert done_payload["task_assessment"] is None
+    assert "plan" not in done_payload
+    assert "task_contract" not in done_payload
+    assert "task_assessment" not in done_payload
     assert done_payload["task_run"] is None
-    assert done_payload["tool_calls"] == []
-    assert meta["task_contract"] is None
-    assert meta["task_assessment"] is None
+    assert "tool_calls" not in done_payload
+    assert "task_contract" not in meta
+    assert "task_assessment" not in meta
     assert meta["task_run"] is None
-    assert meta["tool_calls"] == []
+    assert "tool_calls" not in meta
 
 
 def test_stream_endpoint_cancels_on_client_disconnect():

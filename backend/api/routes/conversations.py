@@ -104,14 +104,9 @@ def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> 
     return {
         "client_id": _new_assistant_client_id(),
         "parent_user_id": parent_user_id,
-        "plan": public.get("plan"),
-        "task_contract": public.get("task_contract"),
-        "task_assessment": public.get("task_assessment"),
         "task_run": public.get("task_run"),
-        "tool_calls": public.get("tool_calls"),
         "iterations": public.get("iterations"),
         "elapsed_ms": public.get("elapsed_ms"),
-        "run_id": public.get("run_id"),
     }
 
 

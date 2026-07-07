@@ -195,7 +195,7 @@ def test_assistant_metadata_hides_raw_tool_payloads():
 
     assert meta["parent_user_id"] == "u-1"
     assert "skill_hits" not in meta
-    assert meta["tool_calls"] == []
+    assert "tool_calls" not in meta
     assert "raw feed item " * 20 not in str(meta)
 
 
@@ -212,11 +212,11 @@ def test_assistant_metadata_hides_fast_research_task_surface():
     }, parent_user_id="u-1")
 
     assert meta["parent_user_id"] == "u-1"
-    assert meta["plan"]["intent"] == "fast_research"
-    assert meta["task_contract"] is None
-    assert meta["task_assessment"] is None
+    assert "plan" not in meta
+    assert "task_contract" not in meta
+    assert "task_assessment" not in meta
     assert meta["task_run"] is None
-    assert meta["tool_calls"] == []
+    assert "tool_calls" not in meta
 
 
 class _Runtime:
@@ -373,19 +373,19 @@ def test_conversation_route_persists_structured_assistant_metadata():
         create_message(ConversationInput(message="看下 backend/core/commander.py", channel="web"), rt=rt)
     )
 
-    assert result["result"]["task_contract"] is None
-    assert result["result"]["task_assessment"] is None
+    assert "task_contract" not in result["result"]
+    assert "task_assessment" not in result["result"]
     assert result["result"]["task_run"]["status"] == "completed"
-    assert result["result"]["tool_calls"] == []
+    assert "tool_calls" not in result["result"]
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
-    assert meta["plan"]["intent"] == "local_file_read"
-    assert meta["task_contract"] is None
-    assert meta["task_assessment"] is None
+    assert "plan" not in meta
+    assert "task_contract" not in meta
+    assert "task_assessment" not in meta
     assert meta["task_run"]["user_result"] == "读完了"
     assert meta["task_run"]["evidence"]["files_read"] == ["backend/core/commander.py"]
-    assert meta["tool_calls"] == []
-    assert meta["run_id"] == "run-structured"
+    assert "tool_calls" not in meta
+    assert "run_id" not in meta
 
 
 def test_conversation_route_keeps_fast_research_as_plain_answer():
@@ -399,17 +399,17 @@ def test_conversation_route_keeps_fast_research_as_plain_answer():
 
     public = result["result"]
     assert public["text"].startswith("挑这 5 条")
-    assert public["plan"]["intent"] == "fast_research"
-    assert public["task_contract"] is None
-    assert public["task_assessment"] is None
+    assert "plan" not in public
+    assert "task_contract" not in public
+    assert "task_assessment" not in public
     assert public["task_run"] is None
-    assert public["tool_calls"] == []
+    assert "tool_calls" not in public
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
-    assert meta["task_contract"] is None
-    assert meta["task_assessment"] is None
+    assert "task_contract" not in meta
+    assert "task_assessment" not in meta
     assert meta["task_run"] is None
-    assert meta["tool_calls"] == []
+    assert "tool_calls" not in meta
 
 
 def test_conversation_route_auto_journals_blocked_task_run(tmp_path):

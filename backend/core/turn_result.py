@@ -25,14 +25,9 @@ def public_turn_result(
     hide_task_surface = _is_inline_answer_result(result)
     return {
         "text": result.get("text") or default_text,
-        "plan": result.get("plan"),
-        "task_contract": None,
-        "task_assessment": None,
         "task_run": None if hide_task_surface else result.get("task_run"),
-        "tool_calls": [],
         "iterations": result.get("iterations", 0),
         "elapsed_ms": result.get("elapsed_ms", 0),
-        "run_id": result.get("run_id", ""),
     }
 
 
