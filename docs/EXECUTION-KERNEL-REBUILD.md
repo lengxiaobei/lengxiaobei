@@ -53,7 +53,8 @@ of the product path.
 - `backend/core/task_contract.py` infers and assesses task obligations.
 - `backend/core/task_run.py` stores user-facing task-run structure.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
-- `backend/core/response_formatting.py` formats fallbacks and sanitized replies.
+- `backend/core/response_formatting.py` strips internal markup/scaffolding and
+  unverified local-state claims; it does not own ordinary chat style.
 - `backend/tools/registry.py` registers local tools.
 - `backend/skills/loader.py` loads current `SKILL.md` playbooks.
 
@@ -294,7 +295,7 @@ that failures have one obvious owner.
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
 | `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
 | `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation | refactor | capability families, not wording branches |
-| `backend/core/response_formatting.py` | last-mile cleanup | keeps attracting reply-quality patches | shrink | no new material-analysis or handoff-tail filters |
+| `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
 | `backend/core/bounded_execution.py` | deterministic executor | useful kernel piece | keep | all actions report evidence and verification |
 | `backend/core/local_artifacts.py` | desktop artifact workflow | too much parsing/IO/preview logic in one file | refactor | split only with net deletion or clearer ownership |

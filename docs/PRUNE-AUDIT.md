@@ -93,6 +93,11 @@ in the product tree.
 - Split text-only chat composition into `backend/core/chat_turn.py`, guarded by
   `backend/tests/test_chat_turn.py` and the architecture-boundary test so it
   cannot grow phrase-specific reply retry lists.
+- Removed the ordinary-chat tail sanitizer from
+  `backend/core/response_formatting.py`. User-visible reply shape now belongs
+  to the text-turn composer and model output, while the sanitizer keeps only
+  hard presentation boundaries such as internal tool markup, scaffold sections,
+  and unverified local-state claims.
 
 ## Current Size
 
@@ -116,7 +121,8 @@ Largest current files:
 - `backend/core/task_contract.py`: about 1.0k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
-- `backend/tests/test_commander_fallback.py`: about 1.3k lines.
+- `backend/tests/test_commander_fallback.py`: about 1.0k lines after deleting
+  phrase-tail sanitizer tests.
 - `backend/tests/test_task_contract.py`: about 0.18k lines after moving local
   artifact, bounded-execution, assessment, planner, general-task reply,
   task-feedback, and code-engineer recovery tests out.
@@ -166,9 +172,10 @@ Delete or isolate code that only exists as:
 
    `backend/core/task_contract.py`, `backend/core/static_intents.py`, and
    `backend/core/response_formatting.py` should not keep absorbing every bad
-   reply as a new phrase rule. Keep small deterministic gates only when they
-   protect a real tool boundary. Otherwise move examples into interpreter
-   regression fixtures and fix the objective/planner boundary.
+   reply as a new phrase rule. The ordinary-chat tail sanitizer has been
+   removed; keep small deterministic gates only when they protect a real tool
+   boundary. Otherwise move examples into interpreter regression fixtures and
+   fix the objective/planner boundary.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

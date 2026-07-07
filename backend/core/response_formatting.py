@@ -299,10 +299,6 @@ def sanitize_assistant_reply(
     stripped = re.sub(r"<function=[^>]+>.*?</function>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = re.sub(r"<parameter=[^>]+>.*?</parameter>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = strip_scaffold_sections(stripped)
-    stripped = strip_offer_question_tail(stripped)
-    stripped = strip_pushy_chat_followup(stripped, user_text)
-    stripped = strip_plain_chat_question_tail(stripped, user_text)
-    stripped = strip_defensive_no_task_pushback(stripped, user_text)
     stripped = strip_ungrounded_local_state_claims(stripped, user_text)
     if stripped.strip() == reply.strip():
         return reply
@@ -321,72 +317,6 @@ _SCAFFOLD_HEADING_RE = re.compile(
     r"(理解|计划|证据|原文|资料|已处理|执行记录|处理记录|任务闭环)"
     r"\s*(?:\*\*)?\s*[：:]\s*(.*)$"
 )
-_PUSHY_CHAT_FOLLOWUP_RE = re.compile(
-    r"\s*(?:要不要(?:我)?|如果你想|你要是想|如果要继续|我可以|我也可以|需要我|是否需要我|下一步我可以)"
-    r"[^。！？\n!?]{0,120}[。！？!?]?\s*$"
-    r"|"
-    r"\s*你现在手上有活儿吗？?直接说，我接着干[。！？!?]?\s*$"
-    r"|"
-    r"\s*你现在手上(?:有|是)?(?:什么|啥)?(?:事|活儿|任务)[？?]\s*$"
-    r"|"
-    r"\s*你现在(?:有|手上有)(?:什么|啥)?(?:要|想)?处理的[，,]?直接(?:丢|发|说)过来[。！？!?]?\s*$"
-    r"|"
-    r"\s*你(?:有|现在有)[^。！？\n!?]{0,30}(?:事|活儿|任务)[，,]?直接(?:甩|丢|发|说)过来[。！？!?]?\s*$"
-    r"|"
-    r"\s*你手头有[^。！？\n!?]{0,40}(?:事|活儿|任务)[，,]?直接(?:甩|丢|发|说)过来[。！？!?]?\s*$"
-    r"|"
-    r"\s*你下次(?:甩|丢|发|说)(?:活|任务|问题)过来[^。！？\n!?]{0,80}[。！？!?]?\s*$"
-    r"|"
-    r"\s*你想要什么样的[^。！？\n!?]{0,80}(?:直说|说出来)[^。！？\n!?]{0,60}[。！？!?]?\s*$"
-    r"|"
-    r"\s*(?:哪条消息|哪句|哪个回复|哪里|哪儿)[^。！？\n!?]{0,80}(?:离谱|不对|别扭|答偏|没接住)"
-    r"[^。！？\n!?]{0,120}(?:[？?][^。！？\n!?]{0,120})?[。！？!?]?\s*$"
-    r"|"
-    r"\s*(?:你最近|最近你)[^。！？\n!?]{0,80}(?:想聊|在忙|要聊)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
-    r"|"
-    r"\s*我这边如果[^。！？\n!?]{0,80}你直接[^。！？\n!?]{0,120}(?:抛|甩|丢|发|说)过来[^。！？\n!?]{0,80}[。！？!?]?\s*$"
-    r"|"
-    r"\s*你直接把(?:现象|问题|情况|上下文|场景)[^。！？\n!?]{0,80}(?:抛|甩|丢|发|说)过来[^。！？\n!?]{0,80}[。！？!?]?\s*$"
-    r"|"
-    r"\s*现在把(?:要做的事|任务|活儿)[^。！？\n!?]{0,20}(?:丢|发|说)过来(?:就行)?[。！？!?]?\s*$"
-    r"|"
-    r"\s*(?:有活儿|有事|有任务)(?:就)?直接(?:发|说|丢)(?:我)?[。！？!?]?\s*$"
-    r"|"
-    r"\s*(?:扔|丢|发)(?:活儿|任务|问题)过来(?:就行)?[。！？!?]?\s*$"
-    r"|"
-    r"\s*下一个(?:活|任务|问题)(?:派|发|丢|甩)下来(?:就行)?[。！？!?]?\s*$"
-    r"|"
-    r"\s*你直接下一个(?:事|活|任务|问题)[^。！？\n!?]{0,40}[。！？!?]?\s*$"
-    r"|"
-    r"\s*下一句直接(?:甩|丢|发|说)(?:活|任务|问题)?(?:就行)?[^。！？\n!?]{0,20}[。！？!?]?\s*$"
-    r"|"
-    r"\s*你问这个是[^。！？\n!?]{0,80}[吗嘛][？?]\s*$"
-    r"|"
-    r"\s*(?:这次又是)?哪(?:里|儿|点)[^。！？\n!?]{0,40}(?:无语|烦|不爽|不对)[^。！？\n!?]{0,20}[？?]\s*$"
-    r"|"
-    r"\s*烦啥呢[？?]?说说看[。！？!?]?\s*$"
-    r"|"
-    r"\s*你觉得可以的话[。！？!?]?\s*$"
-    r"|"
-    r"\s*后面你[^。！？\n!?]{0,80}(?:我|再|就)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
-    r"|"
-    r"\s*继续[，,。！？!?]*\s*$"
-)
-_PLAIN_CHAT_QUESTION_TAIL_RE = re.compile(
-    r"\s*(?:你|这个|这点|这些|那你|所以你|现在你)[^。\n]{0,120}[？?]\s*$"
-)
-_EMOTIONAL_PROBE_TAIL_RE = re.compile(
-    r"\s*[^。！？\n!?]{0,80}(?:烦什么|哪里无语|哪儿无语|怎么了|"
-    r"碰上什么事了|发生什么了|要说吗|想说吗)[^。！？\n!?]{0,40}[？?]\s*$"
-)
-_OFFER_QUESTION_TAIL_RE = re.compile(
-    r"(?:\n\s*)+(?:---\s*)?"
-    r"(?:"
-    r"(?:下一步我可以|我可以)[^\n]{0,400}(?:要不要(?:我)?|要我(?:现在)?|需要我|是否需要我|还是你想)[^\n]{0,240}[？?]"
-    r"|(?:要不要(?:我)?|要我(?:现在)?|需要我|是否需要我)[^\n]{0,240}[？?]"
-    r"|⚠️[^\n]{0,360}(?:点头|你说一个数)[^\n]*"
-    r")\s*$"
-)
 _LOCAL_STATE_MARKERS_RE = re.compile(
     r"(?:未提交|当前分支|工作区|git\s*(?:status|diff)?|diff|commit|"
     r"TaskEvidencePanel|EvidencePanel|frontend/|backend/|\.tsx\b|\.py\b)",
@@ -396,54 +326,6 @@ _LOCAL_STATE_ACTION_RE = re.compile(
     r"(?:提交|改动|修改|删除|删|残留|分支|工作区|diff|commit|需要提交|应该提交)",
     re.IGNORECASE,
 )
-_DEFENSIVE_NO_TASK_RE = re.compile(
-    r"(?:没活可干|硬调工具|你(?:现在)?手上(?:还)?没(?:甩|给|发|说|丢)具体任务|"
-    r"没有报错|没有文件|没有要改的代码|工具得有目标|不能凭空跑|"
-    r"把问题(?:甩|丢|发)过来|一个报错截图|一个文件路径|一段要改的代码|一个具体卡点|"
-    r"你(?:抛|丢|发|说)具体的事|你发需求|你直接说活儿|你抛具体任务|"
-    r"得你先告诉我具体|具体是哪件事|哪次回复|哪种处理方式|说出来我才好|不然我又得猜)",
-    re.IGNORECASE,
-)
-def strip_pushy_chat_followup(text: str, user_text: str) -> str:
-    """Remove task-selling tails from ordinary chat replies."""
-    if not text.strip():
-        return text
-    try:
-        contract = infer_task_contract(user_text)
-    except Exception:
-        return text
-    if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
-        return text
-    cleaned = _PUSHY_CHAT_FOLLOWUP_RE.sub("", text).rstrip()
-    cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
-    return cleaned or text
-
-
-def strip_offer_question_tail(text: str) -> str:
-    """Remove trailing offer questions while preserving declarative next steps."""
-    if not text.strip():
-        return text
-    cleaned = _OFFER_QUESTION_TAIL_RE.sub("", text).rstrip()
-    cleaned = re.sub(r"(?:\n\s*)+---\s*$", "", cleaned).rstrip()
-    return cleaned or text
-
-
-def strip_plain_chat_question_tail(text: str, user_text: str) -> str:
-    """Remove final question tails from ordinary chat replies."""
-    if not text.strip():
-        return text
-    try:
-        contract = infer_task_contract(user_text)
-    except Exception:
-        return text
-    if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
-        return text
-    cleaned = _EMOTIONAL_PROBE_TAIL_RE.sub("", text).rstrip()
-    cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", cleaned).rstrip()
-    cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
-    return cleaned or text
-
-
 def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:
     """Remove local repo/file state claims from no-tool plain chat replies."""
     if not text.strip():
@@ -470,34 +352,6 @@ def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:
         return text
     cleaned = "".join(kept).strip()
     return cleaned or "这句我不该凭空判断本地状态；没有实际检查前，我只能谈回复方式本身。"
-
-
-def strip_defensive_no_task_pushback(text: str, user_text: str) -> str:
-    """Remove defensive "you did not give me a task" pushback from plain chat."""
-    if not text.strip():
-        return text
-    try:
-        contract = infer_task_contract(user_text)
-    except Exception:
-        return text
-    if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
-        return text
-
-    parts = re.split(r"(\n\s*\n)", text)
-    kept: list[str] = []
-    removed = False
-    for part in parts:
-        if not part.strip():
-            kept.append(part)
-            continue
-        if _DEFENSIVE_NO_TASK_RE.search(part):
-            removed = True
-            continue
-        kept.append(part)
-    if not removed:
-        return text
-    cleaned = "".join(kept).strip()
-    return cleaned or "你说得对，问题不是你没给任务，而是我接话方式没像工作搭子。后面少辩解，直接给判断和可执行动作。"
 
 
 def _looks_like_ungrounded_local_state(text: str) -> bool:
