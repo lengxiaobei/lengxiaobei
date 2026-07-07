@@ -292,11 +292,62 @@ def short_news_title(value: str, limit: int = 68) -> str:
 
 
 def news_impact_line(item: dict[str, str]) -> str:
-    snippet = str(item.get("snippet") or "")
-    clean = clean_news_snippet(snippet)
-    if clean:
-        return "这条说明 AI 影响还在向具体行业扩散，值得继续跟踪它是否会变成可落地产品。"
-    return "这条可以作为趋势信号，后续需要点开来源确认细节再做判断。"
+    topic = ai_news_topic(item)
+    if topic == "security":
+        return "AI 正在进入诈骗、勒索和防护攻防两端，安全产品会更强调身份核验、异常识别和人工兜底。"
+    if topic == "education":
+        return "AI 教育会更快进入家庭和高端学习场景，但课程质量、隐私和对孩子注意力的影响都要重点看。"
+    if topic == "hardware":
+        return "AI 硬件还在争夺日常入口，真正关键不是噱头，而是佩戴负担、续航和能不能解决高频问题。"
+    if topic == "infrastructure":
+        return "算力和存储仍是 AI 成本核心，芯片、内存和数据中心供给会继续影响模型价格和本地部署。"
+    if topic == "funding":
+        return "资本还在押注 AI 应用层，短期会催生更多产品试验，也会加快同质化项目出清。"
+    if topic == "agent":
+        return "AI 正在从聊天框走向可执行 Agent，浏览器、代码和工作流入口会变成下一轮竞争焦点。"
+    if topic == "content":
+        return "品牌和媒体会继续试 AI 内容生产，但用户反感点也会更清楚，创意质量比“用了 AI”更重要。"
+    return "这条属于 AI 相关趋势信号，价值取决于落地细节；需要点开原报道后再判断优先级。"
+
+
+def ai_news_topic(item: dict[str, str]) -> str:
+    text = _news_item_text(item)
+    if any(token in text for token in (
+        "scam", "fraud", "ransomware", "attack", "cyber", "security",
+        "phishing", "勒索", "诈骗", "攻击", "安全",
+    )):
+        return "security"
+    if any(token in text for token in (
+        "teach", "teacher", "school", "student", "kids", "education",
+        "learn", "学习", "教育", "孩子", "学生",
+    )):
+        return "education"
+    if any(token in text for token in (
+        "glasses", "smart glass", "wearable", "device", "camera-less",
+        "hardware", "robot", "机器人", "眼镜", "硬件", "设备",
+    )):
+        return "hardware"
+    if any(token in text for token in (
+        "nvidia", "hynix", "memory", "chip", "gpu", "data center",
+        "infrastructure", "compute", "算力", "芯片", "内存", "数据中心",
+    )):
+        return "infrastructure"
+    if any(token in text for token in (
+        "funding", "raises", "unicorn", "valuation", "investor",
+        "ipo", "融资", "估值", "投资",
+    )):
+        return "funding"
+    if any(token in text for token in (
+        "agent", "agents", "browser", "workflow", "vercel", "copilot",
+        "code", "coding", "智能体", "代理", "工作流", "浏览器",
+    )):
+        return "agent"
+    if any(token in text for token in (
+        "ad", "advert", "commercial", "brand", "media", "creator",
+        "video", "image", "content", "广告", "品牌", "内容", "视频",
+    )):
+        return "content"
+    return "general"
 
 
 _AI_RELEVANCE_PATTERNS = (

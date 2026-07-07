@@ -9,6 +9,7 @@ import logging
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
 from backend.core.fast_research import (
+    ai_news_topic,
     extract_feed_items,
     format_fast_news_reply,
     is_ai_relevant_news_item,
@@ -254,7 +255,7 @@ def test_fast_news_generic_impact_is_chinese_judgment_not_raw_snippet():
     )
 
     assert '"Group project' not in reply
-    assert "AI 影响还在向具体行业扩散" in reply
+    assert "AI 内容生产" in reply
     assert "原文" not in reply
 
 
@@ -265,7 +266,58 @@ def test_fast_news_generic_impact_hides_raw_snippet():
     })
 
     assert '"Group project' not in impact
-    assert "AI 影响还在向具体行业扩散" in impact
+    assert "AI 内容生产" in impact
+
+
+def test_fast_news_impact_classifies_real_ai_news_topics():
+    cases = [
+        (
+            {
+                "title": "Savi's app aims to protect consumers from realistic AI scams",
+                "snippet": "AI scam protection for consumers.",
+            },
+            "security",
+            "身份核验",
+        ),
+        (
+            {
+                "title": "The first AI-run ransomware attack still needed a human",
+                "snippet": "Ransomware operators used AI during the attack.",
+            },
+            "security",
+            "攻防",
+        ),
+        (
+            {
+                "title": "Solos debuts lighter camera-less smart glasses",
+                "snippet": "AI smart glasses and wearable hardware.",
+            },
+            "hardware",
+            "佩戴负担",
+        ),
+        (
+            {
+                "title": "Some of the nation's rich are letting AI teach their kids",
+                "snippet": "Education startup uses AI tutors for kids.",
+            },
+            "education",
+            "课程质量",
+        ),
+        (
+            {
+                "title": "US investors will soon get access to SK Hynix",
+                "snippet": "Memory maker supplies AI chips and infrastructure.",
+            },
+            "infrastructure",
+            "模型价格",
+        ),
+    ]
+
+    for item, topic, phrase in cases:
+        assert ai_news_topic(item) == topic
+        impact = news_impact_line(item)
+        assert phrase in impact
+        assert "AI 影响还在向具体行业扩散" not in impact
 
 
 def test_fast_news_relevance_ignores_category_feed_url():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -51,6 +52,47 @@ def parse_tool_args(args_text: str) -> dict[str, Any]:
         return json.loads(args_text) if args_text else {}
     except json.JSONDecodeError:
         return {"raw_input": args_text}
+
+
+def normalize_tool_args(name: str, args: dict[str, Any] | None) -> dict[str, Any]:
+    """Repair common model-emitted arg names before tools see them."""
+    normalized = dict(args or {})
+    raw_input = _string_value(normalized.get("raw_input"))
+    if name in {"web_search", "browser_search"}:
+        if not _string_value(normalized.get("query")):
+            query = (
+                _string_value(normalized.get("q"))
+                or _string_value(normalized.get("search"))
+                or _string_value(normalized.get("text"))
+                or raw_input
+            )
+            if query:
+                normalized["query"] = query
+        normalized.pop("raw_input", None)
+    elif name in {"web_fetch", "browser_fetch_text", "browser_open", "browser"}:
+        if not _string_value(normalized.get("url")):
+            url = _string_value(normalized.get("href")) or _url_from_text(raw_input)
+            if url:
+                normalized["url"] = url
+        normalized.pop("raw_input", None)
+    elif name in {"shell_exec", "shell_readonly"}:
+        if "cmd" in normalized and "command" not in normalized:
+            normalized["command"] = normalized.pop("cmd")
+        if "command" not in normalized and raw_input:
+            normalized["command"] = raw_input
+        normalized.pop("raw_input", None)
+    return normalized
+
+
+def _string_value(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _url_from_text(value: str) -> str:
+    if not value:
+        return ""
+    match = re.search(r"https?://[^\s\"'<>，。]+", value)
+    return match.group(0) if match else value.strip()
 
 
 def repair_tool_name(name: str, available_tool_names: Iterable[str]) -> str | None:

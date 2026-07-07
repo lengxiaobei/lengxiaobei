@@ -62,6 +62,17 @@ def test_execute_tool_allows_shell_exec_with_no_matched_skills():
     assert result == {"ok": True, "args": {"command": ["pwd"]}}
 
 
+def test_execute_tool_normalizes_raw_input_shell_command():
+    """Malformed model tool args should be repaired before execution."""
+    cmd = _cmd_with_skills([])
+    cmd.tools = {"shell_exec": lambda args: {"ok": True, "args": args}}
+    cmd.dispatcher = None
+
+    result = asyncio.run(cmd._execute_tool("shell_exec", {"raw_input": "pwd"}))
+
+    assert result == {"ok": True, "args": {"command": "pwd"}}
+
+
 def test_string_shell_command_supports_redirects_outside_project(tmp_path):
     project = tmp_path / "project"
     project.mkdir()

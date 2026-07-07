@@ -19,6 +19,11 @@ class _Tools:
         return lambda **_kwargs: self.result
 
 
+class _EchoTools:
+    def get(self, _name):
+        return lambda **kwargs: {"ok": True, "kwargs": kwargs}
+
+
 def test_dispatcher_preserves_tool_business_failure():
     dispatcher = Dispatcher(_Tools({"ok": False, "error": "semantic failure"}), _Logger())
 
@@ -57,3 +62,15 @@ def test_dispatcher_keeps_recent_traces_in_memory_without_sqlite_tool_traces(tmp
             "SELECT name FROM sqlite_master WHERE type='table' AND name='tool_traces'"
         ).fetchone()
     assert row is None
+
+
+def test_dispatcher_normalizes_model_raw_input_for_web_tools():
+    dispatcher = Dispatcher(_EchoTools(), _Logger())
+
+    search = asyncio.run(dispatcher.dispatch("web_search", {"raw_input": "AI news"}))
+    fetch = asyncio.run(dispatcher.dispatch("web_fetch", {"raw_input": "https://example.com/page"}))
+
+    assert search["ok"] is True
+    assert search["result"]["kwargs"] == {"query": "AI news"}
+    assert fetch["ok"] is True
+    assert fetch["result"]["kwargs"] == {"url": "https://example.com/page"}

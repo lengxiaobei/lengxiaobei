@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from backend.core.tool_calling import normalize_tool_args
+
 
 @dataclass
 class ToolObservation:
@@ -37,7 +39,7 @@ class Dispatcher:
         self.trace: list[dict[str, Any]] = []
 
     async def dispatch(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        args = args or {}
+        args = normalize_tool_args(name, args)
         started = time.perf_counter()
         tool = self.tools.get(name)
         if tool is None:

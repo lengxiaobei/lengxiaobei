@@ -833,10 +833,7 @@ class Commander:
         if repaired and repaired != name:
             name = repaired
 
-        # Normalize common parameter name mismatches
-        if name == "shell_exec":
-            if "cmd" in args and "command" not in args:
-                args["command"] = args.pop("cmd")
+        args = tool_calling.normalize_tool_args(name, args)
 
         # TRUSTED LOCAL RUNTIME POLICY: shell_exec is always available.
         # The owner explicitly chose full local permissions. Skills describe
