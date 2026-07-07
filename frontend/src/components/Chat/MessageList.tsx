@@ -17,11 +17,6 @@ import {
   type TaskDeliveryActionState,
 } from "./TaskDeliveryCard";
 import {
-  TaskEvidencePanel,
-  shouldShowEvidencePanel,
-  taskAssessmentHasFailures,
-} from "./TaskEvidencePanel";
-import {
   TaskOutcomePanel,
   buildSplitSmallPrompt,
   buildVerifyPrompt,
@@ -158,13 +153,6 @@ function MessageBubble({
   const compactReply = message.role === "assistant" && !plainAnswerRun
     ? buildCompactTaskReply(message, { delivery, codeChange, research, taskWork })
     : null;
-  const showEvidencePanel =
-    message.role === "assistant"
-    && !hasUserFacingGeneralTaskReply
-    && !inlineAnswerIntent
-    && !hasTaskRun
-    && shouldShowEvidencePanel(message.taskAssessment)
-    && (!delivery || taskAssessmentHasFailures(message.taskAssessment));
   const hideTextBehindDeliveryCard = message.role === "assistant" && Boolean(delivery);
   const showOutcomePanel =
     message.role === "assistant"
@@ -417,10 +405,6 @@ function MessageBubble({
             void sendFollowup(buildVerifyPrompt(message));
           }}
         />
-      )}
-
-      {showEvidencePanel && (
-        <TaskEvidencePanel assessment={message.taskAssessment!} intent={message.plan?.intent} />
       )}
 
       {/* Expand/collapse */}
