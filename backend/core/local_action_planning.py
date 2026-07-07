@@ -38,9 +38,14 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "运行一下测试", "执行一下测试",
         "跑一遍测试", "跑全量测试", "完整测试", "全量测试",
         "后端测试", "跑后端测试", "运行后端测试", "执行后端测试",
+        "后端验证", "跑后端验证", "运行后端验证", "执行后端验证",
+        "后端检查", "跑后端检查", "运行后端检查", "执行后端检查",
+        "检查后端", "验证后端", "看看后端", "看下后端", "看一下后端",
+        "看看后端有没有问题", "看看后端现在有没有问题",
         "前端测试", "跑前端测试", "运行前端测试", "执行前端测试",
         "前端验证", "跑前端验证", "运行前端验证", "执行前端验证",
         "前端检查", "跑前端检查", "运行前端检查", "执行前端检查",
+        "检查前端", "验证前端", "看看前端", "看下前端", "看一下前端",
         "前端构建", "跑前端构建", "运行前端构建", "执行前端构建",
         "跑构建", "运行构建", "构建检查", "build", "test suite",
         "run tests", "run check", "run checks",
@@ -52,6 +57,16 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "全量", "完整", "全部", "项目检查", "检查项目", "run checks",
     )):
         return {"mode": "full"}
+    if any(marker in compact or marker in lowered for marker in (
+        "后端验证", "后端检查", "检查后端", "验证后端",
+        "看看后端", "看下后端", "看一下后端",
+    )):
+        return {"mode": "backend"}
+    if any(marker in compact or marker in lowered for marker in (
+        "前端验证", "前端检查", "前端构建", "检查前端", "验证前端",
+        "看看前端", "看下前端", "看一下前端",
+    )):
+        return {"mode": "frontend"}
     if any(marker in compact or marker in lowered for marker in (
         "前端", "frontend", "build", "构建",
     )):

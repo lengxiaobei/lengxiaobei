@@ -635,18 +635,40 @@ def test_project_check_does_not_require_file_change():
 
 def test_frontend_verification_does_not_require_file_change():
     cmd = _make_commander()
-    contract = infer_task_contract("你去做下前端验证吧")
-    plan = cmd._plan("你去做下前端验证吧")
+    for text in ("你去做下前端验证吧", "那个会话在查后端，你去看看前端吧"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
 
-    assert contract.kind == "code_work"
-    assert contract.requires_tools is True
-    assert contract.artifact_expected is False
-    assert contract.verification_required is True
-    assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks
-    assert "运行匹配的项目检查或测试" in contract.acceptance_checks
-    assert "修改前定位相关文件" not in contract.acceptance_checks
-    assert plan.intent == "project_check"
-    assert plan.args["mode"] == "frontend"
+        assert contract.kind == "code_work", text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is False, text
+        assert contract.verification_required is True, text
+        assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks, text
+        assert "运行匹配的项目检查或测试" in contract.acceptance_checks, text
+        assert "修改前定位相关文件" not in contract.acceptance_checks, text
+        assert plan.intent == "project_check", text
+        assert plan.args["mode"] == "frontend", text
+
+
+def test_backend_verification_does_not_require_file_change():
+    cmd = _make_commander()
+    for text in (
+        "你去做下后端验证吧",
+        "检查后端",
+        "看看后端现在有没有问题",
+        "那个会话在查前端，你去看看后端吧",
+    ):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "code_work", text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is False, text
+        assert contract.verification_required is True, text
+        assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks, text
+        assert "运行匹配的项目检查或测试" in contract.acceptance_checks, text
+        assert plan.intent == "project_check", text
+        assert plan.args["mode"] == "backend", text
 
 
 def test_reading_local_document_does_not_expect_new_artifact():

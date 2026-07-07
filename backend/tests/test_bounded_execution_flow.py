@@ -191,8 +191,12 @@ def test_direct_shell_planner_does_not_run_vague_natural_language():
     direct = cmd._plan("执行 ls")
     vague = cmd._plan("运行一下测试")
     backend_check = cmd._plan("运行后端测试")
+    backend_verify = cmd._plan("你去做下后端验证吧")
+    backend_look = cmd._plan("那个会话在查前端，你去看看后端吧")
+    backend_inspect = cmd._plan("看看后端现在有没有问题")
     frontend_check = cmd._plan("运行前端构建")
     frontend_verify = cmd._plan("你去做下前端验证吧")
+    frontend_look = cmd._plan("那个会话在查后端，你去看看前端吧")
 
     assert direct.intent == "direct_shell"
     assert direct.args["command"] == "ls"
@@ -200,10 +204,18 @@ def test_direct_shell_planner_does_not_run_vague_natural_language():
     assert vague.args["mode"] == "backend"
     assert backend_check.intent == "project_check"
     assert backend_check.args["mode"] == "backend"
+    assert backend_verify.intent == "project_check"
+    assert backend_verify.args["mode"] == "backend"
+    assert backend_look.intent == "project_check"
+    assert backend_look.args["mode"] == "backend"
+    assert backend_inspect.intent == "project_check"
+    assert backend_inspect.args["mode"] == "backend"
     assert frontend_check.intent == "project_check"
     assert frontend_check.args["mode"] == "frontend"
     assert frontend_verify.intent == "project_check"
     assert frontend_verify.args["mode"] == "frontend"
+    assert frontend_look.intent == "project_check"
+    assert frontend_look.args["mode"] == "frontend"
 
 
 def test_explicit_browser_requests_route_to_browser_tools_without_llm_loop():
