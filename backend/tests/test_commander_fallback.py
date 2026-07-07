@@ -705,6 +705,30 @@ def test_scaffold_sections_are_not_exposed():
     assert "https://example.com" not in reply
 
 
+def test_pushy_followup_is_removed_for_plain_chat():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "这个判断是对的，静态意图会把模型已经理解的东西重新格式化一遍。要不要挑个具体场景往下拆？",
+        "智能体的设计上我感觉静态意图是最大的问题，模型已经考虑清楚很多东西了",
+    )
+
+    assert "静态意图" in reply
+    assert "要不要" not in reply
+    assert reply.endswith("一遍。")
+
+
+def test_next_step_is_preserved_for_real_work_reply():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "定位到源头是 backend/core/prompting.py。下一步我可以继续改这块。",
+        "别把问题推回给我。你现在直接去找导致回复僵硬的源头，找一个最可能的文件名。",
+    )
+
+    assert "下一步我可以继续改这块" in reply
+
+
 def test_memory_search_summary_does_not_expose_embeddings():
     reply = summarize_tool_result(
         "搜索记忆",

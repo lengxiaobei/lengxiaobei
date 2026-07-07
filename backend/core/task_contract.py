@@ -202,7 +202,14 @@ def infer_task_contract(text: str) -> TaskContract:
     wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
     wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
     wants_explicit_local_read = _asks_to_read_local_file(raw)
-    wants_code = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
+    code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
+    wants_code = code_target_hit and (
+        has_action
+        or _asks_to_mutate_code(raw)
+        or _asks_to_read_local_file(raw)
+        or _asks_for_project_check(raw)
+        or _asks_to_locate_reply_source(raw)
+    )
     wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
@@ -616,6 +623,30 @@ def _asks_to_mutate_code(text: str) -> bool:
     if any(marker in compact for marker in _CODE_MUTATION_MARKERS_CN):
         return True
     return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
+
+
+def _asks_for_project_check(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    return any(marker in compact or marker in lowered for marker in (
+        "检查项目", "项目检查", "跑测试", "运行测试", "执行测试",
+        "全量测试", "跑检查", "运行检查", "测试状态",
+        "run tests", "run checks",
+    ))
+
+
+def _asks_to_locate_reply_source(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    reply_surface = any(marker in compact or marker in lowered for marker in (
+        "回复", "对话", "聊天", "答复", "答非所问", "工作搭子", "工作达子",
+        "reply", "chat", "message",
+    ))
+    source_request = any(marker in compact or marker in lowered for marker in (
+        "源头", "定位", "导致", "找导致", "找一下导致", "最可能的文件",
+        "文件名", "哪个文件", "root cause", "source file",
+    ))
+    return reply_surface and source_request
 
 
 def _asks_to_read_local_file(text: str) -> bool:

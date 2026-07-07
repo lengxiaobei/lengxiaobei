@@ -188,6 +188,30 @@ def test_planner_routes_static_intent_cleanup_to_source_files():
     assert "backend/core/task_contract.py" in plan.args["target_files"]
 
 
+def test_architecture_opinion_about_static_intents_stays_chat():
+    cmd = _make_commander()
+    text = "智能体的设计上我感觉静态意图是最大的问题，模型已经考虑清楚很多东西了"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert plan.intent == "chat"
+
+
+def test_project_complaint_without_action_stays_chat():
+    cmd = _make_commander()
+    text = "main 项目之前都不能用，明白吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert plan.intent == "chat"
+
+
 def test_planner_understands_pronoun_followup_for_current_ui():
     cmd = _make_commander()
 

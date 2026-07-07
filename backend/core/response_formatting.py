@@ -7,6 +7,7 @@ import json
 import re
 from typing import Any
 
+from backend.core.task_contract import infer_task_contract
 from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 
 
@@ -298,6 +299,7 @@ def sanitize_assistant_reply(
     stripped = re.sub(r"<function=[^>]+>.*?</function>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = re.sub(r"<parameter=[^>]+>.*?</parameter>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = strip_scaffold_sections(stripped)
+    stripped = strip_pushy_chat_followup(stripped, user_text)
     if stripped.strip() == reply.strip():
         return reply
     cleaned = stripped.strip()
@@ -315,6 +317,24 @@ _SCAFFOLD_HEADING_RE = re.compile(
     r"(理解|计划|证据|原文|资料|已处理|执行记录|处理记录|任务闭环)"
     r"\s*(?:\*\*)?\s*[：:]\s*(.*)$"
 )
+_PUSHY_CHAT_FOLLOWUP_RE = re.compile(
+    r"\s*(?:要不要(?:我)?|如果你想|你要是想|如果要继续|我可以|我也可以|需要我|是否需要我|下一步我可以)"
+    r"[^。！？\n!?]{0,120}[。！？!?]?\s*$"
+)
+
+
+def strip_pushy_chat_followup(text: str, user_text: str) -> str:
+    """Remove task-selling tails from ordinary chat replies."""
+    if not text.strip():
+        return text
+    try:
+        contract = infer_task_contract(user_text)
+    except Exception:
+        return text
+    if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
+        return text
+    cleaned = _PUSHY_CHAT_FOLLOWUP_RE.sub("", text).rstrip()
+    return cleaned or text
 
 
 def strip_scaffold_sections(text: str) -> str:
