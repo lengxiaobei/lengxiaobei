@@ -168,6 +168,8 @@ Verification examples:
 
 `backend/core/task_run.py` is the product boundary.  Normal frontend code should
 render only `TaskRun.to_public_dict()` plus plain message text.
+Normal adapters should call Commander with `include_debug=False`; internal
+debug fields are opt-in only.
 
 Required fields for real work:
 

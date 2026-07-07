@@ -26,6 +26,7 @@ class _Commander:
         channel: str = "web",
         session_context: str = "",
         session_id: str | None = None,
+        include_debug: bool = False,
     ) -> dict[str, Any]:
         return {
             "text": f"收到：{text}",

@@ -22,7 +22,7 @@ def public_turn_result(
     ``task_run`` contract instead of legacy contracts, assessments, or raw tool
     call traces.
     """
-    hide_task_surface = _is_inline_answer_result(result)
+    hide_task_surface = bool(result.get("inline_answer")) or _is_inline_answer_result(result)
     return {
         "text": result.get("text") or default_text,
         "task_run": None if hide_task_surface else result.get("task_run"),

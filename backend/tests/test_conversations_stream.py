@@ -107,10 +107,11 @@ class _EventCommander:
         self.handled: list[tuple[str, str, str]] = []
         self.session_context_seen: str | None = None
 
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None) -> dict[str, Any]:
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None, include_debug: bool = False) -> dict[str, Any]:
         self.handled.append((text, channel, session_context))
         self.session_context_seen = session_context
         self.session_id_seen = session_id
+        self.include_debug_seen = include_debug
         # Mirror production: turn.start only carries the user-visible
         # text. Internal skill matching must not leak into the public
         # streaming protocol.
@@ -216,6 +217,7 @@ def test_stream_endpoint_emits_event_sequence_in_order():
 
     raw = asyncio.run(_drain_stream(resp))
     events = _parse_sse_bytes(raw)
+    assert rt.commander.include_debug_seen is False
 
     # Order: start, tool, text, done (or no tool/text, but done last).
     # LLM round/phase internals stay out of the public stream.
@@ -432,7 +434,7 @@ def test_stream_endpoint_handles_commander_exception():
     """If the commander raises, the stream should emit a final error
     frame so the UI can show the reason instead of a silent hang."""
     class _BoomCommander:
-        async def handle_message(self, text, channel="web", session_context="", session_id=None):
+        async def handle_message(self, text, channel="web", session_context="", session_id=None, include_debug=False):
             raise RuntimeError("model went away")
 
     rt = _FakeRuntime()

@@ -25,15 +25,16 @@ class _Commander:
         self.seen = None
         self.session_context = None
 
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None, include_debug: bool = False):
         self.seen = text
         self.session_context = session_context
         self.session_id = session_id
+        self.include_debug = include_debug
         return {"text": "ok"}
 
 
 class _StructuredCommander:
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None, include_debug: bool = False):
         return {
             "text": "读完了",
             "plan": {
@@ -123,12 +124,12 @@ def _fast_research_result(text: str, session_id: str | None = None):
 
 
 class _FastResearchCommander:
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None, include_debug: bool = False):
         return _fast_research_result(text, session_id)
 
 
 class _BlockedCommander:
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None, include_debug: bool = False):
         return {
             "text": "我需要重新拆一下再做。",
             "task_assessment": {
@@ -304,6 +305,7 @@ def test_conversation_route_does_not_prepend_recall_context_to_user_message():
 
     assert result["result"]["text"] == "ok"
     assert rt.commander.seen == "你的联网能力现在能用吗"
+    assert rt.commander.include_debug is False
     assert "[相关记忆]" not in rt.commander.seen
 
 

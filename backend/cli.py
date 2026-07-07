@@ -114,6 +114,7 @@ async def run_once(
     project_root: Path | None = None,
     data_dir: Path | None = None,
     runtime: Any | None = None,
+    include_debug: bool = False,
 ) -> dict[str, Any]:
     rt = runtime or build_runtime(
         project_root=project_root,
@@ -128,6 +129,7 @@ async def run_once(
             message,
             channel=channel,
             session_context=session_context,
+            include_debug=include_debug,
         )
     finally:
         if runtime is None:
@@ -158,6 +160,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             session_context=args.session_context,
             project_root=args.project_root,
             data_dir=args.data_dir,
+            include_debug=args.show_plan,
         )
     )
     if args.json:

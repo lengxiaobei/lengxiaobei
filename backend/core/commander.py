@@ -120,6 +120,7 @@ class Commander:
         channel: str = "web",
         session_context: str = "",
         session_id: str | None = None,
+        include_debug: bool = True,
     ) -> dict[str, Any]:
         """处理单轮消息 — 唯一入口。
 
@@ -293,20 +294,25 @@ class Commander:
             )
 
         elapsed_ms = (time.time() - started) * 1000
-        return {
+        result = {
             "text": reply,
-            "plan": asdict(plan),
-            "task_contract": public_task_contract,
-            "task_assessment": public_task_assessment,
             "task_run": public_task_run,
-            "observation": observation,
-            "recall": recall,
-            "tool_calls": public_tool_calls,
             "iterations": iterations,
             "elapsed_ms": elapsed_ms,
             "run_id": run_id,
-            "reflection": reflection,
+            "inline_answer": self._should_inline_task_surface(plan, assessment_contract),
         }
+        if include_debug:
+            result.update({
+                "plan": asdict(plan),
+                "task_contract": public_task_contract,
+                "task_assessment": public_task_assessment,
+                "observation": observation,
+                "recall": recall,
+                "tool_calls": public_tool_calls,
+                "reflection": reflection,
+            })
+        return result
 
     async def _run_chat_turn(
         self,
@@ -355,6 +361,13 @@ class Commander:
         if plan.intent == "chat" and contract.kind == "chat":
             return False
         return True
+
+    @staticmethod
+    def _should_inline_task_surface(plan: TaskPlan, contract: TaskContract) -> bool:
+        """Short answers like news/weather should stay as plain inline replies."""
+        if plan.intent == "fast_research":
+            return True
+        return "weather_lookup" in contract.capabilities
 
     # ------------------------------------------------------------------
     # Multi-turn execution loop

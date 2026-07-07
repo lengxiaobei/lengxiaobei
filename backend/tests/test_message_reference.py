@@ -49,11 +49,20 @@ class _CapturingCommander:
     def __init__(self, reply: str = "ok") -> None:
         self.received_text: str | None = None
         self.received_session_id: str | None = None
+        self.received_include_debug: bool | None = None
         self.reply = reply
 
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+    async def handle_message(
+        self,
+        text: str,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+        include_debug: bool = False,
+    ):
         self.received_text = text
         self.received_session_id = session_id
+        self.received_include_debug = include_debug
         return {"text": self.reply, "tool_calls": [], "iterations": 0}
 
 

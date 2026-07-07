@@ -27,12 +27,14 @@ class _Commander:
         channel: str = "web",
         session_context: str = "",
         session_id: str | None = None,
+        include_debug: bool = False,
     ) -> dict[str, Any]:
         self.calls.append({
             "message": message,
             "channel": channel,
             "session_context": session_context,
             "session_id": session_id,
+            "include_debug": include_debug,
         })
         return {
             "text": f"收到：{message}",
@@ -151,6 +153,7 @@ def test_run_once_uses_runtime_commander_without_web() -> None:
         "channel": "cli-test",
         "session_context": "[user] 上下文",
         "session_id": None,
+        "include_debug": False,
     }]
 
 
@@ -163,6 +166,18 @@ def test_main_prints_text_from_cli_runtime(monkeypatch, capsys) -> None:
     captured = capsys.readouterr()
     assert captured.out == "收到：你好\n"
     assert runtime.commander.calls[0]["channel"] == "cli"
+    assert runtime.commander.calls[0]["include_debug"] is False
+
+
+def test_main_show_plan_requests_debug_result(monkeypatch, capsys) -> None:
+    runtime = _Runtime()
+    monkeypatch.setattr(cli, "build_runtime", lambda **_kwargs: runtime)
+
+    assert cli.main(["--show-plan", "你好"]) == 0
+
+    captured = capsys.readouterr()
+    assert "plan: chat" in captured.out
+    assert runtime.commander.calls[0]["include_debug"] is True
 
 
 def test_main_json_prints_structured_result(monkeypatch, capsys) -> None:

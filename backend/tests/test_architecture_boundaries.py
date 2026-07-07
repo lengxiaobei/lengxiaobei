@@ -287,6 +287,15 @@ def test_cli_debug_plan_counts_task_run_actions_not_raw_tool_calls():
     assert "_task_run_action_count" in source
 
 
+def test_product_adapters_request_non_debug_commander_results():
+    cli_source = _read("backend/cli.py")
+    route_source = _read("backend/api/routes/conversations.py")
+
+    assert "include_debug=include_debug" in cli_source
+    assert "include_debug=args.show_plan" in cli_source
+    assert route_source.count("include_debug=False") == 2
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

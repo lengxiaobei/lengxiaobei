@@ -396,6 +396,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         channel=payload.channel,
         session_context=session_context,
         session_id=session.id if session else None,
+        include_debug=False,
     )
     _record_task_failure_event(
         rt,
@@ -437,8 +438,8 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         # lands in /tmp/lxb-backend.log on every recurrence.
         logger.exception("Conversation persistence failed (turn dropped from search index)")
 
-    # Pass through structured data so the frontend can render
-    # thinking / tool calls / plan / iterations as distinct blocks.
+    # Return only the adapter-facing product result. Debug fields stay out of
+    # the normal conversation route.
     return {
         "status": "success",
         "result": public_turn_result(result, default_text=EMPTY_ASSISTANT_REPLY),
@@ -563,6 +564,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                 channel=payload.channel,
                 session_context=session_context,
                 session_id=session.id if session else None,
+                include_debug=False,
             )
         finally:
             reset_event_sink(token)

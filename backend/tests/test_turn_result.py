@@ -66,6 +66,19 @@ def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
     assert "tool_calls" not in result
 
 
+def test_public_turn_result_uses_inline_answer_without_plan() -> None:
+    result = public_turn_result({
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "inline_answer": True,
+        "task_run": {"kind": "research", "status": "completed"},
+        "iterations": 0,
+    })
+
+    assert result["text"].startswith("挑这 5 条")
+    assert result["task_run"] is None
+    assert "plan" not in result
+
+
 def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
     result = public_turn_result({
         "text": "北京现在 22°C，空气不太好。",
