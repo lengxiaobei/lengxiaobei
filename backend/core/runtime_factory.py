@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_settings
-from backend.autonomy.tools import register_all as register_agent_tools, register_dispatcher_tools
+from backend.autonomy.tools import register_dispatcher_tools
 from backend.core.commander import Commander
 from backend.core.context import RuntimeContext
 from backend.core.dispatcher import Dispatcher
@@ -132,8 +132,6 @@ def build_runtime(
         skill_library=skill_library,
         config=agent_config,
     )
-    # Register agent tools on Commander
-    register_agent_tools(commander)
     register_dispatcher_tools(commander, dispatcher, tools)
 
     # ── MCP & Hooks ────────────────────────────────────────────────────

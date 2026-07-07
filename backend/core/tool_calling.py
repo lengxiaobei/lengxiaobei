@@ -26,7 +26,7 @@ TOOL_NAME_ALIASES: dict[str, str] = {
     "grep": "code_search",
     "cat": "filesystem_read",
     "memory": "memory_search",
-    "recall": "memory_recall",
+    "recall": "memory_search",
     "status": "system_status",
 }
 

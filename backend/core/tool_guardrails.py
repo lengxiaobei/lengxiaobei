@@ -56,7 +56,6 @@ DEFAULT_IDEMPOTENT_TOOLS: frozenset[str] = frozenset(
         "web_fetch",
         "web_search",
         "memory_search",
-        "memory_recall",
         "list_files",
         "read_file",
         "search_files",

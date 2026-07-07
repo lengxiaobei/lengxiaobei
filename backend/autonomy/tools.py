@@ -12,7 +12,6 @@ import subprocess
 import urllib.parse
 import urllib.request
 from html import unescape
-from pathlib import Path
 from typing import Any
 
 
@@ -270,50 +269,7 @@ def _strip_html(value: str) -> str:
     return unescape(re.sub(r"\s+", " ", text)).strip()
 
 
-# ── Memory tools ──────────────────────────────────────────────────────
-
-async def memory_recall(args: dict[str, Any]) -> dict[str, Any]:
-    limit = args.get("limit", 10)
-    try:
-        from backend.memory.sqlite_backend import SQLiteMemoryBackend
-        mem = SQLiteMemoryBackend()
-        recent = mem.list_recent(limit=limit)
-        return {"ok": True, "recent": recent}
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
-async def code_quality(args: dict[str, Any]) -> dict[str, Any]:
-    """Run LengXiaobei's code quality suite: compile, tests, missing tests, large files, anti-patterns."""
-    try:
-        from backend.autonomy.code_quality import run_all_checks
-        from backend.config import PROJECT_ROOT
-
-        return run_all_checks(Path(PROJECT_ROOT))
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
 # ── Tool registry ─────────────────────────────────────────────────────
-
-def register_all(commander: Any) -> None:
-    """Register unique tools on the Commander.
-
-    Standard tools (filesystem, shell, memory_search, etc.) are bridged from
-    ToolRegistry via register_dispatcher_tools() to avoid duplication.
-    Only tools that don't exist in ToolRegistry are registered here.
-    """
-    tools = [
-        ("memory_recall", memory_recall, "memory",
-         "回忆最近的对话记忆",
-         {"limit": "int, 可选, 默认10"}),
-        ("code_quality", code_quality, "code",
-         "运行代码质量检查：编译、测试、缺失测试、大文件、反模式",
-         {}),
-    ]
-    for name, fn, category, desc, schema in tools:
-        commander.register_tool(name, fn, description=desc, category=category, input_schema=schema)
-
 
 _COMMANDER_RUNTIME_TOOLS = frozenset({
     "system_status",

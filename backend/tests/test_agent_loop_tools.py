@@ -1,7 +1,7 @@
 import asyncio
 
 from backend.autonomy import tools as agent_tools
-from backend.autonomy.tools import register_all, register_dispatcher_tools
+from backend.autonomy.tools import register_dispatcher_tools
 from backend.core.commander import Commander
 from backend.core.agent_types import Phase
 from backend.tools.sandbox import run_readonly
@@ -56,21 +56,6 @@ def test_agent_loop_strips_all_tool_call_formats():
     assert "after" in text
 
 
-def test_agent_loop_registers_code_quality_tool():
-    cmd = _make_commander()
-    register_all(cmd)
-    assert "code_quality" in cmd.tools
-    assert cmd.tool_specs["code_quality"].category == "code"
-
-
-def test_agent_loop_tool_docs_include_runtime_categories_and_schemas():
-    cmd = _make_commander()
-    register_all(cmd)
-    docs = cmd._tool_descriptions()
-    assert "### code" in docs
-    assert "code_quality" in docs
-
-
 def test_agent_loop_can_import_dispatcher_registry_tools():
     class Registry:
         def describe(self):
@@ -80,7 +65,6 @@ def test_agent_loop_can_import_dispatcher_registry_tools():
                 {"name": "browser_search", "callable": "search"},
             ]
     cmd = _make_commander(tool_registry=Registry())
-    register_all(cmd)
     register_dispatcher_tools(cmd, _Dispatcher(), Registry())
     assert "web_fetch" in cmd.tools
     assert cmd.tool_specs["web_fetch"].category == "runtime"
@@ -88,6 +72,26 @@ def test_agent_loop_can_import_dispatcher_registry_tools():
     assert cmd.tool_specs["code_search"].category == "runtime"
     assert "browser_search" in cmd.tools
     assert "打开浏览器" in cmd.tool_specs["browser_search"].description
+
+
+def test_agent_loop_does_not_register_legacy_autonomy_tools_by_default():
+    class Registry:
+        def describe(self):
+            return [
+                {"name": "memory_search", "callable": "memory"},
+                {"name": "code_search", "callable": "search_files"},
+            ]
+
+    cmd = _make_commander(tool_registry=Registry())
+    register_dispatcher_tools(cmd, _Dispatcher(), Registry())
+    docs = cmd._tool_descriptions()
+
+    assert "memory_search" in cmd.tools
+    assert "code_search" in cmd.tools
+    assert "memory_recall" not in cmd.tools
+    assert "code_quality" not in cmd.tools
+    assert "memory_recall" not in docs
+    assert "code_quality" not in docs
 
 
 def test_agent_loop_keeps_internal_registry_tools_out_of_chat_prompt():
