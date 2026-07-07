@@ -23,7 +23,7 @@ RECOVERY_PROGRESS_BY_KIND = {
     "research": "正在查资料",
     "browser_work": "正在操作浏览器",
     "code_work": "正在修改代码",
-    "local_work": "正在处理本地任务",
+    "local_work": "正在处理本地事项",
     "analysis": "正在分析",
 }
 
@@ -58,13 +58,13 @@ def emit_task_progress(plan: Any, stage: str, *, status: str = "") -> None:
     label = labels.get(stage) or labels.get("executing") or "正在处理"
     if stage == "done":
         label = {
-            "completed": "任务已完成",
+            "completed": "已完成",
             "answered": "已回答",
             "completed_unverified": "已执行，待检查",
             "incomplete": "事情没做完整",
-            "blocked": "这轮卡住了",
-            "stalled": "这轮没有动手",
-        }.get(status, "任务已结束")
+            "blocked": "卡住了",
+            "stalled": "还没真正动手",
+        }.get(status, "已结束")
     emit_stream_event("turn.progress", {
         "stage": stage,
         "status": status,
@@ -78,19 +78,19 @@ def task_progress_labels(plan: Any) -> dict[str, str]:
     """Return user-facing progress labels for a plan."""
     if plan.intent in RECOVERY_TASK_INTENTS:
         kind = str((plan.args or {}).get("kind") or "")
-        executing = RECOVERY_PROGRESS_BY_KIND.get(kind, "正在执行任务")
+        executing = RECOVERY_PROGRESS_BY_KIND.get(kind, "正在执行")
         if plan.intent == SPLIT_SMALL_TASK_INTENT:
             executing = "正在拆小执行"
         if plan.intent == VERIFY_PREVIOUS_TASK_INTENT:
             executing = "正在补检查"
         return {
-            "planned": "已识别任务",
+            "planned": "准备动手",
             "executing": executing,
             "verifying": "正在检查结果",
         }
-    labels = USER_PROGRESS_LABELS_BY_PLAN_INTENT.get(plan.intent, {"executing": "正在执行任务"})
+    labels = USER_PROGRESS_LABELS_BY_PLAN_INTENT.get(plan.intent, {"executing": "正在执行"})
     return {
-        "planned": "已识别任务",
+        "planned": "准备动手",
         "verifying": "正在检查结果",
         **labels,
     }
@@ -106,7 +106,7 @@ def task_progress_detail(plan: Any) -> str:
         value = str(args.get(key) or "").strip()
         if value:
             return value[:120]
-    return (plan.reason or plan.intent or "任务处理中")[:120]
+    return (plan.reason or plan.intent or "处理中")[:120]
 
 
 def compact_general_task_reply(

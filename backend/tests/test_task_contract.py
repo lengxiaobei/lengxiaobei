@@ -271,7 +271,7 @@ def test_task_progress_labels_keep_explicit_user_facing_boundary():
         "用户请求需要工具执行",
     ))
 
-    assert labels["planned"] == "已识别任务"
+    assert labels["planned"] == "准备动手"
     assert labels["executing"] == "正在修改代码"
     assert labels["verifying"] == "正在检查结果"
 

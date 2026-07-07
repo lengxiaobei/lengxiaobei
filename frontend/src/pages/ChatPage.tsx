@@ -430,7 +430,7 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
   // backend has not emitted a progress event yet.
   const phaseLabel = (() => {
     if (taskProgress?.label) return taskProgress.label;
-    if (streaming?.phase === "DIAGNOSE") return "正在理解任务";
+    if (streaming?.phase === "DIAGNOSE") return "正在理解上下文";
     if (streaming?.phase === "PLAN") return "正在确认做法";
     if (streaming?.phase === "EXECUTE") return "正在动手处理";
     if (streaming?.phase === "VERIFY") return "正在检查结果";
@@ -441,8 +441,8 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
     if (hasTools) return "正在继续处理";
     if (streaming?.phase === "start") return "正在准备";
     if (elapsed < 3) return "正在处理";
-    if (elapsed < 12) return "正在执行";
-    return "仍在执行，复杂任务可能需要更长时间";
+    if (elapsed < 12) return "还在处理";
+    return "内容比较多，可能要久一点";
   })();
 
   return (
@@ -530,7 +530,7 @@ function TaskProgressStrip({
   const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : "正在准备执行");
   const sideLabel = streamProgressDetail(progress?.detail || "");
   return (
-    <div className="task-progress-strip" title="这轮任务正在执行">
+    <div className="task-progress-strip" title="正在处理">
       <div className="task-progress-main">
         <BrainCircuit size={13} />
         <strong>当前动作</strong>
