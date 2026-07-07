@@ -448,6 +448,9 @@ function buildCompactTaskReply(
   if (isPlainAnswerRun(message.taskRun)) {
     return null;
   }
+  if (cards.taskWork) {
+    return null;
+  }
   if (message.taskRun?.presentation) {
     return {
       title: message.taskRun.presentation.headline,
@@ -460,13 +463,6 @@ function buildCompactTaskReply(
       title: cards.codeChange.headline,
       detail: cards.codeChange.detail,
       tone: cards.codeChange.tone,
-    };
-  }
-  if (cards.taskWork) {
-    return {
-      title: cards.taskWork.headline,
-      detail: cards.taskWork.detail,
-      tone: cards.taskWork.tone,
     };
   }
   if (cards.research?.tone === "browser") {
