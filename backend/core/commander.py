@@ -40,7 +40,7 @@ from backend.core import tool_calling
 from backend.core.intent_router import TaskPlan
 from backend.core import prompting as prompt_builder
 from backend.core import response_formatting as reply_formatter
-from backend.core.static_intents import STATIC_INTENT_TABLE
+from backend.core.static_intents import STATIC_INTENT_TABLE, is_gateway_restart_request
 from backend.core.deterministic_replies import DETERMINISTIC_INTENTS
 from backend.core.stream_events import emit_stream_event
 from backend.core.task_contract import (
@@ -1299,11 +1299,6 @@ class Commander:
             local_doc_shortcuts=self._LOCAL_DOC_SHORTCUTS,
         )
 
-    def _is_gateway_restart_request(self, compact: str, norm: str) -> bool:
-        mentions_gateway = "网关" in compact or "gateway" in norm
-        asks_restart = any(word in compact for word in ("重启", "重新启动", "restart", "reload"))
-        return mentions_gateway and asks_restart
-
     # ------------------------------------------------------------------
     # Recall / prompt helpers
     # ------------------------------------------------------------------
@@ -1328,17 +1323,6 @@ class Commander:
                 break
         return result
 
-    # ------------------------------------------------------------------
-    # Deterministic control replies
-    # ------------------------------------------------------------------
-
-    def _gateway_restart_reply(self) -> str:
-        return deterministic_replies.gateway_restart_reply()
-
-    # ------------------------------------------------------------------
-    # Prompt / sanitize / summarize
-    # ------------------------------------------------------------------
-
     def _system_prompt(self, recall: list[dict[str, Any]], session_context: str = "") -> str:
         return prompt_builder.build_system_prompt(
             recall,
@@ -1359,7 +1343,7 @@ class Commander:
         return reply_formatter.sanitize_assistant_reply(
             reply,
             user_text,
-            is_gateway_restart_request=self._is_gateway_restart_request,
+            is_gateway_restart_request=is_gateway_restart_request,
             gateway_restart_reply=deterministic_replies.gateway_restart_reply,
         )
 

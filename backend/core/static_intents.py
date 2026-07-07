@@ -14,12 +14,12 @@ IntentCheck = Callable[[str, str], bool]
 IntentPattern = tuple[str, Optional[str], str, IntentCheck]
 
 
-def _check_gateway_restart(compact: str, norm: str) -> bool:
+def is_gateway_restart_request(compact: str, norm: str) -> bool:
     gateway = "网关" in compact or "gateway" in norm
     restart = any(keyword in compact for keyword in ("重启", "重新启动", "restart", "reload"))
     return gateway and restart
 
 
 STATIC_INTENT_TABLE: list[IntentPattern] = [
-    ("gateway_restart", None, "用户要求重启 lengxiaobei 后端网关", _check_gateway_restart),
+    ("gateway_restart", None, "用户要求重启 lengxiaobei 后端网关", is_gateway_restart_request),
 ]

@@ -7,7 +7,9 @@ from backend.core.direct_turns import format_direct_shell_reply, format_local_do
 from backend.core.intent_router import TaskPlan
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core.response_formatting import fallback_reply_from_conversation
+from backend.core.static_intents import is_gateway_restart_request
 from backend.core.task_contract import infer_task_contract
+from backend.core.deterministic_replies import gateway_restart_reply
 
 
 class _Memory:
@@ -424,10 +426,11 @@ def test_gateway_restart_request_is_deterministic():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("重启下网关")
-    reply = commander._gateway_restart_reply()
+    reply = gateway_restart_reply()
 
     assert plan.intent == "gateway_restart"
     assert plan.tool is None
+    assert is_gateway_restart_request("重启下网关", "重启下网关") is True
     assert "/Users/panhao/projects/lengxiaobei" in reply
     assert "/home/xpz" not in reply
 
