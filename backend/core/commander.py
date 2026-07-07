@@ -31,6 +31,11 @@ from backend.core.local_doc_shortcuts import (
     LOCAL_DOC_SHORTCUTS,
     check_local_doc,
 )
+from backend.core.llm_loop_round import (
+    LLMCallFailedError,
+    prepare_llm_round,
+    settle_empty_llm_response,
+)
 from backend.core import failure_reflection
 from backend.core import deterministic_replies
 from backend.core import intent_router
@@ -50,19 +55,10 @@ from backend.core.task_contract import (
     infer_task_contract,
 )
 from backend.core.task_run import task_run_from_assessment
-from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 from backend.core.tool_guardrails import (
     ToolCallGuardrailConfig,
     ToolCallGuardrailController,
 )
-
-
-class LLMCallFailedError(Exception):
-    """Raised when the LLM completer call fails."""
-
-    def __init__(self, message: str, original_error: Exception | None = None) -> None:
-        super().__init__(message)
-        self.original_error = original_error
 
 
 def _is_tool_failure(obs: dict[str, Any]) -> bool:
@@ -392,6 +388,8 @@ class Commander:
         tool_guardrail = ToolCallGuardrailController(
             self._build_tool_guardrail_config()
         )
+        llm_call_failed = False
+        llm_failure_reply = ""
 
         # Streaming: announce the turn so SSE subscribers can show
         # "thinking" immediately, before any LLM round-trip latency.
@@ -407,79 +405,32 @@ class Commander:
                 "phase": state.phase.value if state.phase else "",
             })
 
-            # Preflight: compress context if too many messages or tokens
-            should_compress = False
-            if self.context_compressor:
-                if len(state.conversation) > 10:
-                    should_compress = True
-                elif self._estimate_conversation_tokens(state.conversation) > 8000:
-                    should_compress = True
-            if should_compress:
-                state.conversation = await self.context_compressor.maybe_compress(state.conversation)
-
-            # Build system prompt
-            system_prompt = self._build_agent_system_prompt(
-                recall, phase=state.phase, state=state,
+            llm_round = await prepare_llm_round(
+                recall=recall,
                 session_context=session_context,
+                state=state,
                 task_contract=task_contract,
+                context_compressor=self.context_compressor,
+                estimate_conversation_tokens=self._estimate_conversation_tokens,
+                build_agent_system_prompt=self._build_agent_system_prompt,
+                call_llm=self._call_llm,
+                format_llm_failure_reply=self._format_llm_failure_reply,
+                logger=self.logger,
             )
-
-            # Call LLM with error classification and recovery
-            llm_call_failed = False
-            llm_failure_reply = ""
-            llm_response = ""
-            for _attempt in range(3):  # Max 3 retries for recoverable errors
-                try:
-                    llm_response = await self._call_llm(state.conversation, system_prompt)
-                    break  # Success
-                except LLMCallFailedError as exc:
-                    from backend.core.llm.error_classifier import classify_api_error
-                    classified = classify_api_error(exc.original_error or exc, 0)
-                    self.logger.warning(
-                        "LLM call failed (attempt %d): %s — %s",
-                        _attempt + 1, classified.reason.value, classified.message[:100],
-                    )
-
-                    if classified.should_compress and self.context_compressor:
-                        # Context overflow — compress and retry
-                        self.logger.info("Triggering context compression due to %s", classified.reason.value)
-                        state.conversation = await self.context_compressor.maybe_compress(state.conversation)
-                        system_prompt = self._build_agent_system_prompt(
-                            recall, phase=state.phase, state=state,
-                            session_context=session_context,
-                            task_contract=task_contract,
-                        )
-                        continue
-
-                    if classified.retryable and classified.retry_after_seconds > 0:
-                        await asyncio.sleep(min(classified.retry_after_seconds, 30))
-                        continue
-
-                    if not classified.retryable:
-                        llm_call_failed = True
-                        llm_failure_reply = self._format_llm_failure_reply(classified.reason.value, classified.message)
-                        break
-
-                    llm_call_failed = True
-                    llm_failure_reply = self._format_llm_failure_reply(classified.reason.value, classified.message)
-                    break
+            llm_response = llm_round.response
+            llm_call_failed = llm_round.call_failed
+            llm_failure_reply = llm_round.failure_reply
 
             # Handle empty response
             if not llm_response:
-                if state.round_num == 1 and state.tool_observations:
-                    # Had tool results but model returned empty — ask for summary
-                    summary_conv = list(state.conversation)
-                    summary_conv.append({"role": "user", "content": "请基于上方工具执行结果，用中文给出简洁的总结和结论。"})
-                    try:
-                        retry = await self._call_llm(summary_conv, system_prompt)
-                    except LLMCallFailedError:
-                        retry = ""
-                    if retry and retry.strip():
-                        state.final_reply = retry.strip()
-                        break
-                state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
-                if not state.final_reply:
-                    state.final_reply = llm_failure_reply if llm_call_failed else EMPTY_ASSISTANT_REPLY
+                await settle_empty_llm_response(
+                    state=state,
+                    llm_round=llm_round,
+                    call_llm=self._call_llm,
+                    fallback_reply_from_tool_observations=(
+                        self._fallback_reply_from_tool_observations
+                    ),
+                )
                 break
 
             # Parse tool calls
