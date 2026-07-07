@@ -103,6 +103,8 @@ def test_llm_failure_reply_hides_provider_model_internals():
 
     assert "密钥认证没通过" in reply
     assert "LLM_API_KEY" in reply
+    assert "智能服务没接上" in reply
+    assert "模型这边卡住了" not in reply
     assert "minimax" not in reply.lower()
     assert "MiniMax-M3" not in reply
     assert "Provider" not in reply
