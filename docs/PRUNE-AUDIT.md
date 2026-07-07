@@ -43,15 +43,18 @@ in the product tree.
 - Split local artifact creation, install/open/remove, revision, and artifact
   verification tests out of the catch-all `backend/tests/test_task_contract.py`
   into `backend/tests/test_local_artifacts_flow.py`.
+- Split deterministic bounded execution flow tests for direct shell, browser
+  actions, progress events, project checks, and verify-previous-task checks into
+  `backend/tests/test_bounded_execution_flow.py`.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 45.4k lines.
-- `backend`: about 35.6k lines.
-- `backend/tests`: about 12.1k lines.
+- Total tracked source/docs/scripts: about 46.2k lines.
+- `backend`: about 36.4k lines.
+- `backend/tests`: about 12.9k lines.
 - Production backend code: about 23.5k lines.
 - `frontend/src`: about 9.1k lines.
 - `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
@@ -60,13 +63,13 @@ Measured from tracked source files, excluding dependencies, virtualenvs,
 Largest current files:
 
 - `frontend/src/styles.css`: about 2.6k lines.
-- `backend/tests/test_task_contract.py`: about 1.1k lines after moving local
-  artifact flow tests out.
 - `backend/core/commander.py`: about 1.1k lines.
 - `backend/memory/sqlite_backend.py`: about 1.1k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.1k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
+- `backend/tests/test_task_contract.py`: about 0.8k lines after moving local
+  artifact and bounded-execution flow tests out.
 
 ## Product Boundary
 
@@ -94,10 +97,11 @@ Delete or isolate code that only exists as:
 
 1. `backend/tests/test_task_contract.py`
 
-   This remains a test smell, but the local-artifact flow has been extracted.
-   The remaining file still mixes routing, task assessment, browser action,
-   project checks, and code-engineer tests. Continue splitting by ownership and
-   delete stale examples instead of expanding it.
+   This remains a mixed contract/regression file, but the local-artifact and
+   bounded-execution flows have been extracted. The remaining file now mostly
+   mixes task-contract inference, planner routing, assessment, research loop,
+   and code-engineer recovery tests. Continue splitting by ownership and delete
+   stale examples instead of expanding it.
 
 2. `frontend/src/styles.css`
 

@@ -19,7 +19,6 @@ from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
 from backend.core.intent_router import TaskPlan
 from backend.core.local_artifacts import run_remove_recent_artifact
-from backend.core.stream_events import reset_event_sink, set_event_sink
 from backend.core.task_contract import assess_task_result, infer_task_contract
 
 
@@ -34,62 +33,6 @@ class _Memory:
 class _Dispatcher:
     async def dispatch(self, name, args):
         return {"ok": True, "tool": name, "args": args}
-
-
-class _ShellDispatcher:
-    async def dispatch(self, name, args):
-        assert name == "shell_readonly"
-        assert args["command"] == "python3 --version"
-        return {
-            "ok": True,
-            "tool": name,
-            "result": {
-                "returncode": 0,
-                "stdout": "Python 3.12.0\n",
-                "stderr": "",
-            },
-            "elapsed_ms": 1.0,
-        }
-
-
-class _ProjectCheckDispatcher:
-    def __init__(self, fail_backend=False):
-        self.calls = []
-        self.fail_backend = fail_backend
-
-    async def dispatch(self, name, args):
-        self.calls.append((name, args))
-        assert name == "shell_exec"
-        command = args["command"]
-        if "pytest" in command and self.fail_backend:
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "returncode": 1,
-                    "stdout": "1 failed, 467 passed in 12.34s\n",
-                    "stderr": "",
-                },
-            }
-        if "pytest" in command:
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "returncode": 0,
-                    "stdout": "468 passed, 1 skipped, 8 warnings in 11.36s\n",
-                    "stderr": "",
-                },
-            }
-        return {
-            "ok": True,
-            "tool": name,
-            "result": {
-                "returncode": 0,
-                "stdout": "✓ 1613 modules transformed\n✓ built in 680ms\n",
-                "stderr": "",
-            },
-        }
 
 
 class _ResearchDispatcher:
@@ -125,39 +68,6 @@ class _ResearchDispatcher:
                     "ok": True,
                     "content": "TechCrunch AI: New model release and agent tooling updates.",
                 },
-            }
-        return {"ok": True, "tool": name, "args": args}
-
-
-class _BrowserDispatcher:
-    def __init__(self, *, ok=True):
-        self.calls = []
-        self.ok = ok
-
-    async def dispatch(self, name, args):
-        self.calls.append((name, args))
-        if not self.ok:
-            return {
-                "ok": False,
-                "tool": name,
-                "result": {"ok": False, "error": "browser unavailable"},
-            }
-        if name == "browser_search":
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "ok": True,
-                    "query": args["query"],
-                    "url": f"https://www.google.com/search?q={args['query']}",
-                    "opened": True,
-                },
-            }
-        if name == "browser_open":
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {"ok": True, "url": args["url"], "opened": True},
             }
         return {"ok": True, "tool": name, "args": args}
 
@@ -521,32 +431,6 @@ def test_verify_prompt_routes_to_verify_previous_task():
     assert plan.args["kind"] == "code_work"
 
 
-def test_verify_previous_code_task_runs_project_check_and_compacts_reply():
-    dispatcher = _ProjectCheckDispatcher()
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-verify-previous-code-task"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message(_verify_prompt()))
-
-    assert result["plan"]["intent"] == "verify_previous_task"
-    assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
-    assert "pytest backend/tests" in dispatcher.calls[0][1]["command"]
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["commands_run"] == [
-        dispatcher.calls[0][1]["command"]
-    ]
-    assert result["task_assessment"]["evidence"]["verification"] == [
-        dispatcher.calls[0][1]["command"]
-    ]
-    assert "检查通过：修复 backend/core/commander.py 里的工具调用问题" in result["text"]
-    assert "运行：" in result["text"]
-
-
 def test_artifact_requests_map_to_general_code_work_not_a_demo_command():
     snake = infer_task_contract("给我做一个贪吃蛇小游戏，放到桌面")
     timer = infer_task_contract("帮我做一个番茄钟网页工具，保存到桌面")
@@ -796,112 +680,6 @@ def test_commander_reprompts_then_stalls_when_action_turn_never_uses_tools():
     assert "模型原始回复" not in reply
 
 
-def test_direct_shell_command_runs_tool_and_closes_loop():
-    cmd = Commander(
-        dispatcher=_ShellDispatcher(),
-        memory=_Memory(),
-        logger=logging.getLogger("test-direct-shell"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=4),
-    )
-
-    result = asyncio.run(cmd.handle_message("运行 python3 --version"))
-
-    assert result["plan"]["intent"] == "direct_shell"
-    assert result["tool_calls"][0]["name"] == "shell_readonly"
-    assert result["tool_calls"][0]["args"]["command"] == "python3 --version"
-    assert result["task_contract"]["kind"] == "local_work"
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["commands_run"] == ["python3 --version"]
-    assert "Python 3.12.0" in result["text"]
-    assert "当前 Python 版本" in result["text"]
-    assert "stdout" not in result["text"]
-
-
-def test_direct_shell_planner_does_not_run_vague_natural_language():
-    cmd = _make_commander()
-
-    direct = cmd._plan("执行 ls")
-    vague = cmd._plan("运行一下测试")
-    backend_check = cmd._plan("运行后端测试")
-    frontend_check = cmd._plan("运行前端构建")
-
-    assert direct.intent == "direct_shell"
-    assert direct.args["command"] == "ls"
-    assert vague.intent == "project_check"
-    assert vague.args["mode"] == "backend"
-    assert backend_check.intent == "project_check"
-    assert backend_check.args["mode"] == "backend"
-    assert frontend_check.intent == "project_check"
-    assert frontend_check.args["mode"] == "frontend"
-
-
-def test_explicit_browser_requests_route_to_browser_tools_without_llm_loop():
-    cmd = _make_commander()
-
-    search = cmd._plan("打开浏览器搜索 Otoman 的视频")
-    open_url = cmd._plan("用浏览器打开 https://example.com/demo")
-    research = cmd._plan("查一下今天最新 AI 资讯")
-
-    assert search.intent == "browser_action"
-    assert search.tool == "browser_search"
-    assert search.args["query"] == "Otoman 的视频"
-    assert open_url.intent == "browser_action"
-    assert open_url.tool == "browser_open"
-    assert open_url.args["url"] == "https://example.com/demo"
-    assert research.intent == "fast_research"
-
-
-def test_explicit_browser_search_runs_tool_and_closes_loop():
-    dispatcher = _BrowserDispatcher()
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-browser-action"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
-
-    assert result["plan"]["intent"] == "browser_action"
-    assert result["iterations"] == 0
-    assert [name for name, _args in dispatcher.calls] == ["browser_search"]
-    assert dispatcher.calls[0][1]["query"] == "Otoman 的视频"
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["browser_actions"] == ["Otoman 的视频"]
-    assert result["task_assessment"]["evidence"]["web_queries"] == [
-        "https://www.google.com/search?q=Otoman 的视频"
-    ]
-    assert "浏览器搜索已执行" in result["text"]
-    assert "可以直接打开上面的页面地址" in result["text"]
-    assert "处理记录" not in result["text"]
-
-
-def test_direct_task_emits_user_visible_progress_events():
-    dispatcher = _BrowserDispatcher()
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-task-progress-events"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-    events = []
-    token = set_event_sink(lambda event_type, payload: events.append((event_type, payload)))
-    try:
-        result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
-    finally:
-        reset_event_sink(token)
-
-    progress = [payload for event_type, payload in events if event_type == "turn.progress"]
-    assert result["task_assessment"]["status"] == "completed"
-    assert [item["stage"] for item in progress] == ["planned", "executing", "verifying", "done"]
-    assert progress[1]["label"] == "正在操作浏览器"
-    assert progress[-1]["label"] == "任务已完成"
-    assert progress[-1]["status"] == "completed"
-
-
 def test_code_engineer_reply_does_not_push_processing_record_by_default():
     reply = format_code_engineer_reply({
         "ok": True,
@@ -934,80 +712,6 @@ def test_recent_artifact_delete_failure_lists_problem_without_processing_record(
     assert "没有完全删干净" in reply
     assert "/tmp/old-page/index.html" in reply
     assert "处理记录" not in reply
-
-
-def test_explicit_browser_failure_is_marked_blocked_with_human_reply():
-    dispatcher = _BrowserDispatcher(ok=False)
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-browser-action-failure"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
-
-    assert result["plan"]["intent"] == "browser_action"
-    assert result["task_assessment"]["status"] == "blocked"
-    assert result["task_assessment"]["evidence"]["failures"] == ["browser_search: browser unavailable"]
-    assert "浏览器搜索没执行成功" in result["text"]
-    assert "browser unavailable" in result["text"]
-
-
-def test_project_check_runs_bounded_verification_without_llm_loop():
-    dispatcher = _ProjectCheckDispatcher()
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-project-check"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("检查项目"))
-
-    assert result["plan"]["intent"] == "project_check"
-    assert result["iterations"] == 0
-    assert result["task_assessment"]["status"] == "completed"
-    assert [call["name"] for call in result["tool_calls"]] == ["shell_exec", "shell_exec"]
-    assert [args["command"] for _name, args in dispatcher.calls] == [
-        "npm run check",
-        "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
-    ]
-    assert result["task_assessment"]["evidence"]["commands_run"] == [
-        "npm run check",
-        "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
-    ]
-    assert len(result["task_assessment"]["evidence"]["verification"]) == 2
-    assert "2 项检查都通过了" in result["text"]
-    assert "可以继续下一步" in result["text"]
-    assert "检查记录" not in result["text"]
-    assert "下方检查记录" not in result["text"]
-    assert "命令：" not in result["text"]
-    assert "468 passed" in result["text"]
-
-
-def test_project_check_surfaces_failed_test_command_as_evidence():
-    dispatcher = _ProjectCheckDispatcher(fail_backend=True)
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-project-check-failure"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("跑全量测试"))
-
-    assert result["plan"]["intent"] == "project_check"
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["failures"] == ["shell_exec: failed"]
-    assert "没通过" in result["text"]
-    assert "先按上面的失败摘要处理" in result["text"]
-    assert "检查记录" not in result["text"]
-    assert "下方检查记录" not in result["text"]
-    assert "1 failed" in result["text"]
 
 
 def test_research_loop_continues_when_model_offers_next_tool_instead_of_using_it():
