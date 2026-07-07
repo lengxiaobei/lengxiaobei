@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 
 from backend.api.routes.conversations import create_message, record_failure_event
@@ -93,6 +94,59 @@ class _StructuredCommander:
         }
 
 
+class _BlockedCommander:
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+        return {
+            "text": "我需要重新拆一下再做。",
+            "task_assessment": {
+                "status": "stalled",
+                "productive": False,
+                "reason": "task required tools but no tool was executed",
+                "evidence": {
+                    "tools_used": [],
+                    "files_read": [],
+                    "files_changed": [],
+                    "commands_run": [],
+                    "web_queries": [],
+                    "browser_actions": [],
+                    "artifacts": [],
+                    "verification": [],
+                    "failures": [],
+                },
+            },
+            "task_run": {
+                "id": "run-blocked",
+                "session_id": session_id or "",
+                "objective": text,
+                "kind": "local_work",
+                "status": "blocked",
+                "plan": ["调用本地工具完成请求"],
+                "actions": [],
+                "evidence": {},
+                "artifacts": [],
+                "verification": {
+                    "status": "failed",
+                    "summary": "task required tools but no tool was executed",
+                    "checks": [],
+                },
+                "failure": {
+                    "layer": "verification",
+                    "category": "stalled",
+                    "summary": "task required tools but no tool was executed",
+                    "next_step": "重新拆成必须调用工具的一步。",
+                    "evidence": [],
+                },
+                "next_actions": [],
+                "user_result": "我需要重新拆一下再做。",
+            },
+            "tool_calls": [],
+            "iterations": 0,
+            "elapsed_ms": 3.0,
+            "run_id": "run-blocked",
+            "skill_hits": [],
+        }
+
+
 class _Runtime:
     def __init__(self, data_dir: Path | None = None):
         self.memory_hooks = _MemoryHooks()
@@ -173,6 +227,27 @@ def test_conversation_route_persists_structured_assistant_metadata():
     assert meta["task_run"]["user_result"] == "读完了"
     assert meta["tool_calls"][0]["name"] == "filesystem_read"
     assert meta["run_id"] == "run-structured"
+
+
+def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
+    rt = _Runtime(data_dir=tmp_path)
+    rt.session_manager = _SessionManager()
+    rt.commander = _BlockedCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="帮我打开桌面文档", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["task_run"]["status"] == "blocked"
+    lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "no_tool_call"
+    assert event["session_id"] == "session-1"
+    assert event["message_id"] == "run-blocked"
+    assert "auto_task_failure status=blocked" in event["user_signal"]
+    assert "帮我打开桌面文档" in event["user_signal"]
+    assert rt.events[-1]["type"] == "failure_event.recorded"
+    assert rt.events[-1]["payload"]["auto"] is True
 
 
 def test_conversation_route_includes_recent_local_artifact_context():

@@ -655,7 +655,8 @@ Expected complexity reduction:
 
 - Add append-only FailureEvent storage.  Status: minimal journal + API + chat
   feedback buttons are implemented.
-- Generate events from failed/blocked/unverified TaskRun.
+- Generate events from failed/blocked/unverified TaskRun.  Status: conversation
+  POST/SSE completion now auto-journals failed, blocked, and unverified runs.
 - Later consume FailureEvent into ImprovementTask.
 
 Expected complexity reduction:

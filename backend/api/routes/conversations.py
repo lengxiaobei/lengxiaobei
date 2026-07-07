@@ -78,6 +78,102 @@ def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> 
     }
 
 
+def _turn_mapping(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return value
+    if hasattr(value, "to_public_dict"):
+        data = value.to_public_dict()
+        return data if isinstance(data, dict) else {}
+    return {}
+
+
+def _turn_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item) for item in value if str(item).strip()]
+
+
+def _auto_failure_source(result: dict[str, Any]) -> str:
+    task_run = _turn_mapping(result.get("task_run"))
+    assessment = _turn_mapping(result.get("task_assessment"))
+    run_status = str(task_run.get("status") or "")
+    assessment_status = str(assessment.get("status") or "")
+    status = run_status or assessment_status
+    failure = _turn_mapping(task_run.get("failure"))
+    evidence = _turn_mapping(assessment.get("evidence")) or _turn_mapping(task_run.get("evidence"))
+    reason = " ".join(
+        str(part or "")
+        for part in (
+            failure.get("summary"),
+            assessment.get("reason"),
+            _turn_mapping(task_run.get("verification")).get("summary"),
+        )
+    ).lower()
+
+    if status not in {"blocked", "failed", "completed_unverified", "stalled", "incomplete"}:
+        return ""
+    if assessment_status == "stalled" or "no tool" in reason or "no tool was executed" in reason:
+        return "no_tool_call"
+    if _turn_list(evidence.get("failures")) or ("tool" in reason and "fail" in reason):
+        return "tool_error"
+    return "didnt_act"
+
+
+def _record_task_failure_event(
+    rt: Any,
+    *,
+    result: dict[str, Any],
+    user_text: str,
+    session_id: str,
+) -> None:
+    """Persist failed/blocked task attempts as self-improvement evidence."""
+    source = _auto_failure_source(result)
+    if not source:
+        return
+
+    task_run = _turn_mapping(result.get("task_run"))
+    assessment = _turn_mapping(result.get("task_assessment"))
+    failure = _turn_mapping(task_run.get("failure"))
+    verification = _turn_mapping(task_run.get("verification"))
+    status = str(task_run.get("status") or assessment.get("status") or source)
+    reason = str(
+        failure.get("summary")
+        or assessment.get("reason")
+        or verification.get("summary")
+        or "task did not complete with verifiable evidence"
+    )
+    objective = str(task_run.get("objective") or user_text).strip()
+    message_id = str(task_run.get("id") or result.get("run_id") or "")
+    user_signal = f"auto_task_failure status={status}; objective={objective}; reason={reason}"
+
+    try:
+        journal = FailureEventJournal(rt.data_dir / "failure_events.jsonl")
+        event = journal.append(
+            source=source,
+            session_id=session_id,
+            message_id=message_id,
+            user_signal=user_signal,
+            assistant_text=str(result.get("text") or ""),
+        )
+        try:
+            rt.emit(
+                "failure_event.recorded",
+                {
+                    "id": event.id,
+                    "source": event.source,
+                    "session_id": event.session_id,
+                    "message_id": event.message_id,
+                    "suspected_area": event.suspected_area,
+                    "severity": event.severity,
+                    "auto": True,
+                },
+            )
+        except Exception:
+            logger.debug("Runtime did not accept automatic failure_event.recorded", exc_info=True)
+    except Exception:
+        logger.exception("Automatic FailureEvent persistence failed")
+
+
 def _build_session_context(history: list[dict[str, Any]]) -> str:
     """Build compact recent context, including the latest local artifact.
 
@@ -222,6 +318,12 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         channel=payload.channel,
         session_context=session_context,
         session_id=session.id if session else None,
+    )
+    _record_task_failure_event(
+        rt,
+        result=result,
+        user_text=bare_user_text,
+        session_id=session.id if session else "",
     )
 
     # Store assistant response in session
@@ -435,6 +537,12 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
 
         if result is None:
             return
+        _record_task_failure_event(
+            rt,
+            result=result,
+            user_text=bare_user_text,
+            session_id=session.id if session else "",
+        )
 
         # Persist + emit the final done frame (same shape as POST).
         if rt.session_manager:
