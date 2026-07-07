@@ -105,6 +105,9 @@ in the product tree.
   remaining deterministic system-control gate, gateway restart protection, now
   lives inside `intent_router`, and the reply sanitizer no longer owns a second
   gateway-specific fallback.
+- Changed the frontend failed-task outcome panel to derive plain user wording
+  from structured `TaskRun.failure.category` / `layer` instead of bucketizing
+  raw failure text by technical keywords such as API, JSON, or tool.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
@@ -285,11 +288,12 @@ Delete or isolate code that only exists as:
    must go through the `CapabilityRule` table; execution-path state must flow
    through `TaskContractDraft` instead of scattered local variables.
 
-5. `frontend/src/components/Chat/TaskResultCards.tsx`
+5. Frontend task-result presentation
 
-   Continue moving result cards from plan/assessment-derived rendering to
-   `TaskRun`-driven rendering, then delete the old assessment fallbacks once
-   each product path emits a complete `TaskRun`.
+   Result cards now render from `TaskRun`; keep them that way. Continue by
+   moving any remaining failure wording, retry prompts, and action labels toward
+   structured `TaskRun.presentation`, `TaskRun.failure`, and
+   `TaskRun.next_actions` fields instead of raw-text heuristics.
 
 6. `backend/memory/sqlite_backend.py`
 

@@ -327,6 +327,16 @@ def test_frontend_message_state_does_not_store_internal_turn_metrics():
     assert "meta.elapsed_ms" not in source
 
 
+def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_buckets():
+    source = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+
+    assert 'lower.includes("api")' not in source
+    assert 'lower.includes("json")' not in source
+    assert 'lower.includes("tool")' not in source
+    assert "failure?.category" in source
+    assert "failure?.layer" in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

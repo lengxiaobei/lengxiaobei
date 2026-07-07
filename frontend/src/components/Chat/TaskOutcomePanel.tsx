@@ -21,14 +21,15 @@ export function TaskOutcomePanel({
 }) {
   const [copied, setCopied] = useState(false);
   const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
+  const failure = taskRun.failure;
   const failures = uniqueStrings([
-    ...(taskRun.failure?.evidence ?? []),
+    ...(failure?.evidence ?? []),
+    ...(failure?.summary ? [failure.summary] : []),
   ]);
   const title = taskRun.presentation?.headline || taskOutcomeTitle(status);
   const reason = taskRun.presentation?.detail
-    || taskRun.failure?.summary
-    || humanOutcomeReason(status, failures);
-  const next = taskRun.failure?.next_step || taskOutcomeNextAction(status, failures);
+    || humanOutcomeReason(status, failure, failures);
+  const next = failure?.next_step || taskOutcomeNextAction(status, failure, failures);
   const primaryActionId = taskRun.presentation?.primary_action?.id || "";
   const verifyFirst = primaryActionId === "verify" || (!primaryActionId && shouldShowVerifyAction(status));
   const splitFirst = !primaryActionId && shouldShowSplitSmallAction(status) && !verifyFirst;
@@ -291,11 +292,29 @@ export function taskOutcomeTone(status: string): "warn" | "error" {
   return "error";
 }
 
-export function humanOutcomeReason(status: string, failures: string[]): string {
+export function humanOutcomeReason(
+  status: string,
+  failure?: NonNullable<ChatMessage["taskRun"]>["failure"],
+  failures: string[] = [],
+): string {
+  if (failure?.category === "completed_unverified" || status === "completed_unverified") {
+    return "已经有进展，但还没确认结果可用。";
+  }
+  if (failure?.layer === "verification") {
+    return "完成度检查没有通过，还不能确认这件事已经办完。";
+  }
+  if (failure?.category === "partial_failure" || status === "incomplete") {
+    return "只完成了一部分，还缺关键步骤或检查。";
+  }
+  if (failure?.category === "blocked" || status === "blocked") {
+    return "当前条件不足，动作没有继续执行。";
+  }
+  if (failure?.category === "stalled" || status === "stalled") {
+    return "这轮没有形成新的有效动作。";
+  }
   if (failures.length) {
     return `失败点：${humanFailureDetail(failures[0])}`;
   }
-  if (status === "completed_unverified") return "已经有进展，但还没确认结果可用。";
   return "现在还不能确认这件事已经办完。";
 }
 
@@ -307,10 +326,7 @@ function humanFailureDetail(value: string): string {
   if (lower.includes("connection") || lower.includes("network") || lower.includes("fetch")) return "连接本地服务时中断。";
   if (lower.includes("permission") || lower.includes("forbidden") || lower.includes("unauthorized")) return "权限不足，动作没有执行成功。";
   if (lower.includes("not found") || lower.includes("404")) return "目标内容没有找到。";
-  if (lower.includes("api") || lower.includes("json") || lower.includes("traceback") || lower.includes("tool")) {
-    return "执行时遇到内部错误，细节已记录。";
-  }
-  if (/^\/Users\//.test(text) || text.includes("\\n") || text.length > 90) {
+  if (/^\/Users\//.test(text) || text.includes("\\n") || text.includes("{") || text.length > 90) {
     return "这一步没有产出可用结果，细节已记录。";
   }
   return text;
@@ -336,6 +352,7 @@ function taskOutcomeIcon(status: string) {
 
 function taskOutcomeNextAction(
   status: string,
+  failure?: NonNullable<ChatMessage["taskRun"]>["failure"],
   failures: string[] = [],
 ): string {
   if (status === "completed_unverified") {
@@ -343,6 +360,9 @@ function taskOutcomeNextAction(
   }
   if (status === "stalled") {
     return "优先拆小再试，避免它继续原地空转。";
+  }
+  if (failure?.layer === "verification") {
+    return "先补一次最小检查，再决定是否重试。";
   }
   if (failures.length) {
     return "按失败点缩小范围，再重试或拆成更小一步。";
