@@ -527,8 +527,8 @@ function TaskProgressStrip({
   toolCount: number;
 }) {
   if (!contract || contract.kind === "chat") return null;
-  const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : streamTaskKindLabel(contract.kind));
-  const sideLabel = streamProgressDetail(progress?.detail || contract.objective || "");
+  const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : "正在准备执行");
+  const sideLabel = streamProgressDetail(progress?.detail || "");
   return (
     <div className="task-progress-strip" title="这轮任务正在执行">
       <div className="task-progress-main">
@@ -547,18 +547,6 @@ function TaskProgressStrip({
       </div>
     </div>
   );
-}
-
-function streamTaskKindLabel(kind: string): string {
-  const labels: Record<string, string> = {
-    research: "正在查资料",
-    local_work: "正在处理本地产物",
-    code_work: "正在改代码",
-    browser_work: "正在操作浏览器",
-    analysis: "正在分析",
-    chat: "正在整理回复",
-  };
-  return labels[kind] || "正在处理任务";
 }
 
 function streamProgressDetail(value: string): string {
