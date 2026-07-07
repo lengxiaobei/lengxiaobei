@@ -1,6 +1,6 @@
 import asyncio
 
-from backend.core.bounded_execution import run_bounded_plan
+from backend.core.bounded_execution import bounded_plan_executor_intents, run_bounded_plan
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import (
@@ -491,6 +491,26 @@ def test_bounded_deterministic_intent_does_not_need_commander_object():
     assert "Web 网关进程" in result.reply
     assert result.tool_calls == []
     assert result.tool_observations == []
+
+
+def test_bounded_plan_executor_registry_is_explicit():
+    intents = bounded_plan_executor_intents()
+
+    assert intents == {
+        "desktop_doc_assessment",
+        "local_html_artifact",
+        "local_markdown_artifact",
+        "open_recent_artifact",
+        "install_recent_artifact",
+        "remove_recent_artifact",
+        "project_check",
+        "code_engineer_task",
+        "split_small_task",
+        "verify_previous_task",
+        "fast_research",
+    }
+    assert "chat" not in intents
+    assert "general_task" not in intents
 
 
 def test_bounded_direct_turn_uses_injected_tool_executor():

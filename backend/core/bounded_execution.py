@@ -33,6 +33,10 @@ from backend.core import response_formatting as reply_formatter
 
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 RunLlmLoop = Callable[..., Awaitable[Any]]
+PlanExecutor = Callable[
+    [str, TaskPlan, ToolExecutor, RunLlmLoop],
+    Awaitable[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
+]
 
 
 @dataclass(frozen=True)
@@ -77,72 +81,148 @@ async def run_bounded_plan(
             run_id=direct.run_id,
         )
 
-    if plan.intent == "desktop_doc_assessment":
-        reply, tool_calls, tool_obs = await run_desktop_doc_assessment(text, plan.args)
-    elif plan.intent == "local_html_artifact":
-        reply, tool_calls, tool_obs = await run_local_html_artifact(
-            text,
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "local_markdown_artifact":
-        reply, tool_calls, tool_obs = await run_local_markdown_artifact(
-            text,
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "open_recent_artifact":
-        reply, tool_calls, tool_obs = await run_open_recent_artifact(
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "install_recent_artifact":
-        reply, tool_calls, tool_obs = await run_install_recent_artifact(
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "remove_recent_artifact":
-        reply, tool_calls, tool_obs = await run_remove_recent_artifact(
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "project_check":
-        reply, tool_calls, tool_obs = await run_project_check(plan, execute_tool)
-    elif plan.intent == "code_engineer_task":
-        reply, tool_calls, tool_obs = await run_code_engineer_task(
-            text,
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-        )
-    elif plan.intent == "split_small_task":
-        reply, tool_calls, tool_obs = await run_split_small_task(
-            text,
-            plan.args,
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-            run_llm_loop=run_llm_loop,
-        )
-    elif plan.intent == "verify_previous_task":
-        reply, tool_calls, tool_obs = await run_verify_previous_task(
-            plan.args,
-            execute_tool=execute_tool,
-        )
-    elif plan.intent == "fast_research":
-        reply, tool_calls, tool_obs = await run_fast_research(
-            str(plan.args.get("query") or text),
-            execute_tool=execute_tool,
-            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-            extract_web_search_items=reply_formatter.extract_web_search_items,
-            synthesize_answer=reply_formatter.synthesize_answer_from_tool_observations,
-            fallback_reply=reply_formatter.fallback_reply_from_tool_observations,
-        )
-    else:
+    executor = _PLAN_EXECUTORS.get(plan.intent)
+    if executor is None:
         return None
+    reply, tool_calls, tool_obs = await executor(text, plan, execute_tool, run_llm_loop)
 
     return BoundedExecutionResult(reply=reply, tool_calls=tool_calls, tool_observations=tool_obs)
+
+
+def bounded_plan_executor_intents() -> frozenset[str]:
+    """Return fixed foreground plan kinds handled outside the LLM loop."""
+
+    return frozenset(_PLAN_EXECUTORS)
+
+
+def _text_args_executor(fn: Callable[[str, dict[str, Any]], Awaitable[Any]]) -> PlanExecutor:
+    async def execute(
+        text: str,
+        plan: TaskPlan,
+        execute_tool: ToolExecutor,
+        run_llm_loop: RunLlmLoop,
+    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+        del execute_tool, run_llm_loop
+        return await fn(text, plan.args)
+
+    return execute
+
+
+def _text_tool_executor(fn: Callable[..., Awaitable[Any]]) -> PlanExecutor:
+    async def execute(
+        text: str,
+        plan: TaskPlan,
+        execute_tool: ToolExecutor,
+        run_llm_loop: RunLlmLoop,
+    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+        del run_llm_loop
+        return await fn(
+            text,
+            plan.args,
+            execute_tool=execute_tool,
+            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+        )
+
+    return execute
+
+
+def _args_tool_executor(fn: Callable[..., Awaitable[Any]]) -> PlanExecutor:
+    async def execute(
+        text: str,
+        plan: TaskPlan,
+        execute_tool: ToolExecutor,
+        run_llm_loop: RunLlmLoop,
+    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+        del text, run_llm_loop
+        return await fn(
+            plan.args,
+            execute_tool=execute_tool,
+            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+        )
+
+    return execute
+
+
+async def _project_check_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    del text, run_llm_loop
+    return await run_project_check(plan, execute_tool)
+
+
+async def _code_engineer_task_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    del run_llm_loop
+    return await run_code_engineer_task(
+        text,
+        plan.args,
+        execute_tool=execute_tool,
+        unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+    )
+
+
+async def _split_small_task_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    return await run_split_small_task(
+        text,
+        plan.args,
+        execute_tool=execute_tool,
+        unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+        run_llm_loop=run_llm_loop,
+    )
+
+
+async def _verify_previous_task_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    del text, run_llm_loop
+    return await run_verify_previous_task(
+        plan.args,
+        execute_tool=execute_tool,
+    )
+
+
+async def _fast_research_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    del run_llm_loop
+    return await run_fast_research(
+        str(plan.args.get("query") or text),
+        execute_tool=execute_tool,
+        unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+        extract_web_search_items=reply_formatter.extract_web_search_items,
+        synthesize_answer=reply_formatter.synthesize_answer_from_tool_observations,
+        fallback_reply=reply_formatter.fallback_reply_from_tool_observations,
+    )
+
+
+_PLAN_EXECUTORS: dict[str, PlanExecutor] = {
+    "desktop_doc_assessment": _text_args_executor(run_desktop_doc_assessment),
+    "local_html_artifact": _text_tool_executor(run_local_html_artifact),
+    "local_markdown_artifact": _text_tool_executor(run_local_markdown_artifact),
+    "open_recent_artifact": _args_tool_executor(run_open_recent_artifact),
+    "install_recent_artifact": _args_tool_executor(run_install_recent_artifact),
+    "remove_recent_artifact": _args_tool_executor(run_remove_recent_artifact),
+    "project_check": _project_check_executor,
+    "code_engineer_task": _code_engineer_task_executor,
+    "split_small_task": _split_small_task_executor,
+    "verify_previous_task": _verify_previous_task_executor,
+    "fast_research": _fast_research_executor,
+}

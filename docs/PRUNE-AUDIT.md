@@ -463,8 +463,9 @@ Static-intent consolidation target:
   this", and user complaints into `TaskSpec` + Planner + Executor.
 - Collapse duplicate capability inference between `intent_router.py` and
   `task_contract.py`; one task should have one authoritative spec.
-- Replace the long `bounded_execution.py` `plan.intent` chain with an executor
-  registry keyed by task kind.
+- Keep `bounded_execution.py` on the executor registry introduced in the
+  current cleanup. It is still keyed by legacy `plan.intent`; migrate that key
+  to task kind after `TaskSpec` becomes the single capability source.
 - Keep built-in artifact templates (`snake`, `pomodoro`, `todo`, `calculator`,
   `notes`) as implementation choices only; do not let them define product
   capability boundaries.
@@ -647,6 +648,9 @@ Expected complexity reduction:
   `backend/core/bounded_execution.py` and make it call the concrete executor
   modules directly instead of bouncing through Commander private adapter
   methods.
+- Done: replaced the long bounded-execution `if/elif plan.intent` chain with a
+  fixed executor registry and a regression test that keeps `chat` /
+  `general_task` out of bounded execution.
 - Done: removed legacy `backend/autonomy/tools.py::register_all`, the
   `memory_recall` Commander tool, and the old `code_quality` Commander tool.
   Memory recall now uses `memory_search`; project verification uses the

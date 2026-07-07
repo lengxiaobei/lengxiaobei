@@ -275,8 +275,9 @@ Next reduction target:
   `code_task_planning.py`, or `fast_research.py`;
 - collapse overlapping capability inference into one `TaskSpec` source of
   truth;
-- make `bounded_execution.py` dispatch by `TaskSpec.kind` and executor
-  registry instead of a long `plan.intent` chain;
+- keep `bounded_execution.py` on an executor registry. It is currently keyed
+  by legacy `plan.intent`; migrate the key to `TaskSpec.kind` after capability
+  inference is collapsed into one source of truth;
 - keep hardcoded local artifact templates (`snake`, `pomodoro`, `todo`,
   `calculator`, `notes`) as implementation templates, not as the product's
   definition of what "create a local tool" means.
@@ -484,6 +485,11 @@ Deliverables:
   - `bounded_execution.py` owns non-LLM-loop foreground task dispatch and calls
     concrete executor modules directly instead of routing through Commander
     private adapter methods.
+  - Fixed foreground executors are now registered through
+    `bounded_plan_executor_intents()` / `_PLAN_EXECUTORS` instead of a long
+    `if/elif plan.intent` chain. This keeps `chat` and `general_task` out of
+    bounded execution and gives the next phase a single registry to migrate to
+    `TaskSpec.kind`.
   - `local_doc_shortcuts.py` owns known local-document shortcut matching.
   - `static_intents.py` owns deterministic static intent patterns.
   - `direct_turns.py` owns deterministic direct execution for local document
