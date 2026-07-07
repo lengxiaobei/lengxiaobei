@@ -144,6 +144,15 @@ def compact_general_task_reply(
         or str(getattr(contract, "objective", "") or "").strip()
         or "这轮任务"
     )
+    source_file_answer = _source_file_answer_from_evidence(objective, evidence)
+    if plan.intent == "general_task" and source_file_answer:
+        lines = [source_file_answer]
+        if evidence_lines:
+            lines.append("")
+            lines.append("处理记录：")
+            lines.extend(evidence_lines)
+        return "\n".join(lines).strip()
+
     if plan.intent == "split_small_task":
         title = {
             "completed": "已拆小执行",
@@ -210,6 +219,42 @@ def _is_user_facing_general_task_reply(reply: str) -> bool:
         "<tool",
     )
     return not any(marker.lower() in lowered for marker in internal_markers)
+
+
+def _source_file_answer_from_evidence(objective: str, evidence: Any) -> str:
+    text = (objective or "").lower()
+    compact = "".join(text.split())
+    asks_for_source_file = (
+        any(marker in compact for marker in ("源头", "源码入口", "文件名", "哪个文件", "导致"))
+        or any(marker in text for marker in ("source file", "entry file", "which file"))
+    )
+    if not asks_for_source_file or evidence is None:
+        return ""
+
+    candidates: list[tuple[str, str]] = []
+    for attr, label in (
+        ("files_changed", "本轮改动过"),
+        ("files_read", "本轮读取过"),
+        ("artifacts", "本轮产出过"),
+    ):
+        for item in getattr(evidence, attr, []) or []:
+            path = str(item or "").strip()
+            if _looks_like_source_or_skill_file(path):
+                candidates.append((path, label))
+    if not candidates:
+        return ""
+
+    target, action = candidates[0]
+    reason = f"{action}这个文件，并且它是源码、配置或技能说明文件，和这轮定位请求直接相关。"
+    return f"最可能的源头文件是 `{target}`。\n理由：{reason}"
+
+
+def _looks_like_source_or_skill_file(path: str) -> bool:
+    lowered = path.lower()
+    return bool(path) and (
+        lowered.endswith((".py", ".ts", ".tsx", ".js", ".jsx", ".md", ".json", ".yaml", ".yml"))
+        or lowered.endswith("skill.md")
+    )
 
 
 def general_task_evidence_lines(evidence: Any) -> list[str]:

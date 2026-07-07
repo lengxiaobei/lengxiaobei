@@ -479,6 +479,29 @@ def test_general_task_preserves_substantive_answer_after_tools():
     assert "运行：pwd" in result["text"]
 
 
+def test_general_task_source_file_request_summarizes_from_evidence_when_model_stalls():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return (
+                '<tool name="filesystem_read">\n'
+                '{"path": "backend/core/prompting.py"}\n'
+                '</tool>'
+            )
+        return "## 执行日志\n我读了文件，但还没形成结论。"
+
+    cmd = _make_commander(llm_completer=fake_llm)
+
+    result = asyncio.run(cmd.handle_message("找一下冷小北回复僵硬最可能的源码入口，只要给一个文件名和一句理由。"))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert "最可能的源头文件是 `backend/core/prompting.py`" in result["text"]
+    assert "本轮读取过这个文件" in result["text"]
+    assert "## 执行日志" not in result["text"]
+
+
 def _split_small_prompt() -> str:
     return """把上一轮任务拆成一个最小可验证动作，然后只执行第一步。
 
