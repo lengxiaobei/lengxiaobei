@@ -63,7 +63,7 @@ def emit_task_progress(plan: Any, stage: str, *, status: str = "") -> None:
             "completed_unverified": "已执行，待检查",
             "incomplete": "事情没做完整",
             "blocked": "卡住了",
-            "stalled": "还没真正动手",
+            "stalled": "还没真正执行",
         }.get(status, "已结束")
     emit_stream_event("turn.progress", {
         "stage": stage,
@@ -165,7 +165,7 @@ def compact_general_task_reply(
             "completed_unverified": "已拆小执行，待检查",
             "incomplete": "拆小后仍没做完整",
             "blocked": "拆小后仍卡住",
-            "stalled": "拆小后仍没动手",
+            "stalled": "拆小后仍没执行",
         }.get(status, "已拆小处理")
     elif plan.intent == VERIFY_PREVIOUS_TASK_INTENT:
         title = {
@@ -181,7 +181,7 @@ def compact_general_task_reply(
             "completed_unverified": "已执行，待检查",
             "incomplete": "这轮没做完整",
             "blocked": "这轮卡住了",
-            "stalled": "这轮没有真正动手",
+            "stalled": "这次没有真正执行",
         }.get(status, "这轮已处理")
 
     lines = [f"{title}：{objective}"]
@@ -228,7 +228,7 @@ def _general_task_next_action(status: str) -> str:
         "completed_unverified": "下一步：补一次检查，确认结果真的可用。",
         "incomplete": "下一步：把目标拆小，只补缺的那一步。",
         "blocked": "下一步：换一种执行方式，或先解决上面的阻塞点。",
-        "stalled": "下一步：重新拆成一个必须调用工具的最小动作。",
+        "stalled": "下一步：重新拆成一个能直接执行的最小动作。",
     }.get(status, "")
 
 

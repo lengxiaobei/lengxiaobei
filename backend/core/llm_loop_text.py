@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Callable, Literal
 
 from backend.core.agent_types import RunState
-from backend.core.task_contract import TaskContract, format_task_contract_for_prompt
+from backend.core.task_contract import TaskContract
 
 
 LoopAction = Literal["continue", "break"]
@@ -46,8 +46,9 @@ def handle_text_only_reply(
             })
             return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
         state.final_reply = (
-            "这轮没有真正动手：这个请求需要实际执行，但模型连续只给了口头答复。\n\n"
-            "下一步：把目标拆成一个最小动作重新执行，或直接换成能落地的工具路径。"
+            "我刚才没有真正执行这个动作，继续说空话没有意义。\n\n"
+            "先停一下：请把目标收成一个最小动作，或者直接给我能落地的路径，"
+            "我下一步会按这个动作执行。"
         )
         return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
@@ -84,42 +85,44 @@ def handle_text_only_reply(
 
 def _task_contract_warning(task_contract: TaskContract) -> str:
     return (
-        "⚠️ 本轮任务契约要求真实工具执行，但你刚才没有调用任何工具。\n"
-        f"{format_task_contract_for_prompt(task_contract)}\n\n"
-        "请二选一：\n"
-        "1. 立即调用一个能推进任务的工具；\n"
-        "2. 如果确实不能执行，给出明确阻塞原因。"
+        "⚠️ 用户要的是实际处理，不是口头说明。你刚才没有调用任何工具。\n"
+        f"{_format_action_hint(task_contract)}\n\n"
+        "现在直接做一个选择：调用最能推进结果的工具；如果确实做不了，"
+        "用一句话说明真实阻塞点。"
     )
 
 
 def _unfulfilled_intent_warning() -> str:
     return (
-        "⚠️ 你刚才的回复里有「让我X一下/我来X」之类的承诺,"
-        "但**同一个回复里没有调用任何工具**。\n"
-        "**本轮必须二选一,缺一不可:**\n"
-        "(a) 调一个工具去真的做这件事。推荐:\n"
-        "    - `filesystem_read` 看项目里的文档\n"
-        "    - `code_search` 在代码里找\n"
-        "    - `web_search` 联网查\n"
-        "    - `shell_readonly` 跑命令\n"
-        "(b) 不用工具,直接给最终答案。\n\n"
-        "如果不知道该调哪个,先 `filesystem_read` "
-        "`docs/` 下的架构、计划或复盘文档。"
+        "⚠️ 你刚才说了要去做，但没有真的调用工具。\n"
+        "现在要么马上调用一个能推进的工具，要么直接给最终答案；"
+        "不要再用“我来查/稍等/我现在重新处理”收尾。"
     )
 
 
 def _unfulfilled_intent_final_reply() -> str:
     return (
-        "我刚才只是在说要做，但没有实际调用工具；这不能算完成。\n\n"
-        "这次先停在这里，不假装已经处理。请把要查、要读、要改的目标说成一个明确动作，"
-        "我会直接执行。"
+        "我刚才只是在说要做，但没有实际执行；这不能算处理完。\n\n"
+        "这次先停在这里，不假装已经处理。请把要查、要读、要改的目标说成一个明确动作。"
     )
 
 
 def _deferred_tool_offer_warning() -> str:
     return (
-        "⚠️ 你刚才把可执行的下一步又交还给用户确认了。"
-        "本轮任务还没完成；如果你已经知道下一步该用哪个工具，"
-        "并且该工具在可用工具列表里，就直接调用它继续做。"
-        "只有工具确实不可用、权限不足或信息不足时，才能收尾说明阻塞原因。"
+        "⚠️ 你刚才把能直接做的下一步又交还给用户确认了。"
+        "如果已经知道下一步该怎么推进，就直接调用可用工具继续做；"
+        "只有工具不可用、权限不足或信息不够时，才能收尾说明阻塞原因。"
     )
+
+
+def _format_action_hint(task_contract: TaskContract) -> str:
+    lines = [
+        f"目标：{task_contract.objective}",
+        f"类型：{task_contract.kind}",
+    ]
+    if task_contract.preferred_tools:
+        lines.append(f"优先工具：{', '.join(task_contract.preferred_tools)}")
+    if task_contract.acceptance_checks:
+        lines.append("完成标准：")
+        lines.extend(f"- {item}" for item in task_contract.acceptance_checks)
+    return "\n".join(lines)

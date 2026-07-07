@@ -66,16 +66,19 @@ in the product tree.
 - Outcome panels now prefer `TaskRun.presentation` and `TaskRun.failure` for
   blocked/failed work, keeping failure reason and next step on the product
   contract instead of rebuilding them from frontend-only assessment heuristics.
+- Extracted Commander's tool-call iteration into
+  `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
+  831 lines and moving the risky loop logic into a source-owned module.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 46.6k lines.
-- `backend`: about 36.9k lines.
+- Total tracked source/docs/scripts: about 46.5k lines.
+- `backend`: about 37.1k lines.
 - `backend/tests`: about 13.2k lines.
-- Production backend code: about 23.7k lines.
+- Production backend code: about 23.8k lines.
 - `frontend/src`: about 9.1k lines.
 - `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
   keeping only current boundary docs.
@@ -83,11 +86,12 @@ Measured from tracked source files, excluding dependencies, virtualenvs,
 Largest current files:
 
 - `frontend/src/styles.css`: about 2.6k lines.
-- `backend/core/commander.py`: about 1.1k lines.
-- `backend/memory/sqlite_backend.py`: about 1.1k lines.
-- `frontend/src/pages/ChatPage.tsx`: about 1.1k lines.
-- `backend/core/local_artifacts.py`: about 1.0k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
+- `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
+- `backend/memory/sqlite_backend.py`: about 1.1k lines.
+- `backend/core/local_artifacts.py`: about 1.0k lines.
+- `backend/core/commander.py`: about 0.8k lines after extracting tool
+  iteration handling.
 - `backend/tests/test_task_contract.py`: about 0.8k lines after moving local
   artifact and bounded-execution flow tests out.
 

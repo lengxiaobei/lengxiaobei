@@ -246,7 +246,7 @@ export function taskStatusLabel(
     completed_unverified: "做了，待检查",
     incomplete: "没做完整",
     blocked: "卡住了",
-    stalled: "没有动手",
+    stalled: "没有执行",
   };
   return labels[status] || status;
 }
@@ -275,7 +275,7 @@ export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]):
 export function taskOutcomeTitle(status: string): string {
   const labels: Record<string, string> = {
     blocked: "卡住了",
-    stalled: "没有真正动手",
+    stalled: "没有执行",
     incomplete: "事情没做完整",
     completed_unverified: "做了，但还没验证",
   };

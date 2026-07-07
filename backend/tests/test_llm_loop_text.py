@@ -35,8 +35,10 @@ def test_text_only_required_tool_turn_gets_one_reprompt_before_stalling():
     assert first.action == "continue"
     assert state._task_contract_warned is True
     assert state.conversation[-2] == {"role": "assistant", "content": "我来查看一下文件"}
-    assert "本轮任务契约要求真实工具执行" in state.conversation[-1]["content"]
+    assert "用户要的是实际处理" in state.conversation[-1]["content"]
     assert "filesystem_read" in state.conversation[-1]["content"]
+    assert "任务契约" not in state.conversation[-1]["content"]
+    assert "请二选一" not in state.conversation[-1]["content"]
 
     second = handle_text_only_reply(
         llm_response="我还是先说明一下",
@@ -49,7 +51,9 @@ def test_text_only_required_tool_turn_gets_one_reprompt_before_stalling():
     )
 
     assert second.action == "break"
-    assert "这轮没有真正动手" in state.final_reply
+    assert "没有真正执行" in state.final_reply
+    assert "模型" not in state.final_reply
+    assert "这轮没有真正动手" not in state.final_reply
 
 
 def test_text_only_unfulfilled_intent_gets_reprompt():
@@ -67,7 +71,8 @@ def test_text_only_unfulfilled_intent_gets_reprompt():
 
     assert decision.action == "continue"
     assert state._unfulfilled_intent_warned is True
-    assert "同一个回复里没有调用任何工具" in state.conversation[-1]["content"]
+    assert "没有真的调用工具" in state.conversation[-1]["content"]
+    assert "本轮必须" not in state.conversation[-1]["content"]
 
 
 def test_repeated_text_only_unfulfilled_intent_stops_without_leaking_promise():
@@ -85,7 +90,7 @@ def test_repeated_text_only_unfulfilled_intent_stops_without_leaking_promise():
     )
 
     assert decision.action == "break"
-    assert "没有实际调用工具" in state.final_reply
+    assert "没有实际执行" in state.final_reply
     assert "我现在重新查" not in state.final_reply
 
 
@@ -105,7 +110,8 @@ def test_text_only_deferred_tool_offer_after_observations_gets_reprompt():
 
     assert decision.action == "continue"
     assert state._deferred_tool_offer_warned is True
-    assert "可执行的下一步又交还给用户" in state.conversation[-1]["content"]
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
+    assert "本轮任务" not in state.conversation[-1]["content"]
 
 
 def test_text_only_with_observations_becomes_final_reply():
