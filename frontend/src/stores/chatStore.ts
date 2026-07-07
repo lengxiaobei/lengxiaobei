@@ -416,17 +416,19 @@ function latestAssistantAfter(messages: ChatMessage[], index: number): ChatMessa
 }
 
 function recordFeedbackQuietly(args: {
-  source: "user_cancel" | "regenerate" | "edit_resend";
+  source: "user_cancel" | "regenerate" | "edit_resend" | "stream_error";
   sessionId: string | null;
   message?: ChatMessage | null;
+  messageId?: string;
   userSignal: string;
+  assistantText?: string;
 }) {
   void recordFailureFeedback({
     source: args.source,
     sessionId: args.sessionId,
-    messageId: args.message?.id,
+    messageId: args.messageId ?? args.message?.id,
     userSignal: args.userSignal,
-    assistantText: args.message?.text || "",
+    assistantText: args.assistantText ?? args.message?.text ?? "",
   }).catch(() => undefined);
 }
 
@@ -661,8 +663,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           },
           error: (p) => {
             const errText = (p.error as string) || "stream error";
-            patchDraft((m) => ({ ...m, text: formatChatConnectionFailure(errText), streaming: undefined }));
+            const failureText = formatChatConnectionFailure(errText);
+            patchDraft((m) => ({ ...m, text: failureText, streaming: undefined }));
             saveMessagesForSession(get().messages, get().activeSessionId);
+            recordFeedbackQuietly({
+              source: "stream_error",
+              sessionId: get().activeSessionId,
+              messageId: draftId,
+              userSignal: "对话流返回失败事件",
+              assistantText: failureText,
+            });
           },
         },
         { signal: abort.signal },
@@ -676,12 +686,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // that's a real "endpoint missing" failure, not a transient.
       const isMissing = err instanceof ApiError && err.status === 404;
       if (isMissing) {
+        const failureText = formatChatConnectionFailure(err, "stream error");
         patchDraft((m) => ({
           ...m,
-          text: formatChatConnectionFailure(err, "stream error"),
+          text: failureText,
           streaming: undefined,
         }));
         saveMessagesForSession(get().messages, get().activeSessionId);
+        recordFeedbackQuietly({
+          source: "stream_error",
+          sessionId: get().activeSessionId,
+          messageId: draftId,
+          userSignal: "对话入口不可用",
+          assistantText: failureText,
+        });
       } else {
         fellBack = true;
         try {
@@ -713,12 +731,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           saveMessagesForSession(get().messages, get().activeSessionId);
         } catch (fallbackErr) {
           if ((fallbackErr as Error)?.name === "AbortError") return;
+          const failureText = formatChatConnectionFailure(fallbackErr);
           patchDraft((m) => ({
             ...m,
-            text: formatChatConnectionFailure(fallbackErr),
+            text: failureText,
             streaming: undefined,
           }));
           saveMessagesForSession(get().messages, get().activeSessionId);
+          recordFeedbackQuietly({
+            source: "stream_error",
+            sessionId: get().activeSessionId,
+            messageId: draftId,
+            userSignal: "流式和兜底请求都失败",
+            assistantText: failureText,
+          });
         }
       }
     } finally {
