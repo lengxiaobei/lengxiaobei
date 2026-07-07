@@ -9,9 +9,9 @@ import logging
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
 from backend.core.fast_research import (
-    ai_news_item_score,
     extract_feed_items,
     format_fast_news_reply,
+    is_ai_relevant_news_item,
     news_impact_line,
     select_diverse_feed_items,
 )
@@ -254,7 +254,7 @@ def test_fast_news_generic_impact_is_chinese_judgment_not_raw_snippet():
     )
 
     assert '"Group project' not in reply
-    assert "内容和品牌实验" in reply
+    assert "AI 影响还在向具体行业扩散" in reply
     assert "原文" not in reply
 
 
@@ -265,69 +265,7 @@ def test_fast_news_generic_impact_hides_raw_snippet():
     })
 
     assert '"Group project' not in impact
-    assert "内容和品牌实验" in impact
-
-
-def test_fast_news_prioritizes_actionable_ai_over_feed_order_noise():
-    feed_items = [
-        {
-            "title": "Infuriating Google commercial imagines AI in history",
-            "url": "https://example.com/google-ai-ad",
-            "published": "2026-07-07",
-            "snippet": "A brand commercial uses generative AI imagery.",
-            "source": "The Verge",
-        },
-        {
-            "title": "US investors will soon get access to SK Hynix",
-            "url": "https://example.com/sk-hynix-investors",
-            "published": "2026-07-07",
-            "snippet": "Memory maker shares are being repriced around the AI boom.",
-            "source": "TechCrunch",
-        },
-        {
-            "title": "OpenAI releases new agent browser",
-            "url": "https://example.com/openai-agent",
-            "published": "2026-07-07",
-            "snippet": "OpenAI AI agent workflow for browser tasks.",
-            "source": "TechCrunch",
-        },
-        {
-            "title": "Anthropic updates Claude Code for enterprise teams",
-            "url": "https://example.com/claude-code",
-            "published": "2026-07-07",
-            "snippet": "Claude Code coding agent gets enterprise controls.",
-            "source": "The Verge",
-        },
-        {
-            "title": "The first AI-run ransomware attack still needed a human",
-            "url": "https://example.com/ai-ransomware",
-            "published": "2026-07-07",
-            "snippet": "Security researchers describe an AI-assisted ransomware attack.",
-            "source": "AI News",
-        },
-        {
-            "title": "Google DeepMind ships new Gemini robotics model",
-            "url": "https://example.com/gemini-robotics",
-            "published": "2026-07-07",
-            "snippet": "Gemini AI robotics model update.",
-            "source": "AI News",
-        },
-        {
-            "title": "Mistral launches enterprise AI agent platform",
-            "url": "https://example.com/mistral-agent",
-            "published": "2026-07-07",
-            "snippet": "Mistral AI agent platform for enterprise workflow.",
-            "source": "搜索结果",
-        },
-    ]
-
-    reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, [])
-
-    assert "OpenAI releases new agent browser" in reply
-    assert "Anthropic updates Claude Code" in reply
-    assert "The first AI-run ransomware attack" in reply
-    assert "Infuriating Google commercial" not in reply
-    assert "US investors will soon get access to SK Hynix" not in reply
+    assert "AI 影响还在向具体行业扩散" in impact
 
 
 def test_fast_news_relevance_ignores_category_feed_url():
@@ -337,18 +275,17 @@ def test_fast_news_relevance_ignores_category_feed_url():
         "snippet": "Company workforce update with no specific product news.",
     }
 
-    assert ai_news_item_score(item) == 0
+    assert is_ai_relevant_news_item(item) is False
 
 
-def test_fast_news_security_impact_beats_generic_hardware_match():
+def test_fast_news_relevance_uses_title_and_snippet_not_url():
     item = {
-        "title": "The first AI-run ransomware attack still needed a human",
-        "snippet": "Security researchers found an AI-assisted attack against hardware vendors.",
+        "title": "OpenAI releases new agent browser",
+        "url": "https://example.com/plain-url",
+        "snippet": "Agent workflow for browser tasks.",
     }
 
-    assert ai_news_item_score(item) > 0
-    assert "攻击和防守" in news_impact_line(item)
-    assert "算力和硬件" not in news_impact_line(item)
+    assert is_ai_relevant_news_item(item) is True
 
 
 def test_fast_research_keeps_later_sources_before_diversity_selection():

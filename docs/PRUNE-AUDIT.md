@@ -49,6 +49,10 @@ in the product tree.
 - Split MicroTask queue and tick-history table schema into
   `backend/storage/microtask_store.py`. The internal DAO still lives in
   `backend/autonomy/microtask.py`, but `SQLiteBackend` no longer owns that DDL.
+- Removed the AI-news topic scoring layer from `backend/core/fast_research.py`.
+  Fast research now uses feed/search relevance plus source diversity instead of
+  hard-coded news-topic ranking for vendors, markets, security, ads, and other
+  one-off categories.
 
 ## Current Size
 
@@ -143,6 +147,8 @@ Delete or isolate code that only exists as:
 - SQLite memory/session storage used by current product paths.
 - Tests that protect a real user-visible behavior or a current execution
   contract.
+- Small, bounded keyword filters when they gate a real tool path and avoid
+  false positives.
 
 ## Remove When Found
 
@@ -153,6 +159,8 @@ Delete or isolate code that only exists as:
 - Unused "demo" artifact templates.
 - Tests that only pin implementation history.
 - Docs that repeat commit history instead of current architecture.
+- Static scoring/ranking tables that encode a news taxonomy or product opinion
+  instead of executing a real lookup and summarizing the retrieved evidence.
 
 ## Rule For Future Changes
 
