@@ -98,14 +98,18 @@ in the product tree.
   to the text-turn composer and model output, while the sanitizer keeps only
   hard presentation boundaries such as internal tool markup, scaffold sections,
   and unverified local-state claims.
+- Split `memory_nodes` schema, CRUD, archive/search helpers, and legacy
+  iteration/prune paths into `backend/storage/memory_node_store.py`.
+  `SQLiteBackend` now stays a compatibility facade for memory-node callers
+  instead of owning that table directly.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.2k lines.
-- Production backend code: about 25.1k lines.
+- Total tracked source/docs/scripts: about 49.1k lines.
+- Production backend code: about 25.0k lines.
 - `backend/tests`: about 14.9k lines.
 - `frontend/src`: about 8.4k lines.
 - `docs` and `scripts`: about 0.7k lines after keeping only current boundary
@@ -116,7 +120,9 @@ Largest current files:
 - `frontend/src/styles.css`: about 2.8k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
-- `backend/memory/sqlite_backend.py`: about 1.1k lines.
+- `backend/memory/sqlite_backend.py`: about 0.7k lines after splitting
+  memory-node storage.
+- `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
 - `backend/core/task_contract.py`: about 1.0k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
@@ -185,9 +191,9 @@ Delete or isolate code that only exists as:
 
 6. `backend/memory/sqlite_backend.py`
 
-   Trace, session, failure-pattern, profile, and MicroTask schema storage have
-   been split out. Continue by moving the remaining memory-node facade helpers
-   into explicit storage slices while preserving the public facade.
+   Trace, session, failure-pattern, profile, MicroTask, and memory-node schema
+   storage have been split out. Continue only by moving another clearly owned
+   table slice; do not put new table DDL or direct SQL back into this facade.
 
 7. `backend/core/local_artifacts.py`
 

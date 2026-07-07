@@ -260,3 +260,20 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
 
     for marker in forbidden:
         assert marker not in frontend_sources
+
+
+def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
+    source = _read("backend/memory/sqlite_backend.py")
+
+    forbidden = [
+        "CREATE TABLE IF NOT EXISTS memory_nodes",
+        "INSERT INTO memory_nodes",
+        "SELECT * FROM memory_nodes",
+        "idx_memory_parent",
+        "idx_memory_type",
+        "def _decode_memory_row",
+        "def _parent_path",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source

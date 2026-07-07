@@ -8,15 +8,14 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import sqlite3
 import time
-import uuid
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Iterator
 
 from backend.storage.failure_pattern_store import SQLiteFailurePatternStore
+from backend.storage.memory_node_store import SQLiteMemoryNodeStore
 from backend.storage.microtask_store import SQLiteMicroTaskStore
 from backend.storage.profile_store import SQLiteProfileStore
 from backend.storage.session_store import SQLiteSessionStore
@@ -180,98 +179,40 @@ class SQLiteMemoryBackend:
         limit: int = 8,
         node_types: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Keyword + recency search.  Returns most recent matching nodes.
-
-        ``LIKE`` on SQLite is case-insensitive only for ASCII by default;
-        any byte > 127 (CJK, accents) makes it case-sensitive — which
-        silently lost most of our matches.  Lowercase both sides so
-        ``"hermes"`` finds ``"Hermes"`` and ``"PyTHon"`` finds ``"python"``.
-        """
-        query = (query or "").strip().lower()
-        with self._backend.connect() as conn:
-            if node_types:
-                placeholders = ", ".join("?" * len(node_types))
-                sql = (
-                    f"SELECT * FROM memory_nodes"
-                    f" WHERE (LOWER(content) LIKE ? OR LOWER(summary) LIKE ?"
-                    f" OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?)"
-                    f" AND type IN ({placeholders})"
-                    f" ORDER BY updated_at DESC LIMIT ?"
-                )
-                like = f"%{query}%"
-                params: tuple = (like, like, like, like, *node_types, limit)
-            else:
-                sql = (
-                    "SELECT * FROM memory_nodes"
-                    " WHERE LOWER(content) LIKE ? OR LOWER(summary) LIKE ?"
-                    " OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?"
-                    " ORDER BY updated_at DESC LIMIT ?"
-                )
-                like = f"%{query}%"
-                params = (like, like, like, like, limit)
-            rows = conn.execute(sql, params).fetchall()
-        return [self._to_flat_format(dict(r)) for r in rows]
+        results = self._backend.search_memory_nodes(
+            query,
+            limit=limit,
+            node_types=node_types,
+        )
+        return [self._to_flat_format(r) for r in results]
 
     def list_recent(
         self, limit: int = 20, node_types: list[str] | None = None
     ) -> list[dict[str, Any]]:
         """Return the most recent memory nodes."""
-        if node_types:
-            with self._backend.connect() as conn:
-                placeholders = ", ".join("?" * len(node_types))
-                rows = conn.execute(
-                    f"SELECT * FROM memory_nodes WHERE type IN ({placeholders})"
-                    f" ORDER BY updated_at DESC LIMIT ?",
-                    (*node_types, limit),
-                ).fetchall()
-            return [self._to_flat_format(dict(r)) for r in rows]
-        results = self._backend.list_memory_nodes(limit=limit)
+        results = self._backend.list_recent_memory_nodes(
+            limit=limit,
+            node_types=node_types,
+        )
         return [self._to_flat_format(r) for r in results]
 
     def get_context_window(self, before_ts: float, limit: int = 30) -> list[dict[str, Any]]:
         """Get recent nodes before a given timestamp for context building."""
-        with self._backend.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM memory_nodes WHERE created_at < ? ORDER BY created_at DESC LIMIT ?",
-                (before_ts, limit),
-            ).fetchall()
-        return [self._to_flat_format(dict(r)) for r in rows]
+        results = self._backend.memory_context_window(before_ts, limit=limit)
+        return [self._to_flat_format(r) for r in results]
 
     def count(self, node_type: str | None = None) -> int:
-        with self._backend.connect() as conn:
-            if node_type:
-                row = conn.execute(
-                    "SELECT COUNT(*) as c FROM memory_nodes WHERE type = ?", (node_type,)
-                ).fetchone()
-            else:
-                row = conn.execute("SELECT COUNT(*) as c FROM memory_nodes").fetchone()
-        return row["c"] if row else 0
+        return self._backend.count(node_type=node_type)
 
     def iter_nodes(
         self, node_type: str | None = None, batch_size: int = 100
     ) -> Iterator[dict[str, Any]]:
         """Yield all nodes, optionally filtered by type.  For batch processing."""
-        offset = 0
-        while True:
-            with self._backend.connect() as conn:
-                if node_type:
-                    rows = conn.execute(
-                        "SELECT * FROM memory_nodes WHERE type = ?"
-                        " ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                        (node_type, batch_size, offset),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT * FROM memory_nodes ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                        (batch_size, offset),
-                    ).fetchall()
-            if not rows:
-                break
-            for row in rows:
-                yield self._to_flat_format(dict(row))
-            if len(rows) < batch_size:
-                break
-            offset += batch_size
+        for row in self._backend.iter_memory_nodes(
+            node_type=node_type,
+            batch_size=batch_size,
+        ):
+            yield self._to_flat_format(row)
 
     # -- Maintenance ------------------------------------------------------
 
@@ -280,15 +221,7 @@ class SQLiteMemoryBackend:
         total = self.count()
         if total <= keep_count:
             return 0
-        to_remove = total - keep_count
-        with self._backend.connect() as conn:
-            rows = conn.execute(
-                "SELECT id FROM memory_nodes ORDER BY created_at ASC LIMIT ?",
-                (to_remove,),
-            ).fetchall()
-            for row in rows:
-                conn.execute("DELETE FROM memory_nodes WHERE id = ?", (row["id"],))
-        return len(rows)
+        return self._backend.prune_memory_nodes(keep_count=keep_count)
 
 
 # ── Legacy compatibility shim ────────────────────────────────────────────────
@@ -308,6 +241,7 @@ class SQLiteBackend:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db_path = path
         self._failure_pattern_store = SQLiteFailurePatternStore(self.connect)
+        self._memory_node_store = SQLiteMemoryNodeStore(self.connect)
         self._profile_store = SQLiteProfileStore(self.connect)
         self._session_store = SQLiteSessionStore(self.connect)
         self._trace_store = SQLiteTraceStore(self.connect)
@@ -322,87 +256,21 @@ class SQLiteBackend:
 
     def _init_schema(self) -> None:
         with self.connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS memory_nodes (
-                    id TEXT PRIMARY KEY,
-                    parent_id TEXT,
-                    path TEXT,
-                    type TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    summary TEXT,
-                    embedding TEXT,
-                    metadata TEXT NOT NULL,
-                    created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL,
-                    last_recalled_at REAL DEFAULT 0,
-                    recall_count INTEGER DEFAULT 0,
-                    archived INTEGER DEFAULT 0
-                );
-                CREATE INDEX IF NOT EXISTS idx_memory_parent ON memory_nodes(parent_id);
-                CREATE INDEX IF NOT EXISTS idx_memory_type ON memory_nodes(type);
-                """
-            )
+            SQLiteMemoryNodeStore.ensure_schema(conn)
             SQLiteFailurePatternStore.ensure_schema(conn)
             SQLiteMicroTaskStore.ensure_schema(conn)
             SQLiteProfileStore.ensure_schema(conn)
             SQLiteSessionStore.ensure_schema(conn)
-            # Migration: add recall/archived columns to memory_nodes
-            self._migrate_memory_nodes(conn)
             SQLiteTraceStore.ensure_schema(conn)
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_archived ON memory_nodes(archived)")
-
-    def _migrate_memory_nodes(self, conn: sqlite3.Connection) -> None:
-        """Add curator columns to memory_nodes if they don't exist."""
-        cursor = conn.execute("PRAGMA table_info(memory_nodes)")
-        existing = {row[1] for row in cursor.fetchall()}
-        migrations = [
-            ("last_recalled_at", "REAL DEFAULT 0"),
-            ("recall_count", "INTEGER DEFAULT 0"),
-            ("archived", "INTEGER DEFAULT 0"),
-        ]
-        for col_name, col_type in migrations:
-            if col_name not in existing:
-                try:
-                    conn.execute(f"ALTER TABLE memory_nodes ADD COLUMN {col_name} {col_type}")
-                except Exception:
-                    pass  # Column may already exist from concurrent migration
 
     def bump_recall(self, node_ids: list[str]) -> None:
-        """Mark a list of node IDs as just recalled (used by search results).
-
-        Curator uses last_recalled_at to decide which memories are still
-        useful and which have decayed into oblivion.
-        """
-        if not node_ids:
-            return
-        now = time.time()
-        with self.connect() as conn:
-            conn.executemany(
-                "UPDATE memory_nodes SET last_recalled_at=?, recall_count=recall_count+1 WHERE id=?",
-                [(now, str(nid)) for nid in node_ids],
-            )
+        self._memory_node_store.bump_recall(node_ids)
 
     def mark_archived(self, node_ids: list[str], archived: bool = True) -> int:
-        """Mark nodes as archived (or un-archived). Returns affected count."""
-        if not node_ids:
-            return 0
-        flag = 1 if archived else 0
-        with self.connect() as conn:
-            conn.executemany(
-                "UPDATE memory_nodes SET archived=? WHERE id=?",
-                [(flag, str(nid)) for nid in node_ids],
-            )
-        return len(node_ids)
+        return self._memory_node_store.mark_archived(node_ids, archived=archived)
 
     def delete_archived_older_than(self, cutoff_ts: float) -> int:
-        """Permanently delete archived nodes whose updated_at is older than cutoff."""
-        with self.connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM memory_nodes WHERE archived=1 AND updated_at < ?",
-                (cutoff_ts,),
-            )
-        return cur.rowcount
+        return self._memory_node_store.delete_archived_older_than(cutoff_ts)
 
     def find_decayed(
         self,
@@ -410,128 +278,24 @@ class SQLiteBackend:
         keep_types: tuple[str, ...] = (),
         limit: int = 500,
     ) -> list[dict[str, Any]]:
-        """Find non-archived, non-recalled nodes older than the threshold.
-
-        Returns nodes that look like candidates for archival. Excludes
-        protected node types (knowledge, fact, review, summary, etc.)
-        so we never lose long-term knowledge.
-        """
-        cutoff = time.time() - older_than_seconds
-        placeholders = ""
-        params: list[Any] = [cutoff, cutoff]
-        if keep_types:
-            placeholders = f" AND type NOT IN ({', '.join('?' * len(keep_types))})"
-            params.extend(keep_types)
-        params.append(limit)
-        with self.connect() as conn:
-            rows = conn.execute(
-                f"""
-                SELECT * FROM memory_nodes
-                WHERE archived=0
-                  AND (last_recalled_at = 0 OR last_recalled_at < ?)
-                  AND updated_at < ?
-                  {placeholders}
-                ORDER BY updated_at ASC LIMIT ?
-                """,
-                params,
-            ).fetchall()
-        return [dict(r) for r in rows]
+        return self._memory_node_store.find_decayed(
+            older_than_seconds,
+            keep_types=keep_types,
+            limit=limit,
+        )
 
     def list_archived(self, limit: int = 100) -> list[dict[str, Any]]:
-        """List currently archived nodes (for inspection / undo).
-
-        Output mirrors the rest of the memory API: ``node_type`` (not
-        ``type``), ``metadata`` already JSON-decoded, and embeddings
-        stripped — they're huge (256+ floats) and useless to the client.
-        """
-        with self.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM memory_nodes WHERE archived=1 ORDER BY updated_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-
-        def _normalize(rec: dict[str, Any]) -> dict[str, Any]:
-            metadata = rec.get("metadata")
-            if isinstance(metadata, str):
-                try:
-                    metadata = json.loads(metadata)
-                except (TypeError, json.JSONDecodeError):
-                    metadata = {}
-            elif metadata is None:
-                metadata = {}
-            return {
-                "id": rec.get("id"),
-                "content": rec.get("content", ""),
-                "node_type": rec.get("type", ""),
-                "metadata": metadata,
-                "summary": rec.get("summary", ""),
-                "created_at": rec.get("created_at", 0.0),
-                "updated_at": rec.get("updated_at", 0.0),
-                "last_recalled_at": rec.get("last_recalled_at", 0.0),
-                "recall_count": rec.get("recall_count", 0),
-                "archived": bool(rec.get("archived", 0)),
-            }
-
-        return [_normalize(dict(r)) for r in rows]
+        return self._memory_node_store.list_archived(limit=limit)
 
     def find_similar_pairs(
         self,
         similarity_threshold: float = 0.85,
         max_nodes: int = 500,
     ) -> list[tuple[dict[str, Any], dict[str, Any], float]]:
-        """Find near-duplicate node pairs by content overlap (Jaccard + length).
-
-        This is a SQL-side heuristic — exact text match or very high token
-        overlap. It's intentionally conservative (high threshold) so we
-        don't accidentally merge distinct memories.  Curator then validates
-        the pair via embedding cosine before merging.
-        """
-        with self.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT id, content, summary, type, updated_at
-                FROM memory_nodes
-                WHERE archived=0 AND length(content) > 0
-                ORDER BY updated_at DESC LIMIT ?
-                """,
-                (max_nodes,),
-            ).fetchall()
-
-        def tokens(text: str) -> set[str]:
-            # CJK has no spaces; treat each character as its own token. Latin
-            # words are matched as runs of word characters.
-            import re
-            cjk = re.findall(r"[\u4e00-\u9fff]", text or "")
-            latin = re.findall(r"[a-zA-Z0-9]+", (text or "").lower())
-            return set(cjk) | set(latin)
-
-        tokenized = [
-            (r, tokens((r["content"] or "") + " " + (r["summary"] or "")))
-            for r in rows
-        ]
-        # Drop very short token sets (won't be useful for Jaccard)
-        tokenized = [(r, t) for r, t in tokenized if len(t) >= 3]
-        pairs: list[tuple[dict[str, Any], dict[str, Any], float]] = []
-        for i in range(len(tokenized)):
-            ri, ti = tokenized[i]
-            for j in range(i + 1, len(tokenized)):
-                rj, tj = tokenized[j]
-                # Same type is a soft precondition — different types are usually
-                # different things even if characters overlap.
-                if ri["type"] != rj["type"]:
-                    continue
-                inter = len(ti & tj)
-                if inter == 0:
-                    continue
-                union = len(ti | tj)
-                if union == 0:
-                    continue
-                jaccard = inter / union
-                if jaccard >= similarity_threshold:
-                    pairs.append((dict(ri), dict(rj), jaccard))
-                    if len(pairs) >= 200:
-                        return pairs
-        return pairs
+        return self._memory_node_store.find_similar_pairs(
+            similarity_threshold=similarity_threshold,
+            max_nodes=max_nodes,
+        )
 
     def insert_memory_node(
         self,
@@ -542,76 +306,23 @@ class SQLiteBackend:
         summary: str | None = None,
         embedding: list[float] | None = None,
     ) -> dict[str, Any]:
-        now = time.time()
-        node_id = uuid.uuid4().hex
-        parent_path = self._parent_path(parent_id)
-        path = f"{parent_path.rstrip('/')}/{node_type}/{node_id}" if parent_path else f"/{node_type}/{node_id}"
-        record = {
-            "id": node_id,
-            "parent_id": parent_id,
-            "path": path,
-            "type": node_type,
-            "content": content,
-            "summary": summary or content[:180],
-            "embedding": embedding,
-            "metadata": metadata or {},
-            "created_at": now,
-            "updated_at": now,
-            "last_recalled_at": 0.0,
-            "recall_count": 0,
-            "archived": 0,
-        }
-        with self.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO memory_nodes
-                (id, parent_id, path, type, content, summary, embedding, metadata,
-                 created_at, updated_at, last_recalled_at, recall_count, archived)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    record["id"],
-                    record["parent_id"],
-                    record["path"],
-                    record["type"],
-                    record["content"],
-                    record["summary"],
-                    json.dumps(embedding, ensure_ascii=False) if embedding is not None else None,
-                    json.dumps(record["metadata"], ensure_ascii=False),
-                    record["created_at"],
-                    record["updated_at"],
-                    record["last_recalled_at"],
-                    record["recall_count"],
-                    record["archived"],
-                ),
-            )
-        return record
+        return self._memory_node_store.insert_memory_node(
+            content=content,
+            node_type=node_type,
+            parent_id=parent_id,
+            metadata=metadata,
+            summary=summary,
+            embedding=embedding,
+        )
 
     def update_memory_node(self, node_id: str | int, **changes: Any) -> dict[str, Any] | None:
-        allowed = {"content", "summary", "parent_id", "type", "metadata", "embedding"}
-        updates = {key: value for key, value in changes.items() if key in allowed}
-        if not updates:
-            return self.get_memory_node(node_id)
-        updates["updated_at"] = time.time()
-        assignments = ", ".join(f"{key}=?" for key in updates)
-        values = [
-            json.dumps(value, ensure_ascii=False) if key in {"metadata", "embedding"} and value is not None else value
-            for key, value in updates.items()
-        ]
-        with self.connect() as conn:
-            conn.execute(f"UPDATE memory_nodes SET {assignments} WHERE id=?", [*values, str(node_id)])
-        return self.get_memory_node(node_id)
+        return self._memory_node_store.update_memory_node(node_id, **changes)
 
     def delete_memory_node(self, node_id: str | int) -> bool:
-        with self.connect() as conn:
-            conn.execute("UPDATE memory_nodes SET parent_id=NULL, updated_at=? WHERE parent_id=?", (time.time(), str(node_id)))
-            cur = conn.execute("DELETE FROM memory_nodes WHERE id=?", (str(node_id),))
-        return cur.rowcount > 0
+        return self._memory_node_store.delete_memory_node(node_id)
 
     def get_memory_node(self, node_id: str | int) -> dict[str, Any] | None:
-        with self.connect() as conn:
-            row = conn.execute("SELECT * FROM memory_nodes WHERE id=?", (str(node_id),)).fetchone()
-        return self._decode_memory_row(row) if row else None
+        return self._memory_node_store.get_memory_node(node_id)
 
     def list_memory_nodes(
         self,
@@ -621,124 +332,65 @@ class SQLiteBackend:
         parent_id: str | None = None,
         include_embedding: bool = False,
     ) -> list[dict[str, Any]]:
-        """List memory nodes, newest first.
-
-        Embeddings are 256+ floats each — including them in the default
-        response is the #1 reason this endpoint was slow (and bloated
-        the API payload).  Callers that need the vector (vector store
-        search, reindexing) opt in via ``include_embedding=True``.
-
-        Output is normalized so ``type`` from the SQL row becomes
-        ``node_type`` in the dict — matching the rest of the memory API.
-        """
-        clauses: list[str] = []
-        params: list[Any] = []
-        if node_type is not None:
-            clauses.append("type=?")
-            params.append(node_type)
-        if parent_id is not None:
-            clauses.append("parent_id=?")
-            params.append(parent_id)
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        cols = "*" if include_embedding else (
-            "id, parent_id, path, type, content, summary, metadata, "
-            "created_at, updated_at, last_recalled_at, recall_count, archived"
+        return self._memory_node_store.list_memory_nodes(
+            limit=limit,
+            offset=offset,
+            node_type=node_type,
+            parent_id=parent_id,
+            include_embedding=include_embedding,
         )
-        with self.connect() as conn:
-            rows = conn.execute(
-                f"SELECT {cols} FROM memory_nodes {where} ORDER BY updated_at DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
-            ).fetchall()
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            item = self._decode_memory_row(row)
-            # Normalize: SQL column 'type' → public field 'node_type'.
-            if "type" in item and "node_type" not in item:
-                item["node_type"] = item.pop("type")
-            if not include_embedding:
-                item.pop("embedding", None)
-            out.append(item)
-        return out
 
     def count(self, node_type: str | None = None) -> int:
-        """Count memory nodes, optionally filtered by type.
+        return self._memory_node_store.count(node_type=node_type)
 
-        Used by the curator and memory APIs that need a quick size snapshot.
-        """
-        with self.connect() as conn:
-            if node_type:
-                row = conn.execute(
-                    "SELECT COUNT(*) as c FROM memory_nodes WHERE type=?",
-                    (node_type,),
-                ).fetchone()
-            else:
-                row = conn.execute("SELECT COUNT(*) as c FROM memory_nodes").fetchone()
-        return row["c"] if row else 0
+    def search_memory_nodes(
+        self,
+        query: str,
+        limit: int = 10,
+        node_types: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        return self._memory_node_store.search_memory_nodes(
+            query,
+            limit=limit,
+            node_types=node_types,
+        )
 
-    def search_memory_nodes(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        query = (query or "").strip().lower()
-        with self.connect() as conn:
-            if not query:
-                rows = conn.execute("SELECT * FROM memory_nodes ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
-            else:
-                like = f"%{query}%"
-                rows = conn.execute(
-                    """
-                    SELECT * FROM memory_nodes
-                    WHERE LOWER(content) LIKE ? OR LOWER(summary) LIKE ?
-                       OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?
-                    ORDER BY updated_at DESC
-                    LIMIT ?
-                    """,
-                    (like, like, like, like, limit),
-                ).fetchall()
-        return [self._decode_memory_row(row) for row in rows]
+    def list_recent_memory_nodes(
+        self,
+        limit: int = 20,
+        node_types: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        return self._memory_node_store.list_recent(
+            limit=limit,
+            node_types=node_types,
+        )
+
+    def memory_context_window(self, before_ts: float, limit: int = 30) -> list[dict[str, Any]]:
+        return self._memory_node_store.context_window(before_ts, limit=limit)
+
+    def iter_memory_nodes(
+        self,
+        node_type: str | None = None,
+        batch_size: int = 100,
+    ) -> Iterator[dict[str, Any]]:
+        yield from self._memory_node_store.iter_nodes(
+            node_type=node_type,
+            batch_size=batch_size,
+        )
+
+    def prune_memory_nodes(self, keep_count: int = 5000) -> int:
+        return self._memory_node_store.prune(keep_count=keep_count)
 
     def search_memory_nodes_by_keywords(
         self, keywords: list[str], limit: int = 50
     ) -> list[dict[str, Any]]:
-        """Search memory nodes matching ANY of the given keywords.
-
-        Used by VectorStore for keyword-based pre-filtering before
-        vector similarity computation.  Each keyword is matched with
-        LIKE against *content*, *summary*, and *path*.
-        """
-        if not keywords:
-            return []
-        conditions: list[str] = []
-        params: list[Any] = []
-        for kw in keywords:
-            # Same case-insensitive treatment as ``search_memory_nodes``.
-            like = f"%{kw.lower()}%"
-            conditions.append(
-                "(LOWER(content) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(path) LIKE ?)"
-            )
-            params.extend([like, like, like])
-        where_clause = " OR ".join(conditions)
-        sql = (
-            f"SELECT DISTINCT * FROM memory_nodes "
-            f"WHERE {where_clause} "
-            f"ORDER BY updated_at DESC LIMIT ?"
+        return self._memory_node_store.search_memory_nodes_by_keywords(
+            keywords,
+            limit=limit,
         )
-        params.append(limit)
-        with self.connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
-        return [self._decode_memory_row(row) for row in rows]
 
     def memory_tree(self, root_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
-        with self.connect() as conn:
-            if root_id:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM memory_nodes
-                    WHERE id=? OR path LIKE (SELECT path || '/%' FROM memory_nodes WHERE id=?)
-                    ORDER BY path LIMIT ?
-                    """,
-                    (root_id, root_id, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM memory_nodes ORDER BY path LIMIT ?", (limit,)).fetchall()
-        return [self._decode_memory_row(row) for row in rows]
+        return self._memory_node_store.memory_tree(root_id=root_id, limit=limit)
 
     # ── Failure Patterns ──────────────────────────────────────────
 
@@ -1023,23 +675,3 @@ class SQLiteBackend:
     def trace_get_full_run(self, run_id: str) -> dict[str, Any] | None:
         """Get run with all nested data (steps, tool_calls, reflections)."""
         return self._trace_store.get_full_run(run_id)
-
-    def _parent_path(self, parent_id: str | None) -> str:
-        if not parent_id:
-            return ""
-        parent = self.get_memory_node(parent_id)
-        return str((parent or {}).get("path") or "")
-
-    def _decode_memory_row(self, row: sqlite3.Row) -> dict[str, Any]:
-        data = dict(row)
-        data["metadata"] = self._loads(data.get("metadata"), {})
-        data["embedding"] = self._loads(data.get("embedding"), None)
-        return data
-
-    def _loads(self, value: Any, default: Any) -> Any:
-        if value in (None, ""):
-            return default
-        try:
-            return json.loads(value)
-        except (TypeError, json.JSONDecodeError):
-            return default

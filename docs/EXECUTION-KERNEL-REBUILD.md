@@ -55,6 +55,8 @@ of the product path.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
 - `backend/core/response_formatting.py` strips internal markup/scaffolding and
   unverified local-state claims; it does not own ordinary chat style.
+- `backend/storage/memory_node_store.py` owns the `memory_nodes` table and
+  memory-node CRUD/search/archive operations.
 - `backend/tools/registry.py` registers local tools.
 - `backend/skills/loader.py` loads current `SKILL.md` playbooks.
 
@@ -261,7 +263,8 @@ Refactor:
   classification plus regression fixtures.
 - `chatStore.ts` and chat components: render from `TaskRun` first; keep legacy
   task assessment only as temporary history compatibility.
-- `sqlite_backend.py`: continue moving storage tables into explicit stores.
+- `sqlite_backend.py`: keep as a compatibility facade; new storage tables belong
+  in explicit stores.
 - `local_artifacts.py`: split parsing, file IO, preview metadata, and verify
   logic only when doing so reduces code or clarifies ownership.
 
@@ -280,7 +283,7 @@ Delete or hide:
 
 Measured on 2026-07-08, excluding `.venv`, `node_modules`, and build output:
 
-- backend production code: about 25.1k lines;
+- backend production code: about 25.0k lines;
 - backend tests: about 14.9k lines;
 - frontend source: about 8.4k lines;
 - docs and scripts: about 0.7k lines;
