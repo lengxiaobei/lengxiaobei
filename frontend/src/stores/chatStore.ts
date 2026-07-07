@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { apiJson, streamSse, SseError, ApiError } from "../api/client";
 import { recordFailureFeedback } from "../api/failureFeedback";
 
-const EMPTY_ASSISTANT_REPLY = "这轮没有拿到可用回复，我不会假装完成。可以让我重试一次，或把目标拆成一个能直接执行的小动作。";
+const EMPTY_ASSISTANT_REPLY = "这轮没产出可用回复。可以重试一次，或把目标拆成一个能直接执行的小动作。";
 
 function formatChatConnectionFailure(error: unknown, fallback = "请求失败"): string {
   const raw = error instanceof Error
