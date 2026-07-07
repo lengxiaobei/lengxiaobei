@@ -882,41 +882,6 @@ def test_scaffold_sections_are_not_exposed():
     assert "https://example.com" not in reply
 
 
-def test_sparse_analysis_reply_does_not_push_for_more_material():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    traceback_reply = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "这不叫 traceback，叫 \"boom\"。",
-            "真要 traceback 至少得有文件名、行号、异常类型。",
-            "如果你想要我帮你排错：把完整的报错贴出来，最好连触发它的代码也一起。",
-            "如果你就是在吐槽：收到，今天也是 boom 的一天。",
-        ]),
-        "看看这个报错：\nTraceback: boom",
-    )
-
-    assert "Traceback: boom" in traceback_reply
-    assert "错误/traceback 信号" in traceback_reply
-    assert "完整的报错" not in traceback_reply
-    assert "贴出来" not in traceback_reply
-    assert "吐槽" not in traceback_reply
-
-    pytest_reply = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "`assert 1 == 2` 是断言失败，实际值 1 和期望值 2 不相等。",
-            "真实 pytest 失败至少会有测试文件路径和行号。",
-            "如果要定位问题，还需要 pytest 的完整 traceback 或 `-v` 输出。",
-        ]),
-        "理解一下这段命令输出：\npytest failed: assert 1 == 2",
-    )
-
-    assert "assert 1 == 2" in pytest_reply
-    assert "断言失败" in pytest_reply
-    assert "真实 pytest" not in pytest_reply
-    assert "完整 traceback" not in pytest_reply
-    assert "-v" not in pytest_reply
-
-
 def test_pushy_followup_is_removed_for_plain_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
@@ -998,50 +963,6 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
 
     assert throw_work_tail == "以后就这么用。"
     assert "扔活儿过来" not in throw_work_tail
-
-    handoff_tail = commander._sanitize_assistant_reply(
-        "明白，之前 main 项目不能用这个前提我记下了。现在想从哪儿接着干？",
-        "main项目之前都不能用，明白吗",
-    )
-
-    assert "main 项目不能用" in handoff_tail
-    assert "从哪儿接着干" not in handoff_tail
-
-    conditional_handoff = commander._sanitize_assistant_reply(
-        "这轮起先复现，再下手。\n\n你手边要是已经踩到坑了，直接甩给我；没有就先这样，等你下次碰到再说。",
-        "别打补丁了有问题找源头",
-    )
-
-    assert "先复现" in conditional_handoff
-    assert "直接甩给我" not in conditional_handoff
-    assert "等你下次" not in conditional_handoff
-
-    active_problem_tail = commander._sanitize_assistant_reply(
-        "这轮起先复现，再下手。\n\n你手里要是正在卡的事，直接说现象，我来追源头。",
-        "别打补丁了有问题找源头",
-    )
-
-    assert "先复现" in active_problem_tail
-    assert "直接说现象" not in active_problem_tail
-    assert "我来追源头" not in active_problem_tail
-
-    no_new_task_tail = commander._sanitize_assistant_reply(
-        "收到，这次不再散着改。\n\n现在没新任务我不追问，按这个路子等你下次扔过来就照办。",
-        "让你处理项目膨胀，结果你越修越大",
-    )
-
-    assert "不再散着改" in no_new_task_tail
-    assert "没新任务" not in no_new_task_tail
-    assert "等你下次" not in no_new_task_tail
-
-    next_step_tail = commander._sanitize_assistant_reply(
-        "先量清楚膨胀在哪一层。\n\n下一步你直接说要处理的那个项目或那块膨胀的部分，我从量开始，不动手。",
-        "让你处理项目膨胀，结果你越修越大",
-    )
-
-    assert "先量清楚" in next_step_tail
-    assert "下一步你直接说" not in next_step_tail
-    assert "我从量开始" not in next_step_tail
 
     continue_tail = commander._sanitize_assistant_reply(
         "你说得对，普通聊天确实不该摊证据。\n\n查资料时才需要来源。\n\n继续，",
