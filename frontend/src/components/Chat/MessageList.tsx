@@ -212,7 +212,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
       setDeliveryActionState({
         action,
         status: "done",
-        message: "结果已返回，见下方最新回复。",
+        message: "结果已返回，最新回复已经更新。",
       });
     } catch (err) {
       setDeliveryActionState({

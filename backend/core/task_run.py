@@ -510,7 +510,7 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
         return "代码任务没跑通"
     if run.kind == "research":
         if tone == "ok":
-            return "资料已查到"
+            return "资料已整理"
         if tone == "warn":
             return "资料结果待确认"
         return "资料任务没跑通"

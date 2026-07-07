@@ -187,7 +187,7 @@ export function buildTaskDelivery(message: ChatMessage): TaskDelivery | null {
       title,
       kind: stringArg(args, "target_kind") || kind,
       headline: `已打开${label}`,
-      detail: "如果窗口没有弹到最前面，可以点下面按钮再打开一次。",
+      detail: "如果窗口没有弹到最前面，可以再点一次打开。",
       primaryPath: path,
       artifactPath: stringArg(args, "path") || path,
       launcherPath,

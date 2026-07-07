@@ -126,7 +126,7 @@ async def run_local_html_artifact(
 
         preview_detail = ""
         if render_attempted and render_ok:
-            preview_detail = "\n我顺手做了预览检查，下方可以打开页面或预览截图。"
+            preview_detail = "\n我顺手做了预览检查，页面和预览截图都可以直接打开。"
         elif render_attempted:
             preview_detail = "\n文件已经写好，但预览检查没跑通，细节可以展开查看。"
 
@@ -136,7 +136,7 @@ async def run_local_html_artifact(
         ), tool_calls, observations
 
     return (
-        "文件已经写入，但读回验证没有通过。失败详情在下方工具记录里。"
+        "文件已经写入，但读回验证没有通过。失败详情已保留在工具记录里。"
     ), tool_calls, observations
 
 
@@ -201,7 +201,7 @@ async def run_local_markdown_artifact(
         open_detail = "我尝试打开了，但系统没有成功弹出窗口。"
     return (
         f"「{doc_name}」写好了，放在{location_label}。{open_detail}"
-        "\n下方可以直接打开文档，也可以复制路径。"
+        "\n文档可以直接打开，也可以复制路径。"
     ), tool_calls, observations
 
 
@@ -284,7 +284,7 @@ async def run_remove_recent_artifact(
             f"「{title}」没有完全删干净。\n"
             f"- 已处理：{removed} 项\n"
             f"- 没删掉：{', '.join(failures)}\n\n"
-            "详情在下方处理记录里。"
+            "详情已保留在处理记录里。"
         ), tool_calls, observations
 
     labels = recent_artifact_delete_labels(artifact_path, launcher_path, targets)

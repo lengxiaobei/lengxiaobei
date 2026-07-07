@@ -96,11 +96,11 @@ def format_project_check_reply(observations: list[dict[str, Any]]) -> str:
             code = "未知" if returncode is None else str(returncode)
             lines.append(f"- {label}：没通过，退出码 {code}。{summary}")
     if failed:
-        lines.append("\n有检查没过；失败命令和原始输出在下方检查记录里。")
+        lines.append("\n有检查没过；失败命令和原始输出已保留在检查记录里。")
     elif len(observations) == 1:
-        lines.append("\n检查通过。实际命令在下方检查记录里，可复制复查。")
+        lines.append("\n检查通过。实际命令已保留在检查记录里，可复制复查。")
     else:
-        lines.append(f"\n{passed} 项检查都通过了。实际命令在下方检查记录里，可复制复查。")
+        lines.append(f"\n{passed} 项检查都通过了。实际命令已保留在检查记录里，可复制复查。")
     return "\n".join(lines)
 
 

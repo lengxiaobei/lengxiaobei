@@ -69,7 +69,7 @@ async def run_fast_research(
         return synthesized, tool_calls, observations
     fallback = fallback_reply(
         observations,
-        "我快速查了一轮，但没有拿到足够可靠的结果。下面是工具返回的简要信息：",
+        "我快速查了一轮，但没有拿到足够可靠的结果。先把这轮能确认的信息整理出来：",
     )
     return fallback or "我快速查了一轮，但没有拿到可用结果。", tool_calls, observations
 
@@ -226,7 +226,7 @@ def format_fast_news_reply(
             break
 
     if len(selected_items) >= 5:
-        heading = f"我查了一轮「{query}」，先给你挑 5 条值得看的："
+        heading = f"我查了一轮「{query}」，先给你挑 5 条值得关注的："
     else:
         heading = (
             f"我查了一轮「{query}」，只筛到 {len(selected_items)} 条高相关结果。"
@@ -252,7 +252,7 @@ def format_fast_news_reply(
         for item in portal_items[:2]:
             lines.append(f"- {short_news_title(item['title'], limit=32)}")
     lines.append("")
-    lines.append("来源我放在下方，方便你点开核对；正式判断前建议优先看原文日期。")
+    lines.append("我先按影响排了优先级；要深挖哪条，可以再展开原文日期和细节。")
     return "\n".join(lines)
 
 

@@ -100,8 +100,8 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
       tone: "ok",
       headline: isSplitSmall ? "拆小修复完成" : "代码修改完成",
       detail: files.length
-        ? `已处理 ${files.length} 个文件，验证结果在下面。`
-        : isSplitSmall ? "已完成一个受限的小修复，验证结果在下面。" : "代码处理已完成，验证结果在下面。",
+        ? `已处理 ${files.length} 个文件，验证结果已保留。`
+        : isSplitSmall ? "已完成一个受限的小修复，验证结果已保留。" : "代码处理已完成，验证结果已保留。",
       files,
       checks,
       failures,
@@ -210,7 +210,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
       tone: "browser",
       headline: isSearch ? "浏览器已搜索" : "浏览器已打开",
       detail: sources.length
-        ? "已经把页面打开到浏览器，下面可以看到目标地址。"
+        ? "已经把页面打开到浏览器，目标地址可展开查看。"
         : "已经把动作发给浏览器；如果窗口没有弹出，可以复制目标再试。",
       target,
       sources,
@@ -222,7 +222,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const target = stringArg(args, "query") || searchTerms[0] || "资料搜索";
   return {
     tone: "research",
-    headline: "资料已查到",
+    headline: "资料已整理",
     detail: sources.length
       ? `已看过 ${sources.length} 个来源/入口，正文里是整理后的结果。`
       : "已跑过搜索，正文里是这轮能整理出的结果。",
@@ -423,7 +423,7 @@ function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
     return "代码任务没跑通";
   }
   if (kind === "research") {
-    if (tone === "ok") return "资料已查到";
+    if (tone === "ok") return "资料已整理";
     if (tone === "warn") return "资料结果待确认";
     return "资料任务没跑通";
   }

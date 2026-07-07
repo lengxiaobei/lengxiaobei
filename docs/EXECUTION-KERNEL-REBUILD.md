@@ -221,6 +221,10 @@ correct action is extraction behind stable contracts, not removal.
    - Tool-shaped user requests such as memory search or system status should
      be classified by `TaskContract` and enter foreground task handling; they
      should not be kept in plain chat by router exceptions.
+   - Claude Code's official guidance emphasizes runnable verification and
+     aggressive context management. For code-engineer tasks, target files must
+     be bounded to the specific surface being repaired instead of sending the
+     model a broad cross-stack file list.
 3. The frontend re-infers backend semantics.
    - UI should render a user-facing result model, not decode internal agent
      machinery.

@@ -366,9 +366,11 @@ def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
 
     assert plan.intent == "code_engineer_task"
     assert plan.tool == "code_engineer"
+    assert len(plan.args["target_files"]) <= 6
     assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
     assert "backend/core/task_run.py" in plan.args["target_files"]
-    assert "backend/core/prompting.py" in plan.args["target_files"]
+    assert "backend/core/task_feedback.py" in plan.args["target_files"]
+    assert "backend/core/prompting.py" not in plan.args["target_files"]
     assert "用户原话" in plan.args["task"]
 
 
@@ -379,8 +381,9 @@ def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources(
 
     assert plan.intent == "code_engineer_task"
     assert "backend/core/commander.py" in plan.args["target_files"]
-    assert "backend/core/static_intents.py" in plan.args["target_files"]
-    assert "backend/core/task_run.py" in plan.args["target_files"]
+    assert "backend/core/response_formatting.py" in plan.args["target_files"]
+    assert "backend/core/prompting.py" in plan.args["target_files"]
+    assert "backend/core/static_intents.py" not in plan.args["target_files"]
 
 
 def test_planner_routes_static_intent_cleanup_to_source_files():
@@ -968,7 +971,8 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
     ]
     assert len(result["task_assessment"]["evidence"]["verification"]) == 2
     assert "2 项检查都通过了" in result["text"]
-    assert "实际命令在下方检查记录里" in result["text"]
+    assert "实际命令已保留在检查记录里" in result["text"]
+    assert "下方检查记录" not in result["text"]
     assert "命令：" not in result["text"]
     assert "468 passed" in result["text"]
 
@@ -989,7 +993,8 @@ def test_project_check_surfaces_failed_test_command_as_evidence():
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["failures"] == ["shell_exec: failed"]
     assert "没通过" in result["text"]
-    assert "失败命令和原始输出在下方检查记录里" in result["text"]
+    assert "失败命令和原始输出已保留在检查记录里" in result["text"]
+    assert "下方检查记录" not in result["text"]
     assert "1 failed" in result["text"]
 
 
@@ -1050,8 +1055,10 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
     assert result["plan"]["intent"] == "fast_research"
     assert result["iterations"] == 0
     assert result["task_assessment"]["status"] == "completed"
-    assert "挑 5 条值得看的" in result["text"]
-    assert "来源我放在下方" in result["text"]
+    assert "挑 5 条值得关注的" in result["text"]
+    assert "先按影响排了优先级" in result["text"]
+    assert "来源我放在下方" not in result["text"]
+    assert "下方证据" not in result["text"]
     assert any(title in result["text"] for title in (
         "Some of the nation's rich are letting AI teach their kids",
         "AI startup raises new funding",
@@ -1125,13 +1132,14 @@ def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
         search_items,
     )
 
-    assert "挑 5 条值得看的" in reply
+    assert "挑 5 条值得关注的" in reply
     assert "只筛到" not in reply
     assert reply.count("影响：") == 5
     assert "Google DeepMind ships new Gemini robotics model" in reply
     assert "Mistral launches enterprise AI agent platform" in reply
     assert "每日AI资讯 - 猫目" not in "\n".join(reply.splitlines()[0:14])
-    assert "来源我放在下方" in reply
+    assert "先按影响排了优先级" in reply
+    assert "来源我放在下方" not in reply
     assert "证据" not in reply
 
 

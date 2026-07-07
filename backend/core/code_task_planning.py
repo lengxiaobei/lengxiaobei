@@ -79,21 +79,7 @@ def extract_foreground_chat_improvement_task(
     if not (direct_surface_hit or explicit_pronoun_target or (pronoun_followup and context_surface_hit)):
         return None
 
-    targets = [
-        "frontend/src/pages/ChatPage.tsx",
-        "frontend/src/components/Chat/MessageList.tsx",
-        "frontend/src/components/Chat/MessageMetaBadges.tsx",
-        "frontend/src/components/Chat/TaskBrief.tsx",
-        "frontend/src/components/Chat/TaskResultCards.tsx",
-        "frontend/src/components/Chat/InputArea.tsx",
-        "frontend/src/stores/chatStore.ts",
-        "frontend/src/styles.css",
-        "backend/core/commander.py",
-        "backend/core/code_task_planning.py",
-        "backend/core/prompting.py",
-        "backend/core/static_intents.py",
-        "backend/core/task_run.py",
-    ]
+    targets = foreground_chat_target_files(raw, compact, context_compact)
     task = (
         "改进冷小北前台聊天/任务执行体验。"
         "目标：冷小北要像能解决问题的工作搭子；普通聊天不要任务审计化，"
@@ -106,6 +92,66 @@ def extract_foreground_chat_improvement_task(
         "target_files": targets,
         "max_iterations": 2,
     }
+
+
+def foreground_chat_target_files(
+    raw: str,
+    compact: str,
+    context_compact: str = "",
+) -> list[str]:
+    """Return a bounded target set for foreground chat/task UX repairs."""
+    text = f"{raw.lower()}\n{compact}\n{context_compact}"
+    targets: list[str] = []
+
+    if any(marker in text for marker in (
+        "回复", "话术", "文案", "弱智", "不装", "假装", "搭子",
+        "reply", "tone", "wording",
+    )):
+        targets.extend([
+            "backend/core/response_formatting.py",
+            "backend/core/prompting.py",
+            "backend/core/commander.py",
+            "backend/core/turn_result.py",
+        ])
+
+    if any(marker in text for marker in (
+        "任务", "闭环", "证据", "结果", "处理记录", "进度",
+        "task", "result", "evidence", "progress",
+    )):
+        targets.extend([
+            "backend/core/task_run.py",
+            "backend/core/task_feedback.py",
+            "frontend/src/components/Chat/TaskResultCards.tsx",
+            "frontend/src/components/Chat/TaskOutcomePanel.tsx",
+        ])
+
+    if any(marker in text for marker in (
+        "前台", "界面", "页面", "看不懂", "看懂", "webui", "web ui",
+        "ui", "message", "chat",
+    )):
+        targets.extend([
+            "frontend/src/components/Chat/MessageList.tsx",
+            "frontend/src/components/Chat/TaskBrief.tsx",
+            "frontend/src/stores/chatStore.ts",
+            "frontend/src/styles.css",
+        ])
+
+    if any(marker in text for marker in ("composer", "输入", "发送", "引用", "选中")):
+        targets.extend([
+            "frontend/src/components/Chat/InputArea.tsx",
+            "frontend/src/stores/chatStore.ts",
+            "frontend/src/styles.css",
+        ])
+
+    if not targets:
+        targets.extend([
+            "frontend/src/pages/ChatPage.tsx",
+            "frontend/src/components/Chat/MessageList.tsx",
+            "frontend/src/stores/chatStore.ts",
+            "backend/core/commander.py",
+        ])
+
+    return _dedupe(targets)[:6]
 
 
 def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
@@ -164,6 +210,17 @@ def extract_code_target_files(text: str) -> list[str]:
     unique: list[str] = []
     seen: set[str] = set()
     for item in candidates:
+        if item in seen:
+            continue
+        seen.add(item)
+        unique.append(item)
+    return unique
+
+
+def _dedupe(items: list[str]) -> list[str]:
+    unique: list[str] = []
+    seen: set[str] = set()
+    for item in items:
         if item in seen:
             continue
         seen.add(item)

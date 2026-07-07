@@ -213,7 +213,7 @@ def format_browser_action_reply(
             lines.append(f"- 目标：{target}")
         if url:
             lines.append(f"- 页面：{url}")
-        lines.append("如果浏览器没有自动显示，下面的处理记录里有打开地址。")
+        lines.append("如果浏览器没有自动显示，打开地址已保留在处理记录里。")
         return "\n".join(lines)
 
     error = ""

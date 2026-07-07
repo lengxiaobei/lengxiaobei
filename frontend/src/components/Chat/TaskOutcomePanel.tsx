@@ -226,7 +226,7 @@ export function taskStatusLabel(
   if (status === "completed") {
     if (evidence?.artifacts?.length) return "已生成产物";
     if (evidence?.browser_actions?.length) return "浏览器已操作";
-    if (evidence?.web_queries?.length) return "已查到资料";
+    if (evidence?.web_queries?.length) return "已整理资料";
     if (evidence?.files_read?.length) return "已读文件";
     if (evidence?.files_changed?.length) return "已处理文件";
     if (evidence?.commands_run?.length) return "命令已执行";

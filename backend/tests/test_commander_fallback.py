@@ -107,6 +107,7 @@ def test_ui_optimization_request_resolves_project_files():
 
     assert plan.intent == "code_engineer_task"
     assert plan.tool == "code_engineer"
+    assert len(plan.args["target_files"]) <= 6
     assert "frontend/src/pages/ChatPage.tsx" in plan.args["target_files"]
     assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
     assert "用户原话：我让你优化他" in plan.args["task"]
