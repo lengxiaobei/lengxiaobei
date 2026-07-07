@@ -47,39 +47,35 @@ lengxiaobei 将三个项目的核心思想吸收为自己的原生能力：
 
 整体遵循以下原则：
 
-- **模块解耦**：Gateway、Commander、Dispatcher、Memory、Evolution、Tools 之间通过明确接口协作。
-- **配置即代码**：技能、运行参数和同步边界尽量保持文件化、可审查、可回滚。
+- **模块解耦**：Gateway、Commander、Dispatcher、Memory、TaskRunner、Tools 之间通过明确接口协作。
+- **配置即代码**：技能、运行参数和执行边界尽量保持文件化、可审查、可回滚。
 - **本地优先**：核心聊天、记忆、SKILL.md playbook 与失败反馈不依赖云服务。
 - **可验证执行**：本地工具可以真实读写和运行检查；技能只作为 playbook 注入上下文，不再作为待审核 YAML 步骤执行。
-- **渐进式复杂**：从基础聊天开始，逐步启用同步、浏览器自动化、向量库和进化等高级能力。
-- **可选真实适配器**：Telegram、WhatsApp、Slack、Playwright Browser、Chroma 等均是可选真实适配边界；未安装依赖或未配置凭据时，系统使用本地 fallback 或返回明确错误。
+- **渐进式复杂**：从本地执行闭环开始，逐步补浏览器自动化、向量库和 verified task 等高级能力。
+- **不保留假适配器**：Telegram、WhatsApp、Slack、外部 agent、GraphStore 和 SyncManager 等半成品外围壳已从默认内核移除；未来只有作为完整产品切片时才回归。
 
 ## 整体架构
 
 ```mermaid
 flowchart TB
     User[用户] --> Frontend[React 前端]
-    User --> Channels[Telegram / WhatsApp / Slack 等]
 
     subgraph Backend [Python 后端]
         Gateway[Gateway<br/>FastAPI + WebSocket]
         Commander[Commander<br/>任务规划]
         Dispatcher[Dispatcher<br/>工具调度]
-        Memory[MemoryTree + VectorStore + GraphStore]
+        Memory[MemoryTree + VectorStore]
         Evolution[失败学习<br/>FailureEvent + Verified Tasks]
         Tools[工具层<br/>内置工具 + SKILL.md Playbooks]
-        Sync[数据同步器<br/>Sync Connectors]
     end
 
     Frontend --> Gateway
-    Channels --> Gateway
     Gateway --> Commander
     Commander --> Dispatcher
     Dispatcher --> Tools
     Tools --> Memory
     Commander --> Memory
     Evolution --> Tools
-    Sync --> Memory
 ```
 
 ### 技术栈
@@ -147,26 +143,9 @@ OpenClaw、Hermes、OpenHuman 在本项目中是能力参照，不是必须接�
 
 | 能力线 | 目标 | 当前落点 |
 |------|------|----------|
-| 通道与工具运行时 | 多渠道入口、工具调度、可审计执行、项目内自修改 | Gateway、Dispatcher、Tools、audit trace |
+| 通道与工具运行时 | Web 入口、工具调度、可审计执行、项目内自修改 | Gateway、Dispatcher、Tools、audit trace |
 | 失败学习与技能 playbook | 真实失败记录、分类归因、小修复任务、回归沉淀 | FailureEvent、TaskRun、TaskRunner、SKILL.md |
-| 记忆连续性 | 记忆树、画像、时间线、图谱、同步连接器 | MemoryTree、VectorStore、GraphStore、Sync |
-
-冷小北仍可扫描常见本地 agent 目录中的 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SOUL.md`、`BOOTSTRAP.md` 和 `IDENTITY.md`，这只是兼容发现层，不是能力成长主线。如果额外 agent 需要直接调用，把 `data/local_agents.example.json` 复制为 `data/local_agents.json`，为它配置 `command`：
-
-```json
-{
-  "agents": [
-    {
-      "id": "codex-local",
-      "name": "Codex Local",
-      "root": "~/.codex",
-      "command": ["codex", "exec", "{prompt}"]
-    }
-  ]
-}
-```
-
-也可以用 `LOCAL_AGENT_ROOTS=~/.codex,~/.openclaw,~/projects` 覆盖扫描目录。后端工具包括 `local_agent_list`、`local_agent_describe` 和 `local_agent_run`。
+| 记忆连续性 | 记忆树、画像、可检索资料导入 | MemoryTree、VectorStore、本地导入 API |
 
 ### Docker Compose
 
@@ -183,11 +162,6 @@ docker compose up -d
 | 文件 | 功能 | 参考 |
 |------|------|------|
 | `server.py` | WebSocket + HTTP 服务入口 | OpenClaw Gateway |
-| `channels/base.py` | 渠道抽象基类 | - |
-| `channels/websocket.py` | 前端 UI 渠道 | - |
-| `channels/telegram.py` | Telegram Bot 适配边界 | python-telegram-bot |
-| `channels/whatsapp.py` | WhatsApp 桥接边界 | Baileys bridge |
-| `channels/slack.py` | Slack Bot 适配边界 | Slack API |
 
 ### `backend/core/` - 智能中枢
 
@@ -206,10 +180,7 @@ docker compose up -d
 |------|------|------|
 | `tree.py` | 记忆树核心，支持节点 CRUD、分层路径和摘要 | OpenHuman |
 | `vector_store.py` | 向量检索，默认本地 hash fallback，可选 Chroma/FAISS | OpenClaw Long-term |
-| `graph_store.py` | 图谱关系存储，基于 SQLite，可选 NetworkX 扩展 | OpenClaw Knowledge |
 | `sqlite_backend.py` | SQLite 主存储实现 | - |
-| `sync/manager.py` | 手动导入/同步调度边界 | OpenHuman |
-| `sync/cleaner.py` | HTML 到 Markdown、去噪、文本清洗 | OpenHuman |
 
 ### `backend/tools/` - 工具执行层
 
@@ -312,26 +283,11 @@ data/
 | `conversations` | 多渠道对话记录 |
 | `memory_nodes` | 记忆树节点、摘要、路径、嵌入和元数据 |
 | `agent_runs` / `agent_steps` / `tool_calls` | 执行轨迹和工具调用证据 |
-| `graph_edges` | 记忆图谱关系 |
 | `user_profile` | 用户画像键值对 |
-| `sync_status` | 外部服务同步状态 |
 
 详细字段参见 [docs/schema.md](docs/schema.md)。
 
 ## 开发与扩展
-
-### 添加新的消息渠道
-
-1. 继承 `backend/gateway/channels/base.py` 中的 `BaseChannel`。
-2. 实现发送和接收方法。
-3. 在 Gateway 或运行时装配处注册。
-
-```python
-class DiscordChannel(BaseChannel):
-    async def send_message(self, text: str, **kwargs):
-        # 调用 Discord API
-        ...
-```
 
 ### 创建内置工具
 
@@ -342,12 +298,6 @@ async def execute(expression: str) -> str:
     # 示例仅用于说明；真实工具不要直接 eval 未信任输入。
     return str(expression)
 ```
-
-### 新增数据同步连接器
-
-1. 实现一个拥有 `fetch_updates(last_sync)` 方法的连接器对象。
-2. 返回文本或结构化记录，由 `backend/memory/sync/manager.py` 清洗并写入记忆。
-3. 在运行时通过 `SyncManager.register(name, connector)` 注册。
 
 ### 自定义 SKILL.md playbook
 

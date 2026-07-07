@@ -23,7 +23,7 @@ def extract_foreground_chat_improvement_task(
     context_compact = re.sub(r"\s+", "", context_lowered)
 
     mutation_hit = any(marker in compact or marker in lowered for marker in (
-        "优化", "改进", "改造", "修复", "修一下", "改一下", "继续改",
+        "优化", "改进", "改造", "更改", "修复", "修一下", "改一下", "继续改",
         "继续优化", "继续改造", "接着改", "调整", "收紧", "砍掉",
         "fix", "patch", "improve", "optimize", "refactor", "update",
     ))
@@ -46,7 +46,7 @@ def extract_foreground_chat_improvement_task(
     chat_surface_hit = any(marker in compact or marker in lowered for marker in (
         "聊天", "对话", "回复", "webui", "web ui", "任务入口", "任务卡",
         "执行卡", "证据", "闭环", "用户看懂", "看不懂", "chat", "message",
-        "composer",
+        "composer", "工作搭子", "工作达子",
     ))
     generic_ui_hit = any(marker in compact or marker in lowered for marker in (
         "前台", "界面", "页面",
@@ -82,15 +82,23 @@ def extract_foreground_chat_improvement_task(
     targets = [
         "frontend/src/pages/ChatPage.tsx",
         "frontend/src/components/Chat/MessageList.tsx",
+        "frontend/src/components/Chat/MessageMetaBadges.tsx",
+        "frontend/src/components/Chat/TaskBrief.tsx",
+        "frontend/src/components/Chat/TaskResultCards.tsx",
         "frontend/src/components/Chat/InputArea.tsx",
         "frontend/src/stores/chatStore.ts",
         "frontend/src/styles.css",
         "backend/core/commander.py",
+        "backend/core/code_task_planning.py",
+        "backend/core/prompting.py",
+        "backend/core/static_intents.py",
+        "backend/core/task_run.py",
     ]
     task = (
         "改进冷小北前台聊天/任务执行体验。"
-        "目标：用户说任务时要看到清楚的执行进度、结果、证据和下一步；"
-        "回复避免开发日志式长文。"
+        "目标：冷小北要像能解决问题的工作搭子；普通聊天不要任务审计化，"
+        "用户表达不满时先接住问题，真正任务才展示进度、结果、证据和下一步；"
+        "回复避免开发日志式长文和自我解释。"
         f"\n用户原话：{raw[:900]}"
     )
     return {
@@ -241,4 +249,3 @@ def extract_verify_previous_task_request(
         "capabilities": contract.capabilities,
         "artifact_check": bool(artifact),
     }
-

@@ -300,10 +300,10 @@ export function buildTaskWork(message: ChatMessage): TaskWork | null {
   const steps = evidence.tools_used?.length ?? 0;
   const objective = contract.objective || message.plan?.reason || "这轮任务";
   const headline = tone === "ok"
-    ? "这轮已经动手处理"
+    ? "任务处理完成"
     : tone === "warn"
-      ? "这轮已执行，但还没闭环"
-      : "这轮没跑通";
+      ? "任务已执行，待确认"
+      : "任务没跑通";
   const detailParts = [
     steps ? `${steps} 个动作` : "",
     filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
@@ -328,7 +328,7 @@ export function buildTaskWork(message: ChatMessage): TaskWork | null {
 
 function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   const run = message.taskRun;
-  if (!run || run.kind === "local_artifact") return null;
+  if (!run || run.kind === "local_artifact" || run.kind === "chat" || run.status === "answered") return null;
 
   const evidence = run.evidence || {};
   const filesRead = uniqueStrings(evidence.files_read ?? []);
@@ -416,9 +416,9 @@ function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
     if (tone === "warn") return "浏览器动作待确认";
     return "浏览器动作没跑通";
   }
-  if (tone === "ok") return "这轮已经动手处理";
-  if (tone === "warn") return "这轮已执行，但还没闭环";
-  return "这轮没跑通";
+  if (tone === "ok") return "任务处理完成";
+  if (tone === "warn") return "任务已执行，待确认";
+  return "任务没跑通";
 }
 
 function toolResultUrls(toolCalls?: ChatMessage["toolCalls"]): string[] {

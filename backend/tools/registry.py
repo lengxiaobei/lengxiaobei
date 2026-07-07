@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from backend.agents.local import LocalAgentHub
 from backend.tools.builtin import browser, filesystem, web
 from backend.tools.builtin.code_engineer import CodeEngineer, search_files
 from backend.tools.builtin.send_message import send_message as builtin_send_message
@@ -53,7 +52,6 @@ class ToolRegistry:
         memory: Any | None = None,
         skill_library: Any | None = None,
         vector_store: Any | None = None,
-        agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
         llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
     ):
@@ -62,7 +60,6 @@ class ToolRegistry:
         # Hermes-style SKILL.md playbook library.
         self.skill_library = skill_library
         self.vector_store = vector_store
-        self.agent_hub = agent_hub or LocalAgentHub()
         self.dispatcher = dispatcher
         self.llm_completer = llm_completer
         self._tools: dict[str, Callable[..., Any]] = {}
@@ -92,9 +89,6 @@ class ToolRegistry:
         self.register("code_search", self._code_search)
         self.register("list_files", self._list_files)
         self.register("code_engineer", self._code_engineer)
-        self.register("local_agent_list", self._local_agent_list)
-        self.register("local_agent_describe", self._local_agent_describe)
-        self.register("local_agent_run", self._local_agent_run)
         self.register("web_search", self._web_search)
         self.register("web_fetch", web.fetch)
         self.register("browser", browser.open_url)
@@ -112,13 +106,11 @@ class ToolRegistry:
         memory: Any | None = None,
         skill_library: Any | None = None,
         vector_store: Any | None = None,
-        agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
     ) -> None:
         self.memory = memory or self.memory
         self.skill_library = skill_library or self.skill_library
         self.vector_store = vector_store or self.vector_store
-        self.agent_hub = agent_hub or self.agent_hub
         self.dispatcher = dispatcher or self.dispatcher
 
     def register(self, name: str, func: Callable[..., Any]) -> None:
@@ -341,12 +333,3 @@ class ToolRegistry:
         from backend.autonomy import tools as autonomy_tools
 
         return await autonomy_tools.web_search({"query": query})
-
-    def _local_agent_list(self, refresh: bool = True) -> list[dict[str, Any]]:
-        return self.agent_hub.list_agents(refresh=refresh)
-
-    def _local_agent_describe(self, agent_id: str) -> dict[str, Any]:
-        return self.agent_hub.describe_agent(agent_id)
-
-    def _local_agent_run(self, agent_id: str, prompt: str, timeout: int = 120) -> dict[str, Any]:
-        return self.agent_hub.run_agent(agent_id=agent_id, prompt=prompt, timeout=timeout)

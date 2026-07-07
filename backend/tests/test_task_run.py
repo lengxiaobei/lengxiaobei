@@ -158,6 +158,49 @@ def test_task_presentation_for_blocked_task_prefers_failure_next_step():
     assert presentation.progress_label == "需要下一步"
 
 
+def test_answered_chat_run_stays_plain_for_frontend():
+    assessment = {
+        "status": "answered",
+        "productive": True,
+        "reason": "no external action was required",
+        "evidence": {
+            "tools_used": [],
+            "files_read": [],
+            "files_changed": [],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    run = task_run_from_assessment(
+        run_id="turn-chat-1",
+        session_id="session-1",
+        objective="普通聊天",
+        kind="chat",
+        plan_steps=["直接回答用户问题"],
+        assessment=assessment,
+        user_result="我知道，这个回复确实很别扭。",
+        plan_intent="chat",
+    )
+
+    data = run.to_public_dict()
+
+    assert data["kind"] == "chat"
+    assert data["status"] == "answered"
+    assert data["actions"] == []
+    assert data["verification"] is None
+    assert data["failure"] is None
+    assert data["next_actions"] == []
+    assert data["presentation"]["headline"] == "已回答"
+    assert data["presentation"]["detail"] == "我知道，这个回复确实很别扭。"
+    assert data["presentation"]["primary_action"] is None
+    assert "no external action" not in str(data)
+
+
 def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assessment = {
         "status": "completed",

@@ -40,7 +40,6 @@ function executionStepLabel(name: string): string {
   if (name === "code_search") return "搜索代码";
   if (name === "code_engineer") return "处理代码";
   if (name.startsWith("memory_")) return "检索记忆";
-  if (name.startsWith("local_agent_")) return "调用本地能力";
   if (name === "todo") return "记录待办";
   if (name === "send_message") return "发送消息";
   return "执行动作";

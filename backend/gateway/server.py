@@ -12,6 +12,7 @@ import contextlib
 import json
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -26,14 +27,19 @@ def _flag_on(name: str, default: str = "0") -> bool:
     return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def create_app(include_internal_apis: bool | None = None) -> FastAPI:
+def create_app(
+    include_internal_apis: bool | None = None,
+    *,
+    project_root: Path | None = None,
+    data_dir: Path | None = None,
+) -> FastAPI:
     """Create the canonical ASGI app, following OpenClaw's gateway boundary."""
     internal_apis_enabled = (
         _flag_on("ENABLE_INTERNAL_APIS")
         if include_internal_apis is None
         else include_internal_apis
     )
-    runtime = build_runtime()
+    runtime = build_runtime(project_root=project_root, data_dir=data_dir)
     settings = get_settings()
     app = FastAPI(
         title="LengXiaobei YourAgent Gateway",

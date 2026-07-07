@@ -7,7 +7,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from backend.agents.local import LocalAgentHub
 from backend.config import get_settings
 from backend.autonomy.tools import register_all as register_agent_tools, register_dispatcher_tools
 from backend.autonomy.microtask import MicroTaskStore
@@ -20,9 +19,7 @@ from backend.core.context import RuntimeContext
 from backend.core.dispatcher import Dispatcher
 from backend.core.agent_types import AgentConfig
 from backend.skills import SkillLibrary
-from backend.memory.graph_store import GraphStore
 from backend.memory.sqlite_backend import SQLiteBackend
-from backend.memory.sync.manager import SyncManager
 from backend.memory.tree import MemoryTree
 from backend.memory.user_profile import UserProfileManager
 from backend.memory.vector_store import VectorStore
@@ -68,21 +65,13 @@ def build_runtime(
     memory_tree = MemoryTree(sqlite)  # VectorStore wired up below
     vector_store = VectorStore(memory_tree, sqlite=sqlite, persist_dir=str(data / "chroma"))
     memory_tree.vector_store = vector_store  # Enable hybrid search
-    graph_store = GraphStore(sqlite)
-    sync_manager = SyncManager(memory_tree, sqlite=sqlite)
     # Hermes-style SKILL.md library — the only active skill system.
     skill_library = SkillLibrary(data / "skills")
-    agent_roots = [Path(item).expanduser() for item in getattr(settings, "local_agent_roots", [])]
-    agent_hub = LocalAgentHub(
-        roots=agent_roots or None,
-        config_path=Path(settings.local_agents_config).expanduser(),
-    )
     tools = ToolRegistry(
         root,
         memory=memory_tree,
         skill_library=skill_library,
         vector_store=vector_store,
-        agent_hub=agent_hub,
     )
     dispatcher = Dispatcher(tools=tools, logger=logger, sqlite=sqlite)
     tools.bind(vector_store=vector_store, dispatcher=dispatcher)
@@ -190,8 +179,6 @@ def build_runtime(
         sqlite=sqlite,
         memory=memory_tree,
         vector_store=vector_store,
-        graph_store=graph_store,
-        sync_manager=sync_manager,
         tools=tools,
         dispatcher=dispatcher,
         commander=commander,

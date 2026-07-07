@@ -17,20 +17,18 @@ Measured from the current worktree, excluding `node_modules`, `.venv`, runtime
 data, and build output:
 
 - Backend + `frontend/src` source/test files (`.py`, `.ts`, `.tsx`, `.css`):
-  47,857 lines.
+  44,660 lines.
 - Effective repository size across `backend`, `frontend/src`, `scripts`, and
-  `docs`: about 49,732 lines.
-- Backend tests: about 12,608 lines.
+  `docs`: about 46,519 lines.
+- Backend tests: about 12,632 lines.
 - Product/tooling source under backend + `frontend/src` + `scripts`, excluding
-  backend tests and docs: about 35,428 lines.
-- Current dirty/untracked count remains high: 198 dirty entries, including 106
-  tracked changed paths, 49 tracked deletions, and 96 untracked paths. Treat
-  every dirty path as suspect until it is either kept by an explicit product
-  boundary or removed.
+  backend tests and docs: about 34,750 lines.
+- Current worktree delta after the last checkpoint: 50 tracked changed paths,
+  16 tracked deletions, and 0 untracked source paths.
 
 High-concentration files and areas:
 
-- `backend/core/commander.py`: 1,787 lines after extracting local doc
+- `backend/core/commander.py`: 1,811 lines after extracting local doc
   shortcuts, static intent patterns, direct-turn execution, project checks,
   bounded fast research/news aggregation, local artifact execution, local
   artifact planning, deterministic local action planning, desktop document
@@ -59,11 +57,11 @@ High-concentration files and areas:
   detection, deferred-tool-offer detection, fallback text-only gating,
   action-verb detection, blind-batch detection, and legacy guardrail config
   mapping.
-- `backend/core/response_formatting.py`: 303 lines.  It owns LLM failure
+- `backend/core/response_formatting.py`: 289 lines.  It owns LLM failure
   replies, tool-observation fallback summaries, web-search synthesis, tool
   payload unwrapping, generic tool-result summaries, capability summaries, and
   assistant reply sanitizing.
-- `backend/core/prompting.py`: 295 lines.  It owns plan-first prompts,
+- `backend/core/prompting.py`: 301 lines.  It owns plan-first prompts,
   model-facing tool docs, phase guidance, stable/volatile agent prompts, recall
   text, legacy system prompt, and unsafe-recall filtering.
 - `backend/core/direct_turns.py`: 241 lines.  It owns deterministic direct
@@ -89,7 +87,7 @@ High-concentration files and areas:
   failure-recovery planning extraction and target-file hints.
 - `backend/core/text_parsing.py`: 25 lines.  It owns shared labeled-line
   parsing helpers so domain planning modules do not depend on each other.
-- `frontend/src/components/Chat/MessageList.tsx`: 545 lines after extracting
+- `frontend/src/components/Chat/MessageList.tsx`: 559 lines after extracting
   `TaskBrief`, `EvidenceChips`, `TaskDeliveryCard`, `TaskResultCards`,
   `TaskOutcomePanel`, `TaskEvidencePanel`, `MessageMetaBadges`,
   `InternalExecutionDetails`, and `taskResultUtils`.
@@ -100,15 +98,17 @@ High-concentration files and areas:
 - Removed unmounted frontend pages:
   `AutonomyPage`, `MicroTasksPage`, `SkillsPage`, `TracePage`: about 3,376
   lines before deletion.
-- Internal/debug API routes:
-  `autonomy_v2`, `skills`, `trace`, `crons`: about 899 lines after removing
-  unused channels/evolution/MCP/clarify and legacy autonomy HTTP wrappers.
-- `backend/autonomy` and `backend/skills`: about 6,151 lines after deleting
-  the old autonomy loop, burn review queue, and evolution reflector package.
+- Internal/debug API routes are gated behind explicit internal APIs. The old
+  channels/evolution/MCP/clarify wrappers and legacy autonomy HTTP surface
+  remain deleted.
+- `backend/agents`, `backend/gateway/channels`, `backend/memory/sync`,
+  `backend/memory/graph_store.py`, and `scripts/sync_all_services.py` have
+  been removed from the default kernel.
 
 Conclusion: the repository does not have 60k lines of proven product capability.
 It has a small product path surrounded by tests, docs, internal surfaces,
-the v2 MicroTask system, remaining skill/debug tooling, and unfinished WIP.
+the v2 MicroTask system, remaining skill/debug tooling, and WIP that must be
+kept behind explicit boundaries.
 
 ## 2. Product Core To Keep
 
@@ -255,6 +255,10 @@ stay out unless a current product path proves otherwise:
 - `backend/core/llm/base.py`
 - `backend/core/llm/claude_adapter.py`
 - `backend/memory/sync/connectors/*`
+- `backend/memory/sync/*`
+- `backend/memory/graph_store.py`
+- `backend/agents/*`
+- `backend/gateway/channels/*`
 - `backend/models/*`
 - `frontend/src/api/types.ts`
 - `frontend/src/components/Chat/ThinkingPanel.tsx`
@@ -324,7 +328,7 @@ rg -n "module_or_symbol_name" backend frontend/src scripts docs
   `read_audit`, `bump_view`, `get_record`, `all_records`, `forget`
 - Internal tool leakage from the normal Commander runtime prompt:
   `reflect`, `skill_manage`, `skill_list`, `skill_view`, `skill_backups`,
-  `skill_reload`, `local_agent_*`, `memory_reindex`, and `goals`
+  `skill_reload`, `memory_reindex`, and `goals`
 - Commander legacy dynamic skill path:
   - post-chat LLM reflection that proposed skills
   - repeated-failure auto skill creation

@@ -123,15 +123,16 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const sendFollowup = useChatStore((s) => s.send);
   const sending = useChatStore((s) => s.sending);
 
-  const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun);
+  const plainAnswerRun = message.role === "assistant" && isPlainAnswerRun(message.taskRun);
+  const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const hasPlan = !!message.plan && message.plan.intent !== "chat";
   const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
   const hasTaskContract = !!message.taskContract && message.taskContract.kind !== "chat" && !hasSpecificPlan && !hasTaskRun;
-  const hasTaskAssessment = !!message.taskAssessment;
+  const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message);
   const showPlanBadge = hasPlan && !hasTaskRun && !isCompactTaskReply(message.plan?.intent);
   const showTaskKindBadge = hasTaskContract && !hasTaskAssessment;
-  const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun;
+  const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
   const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
   const delivery = message.role === "assistant" ? buildTaskDelivery(message) : null;
@@ -140,7 +141,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const taskWork = message.role === "assistant" && !delivery && !codeChange && !research
     ? buildTaskWork(message)
     : null;
-  const compactReply = message.role === "assistant"
+  const compactReply = message.role === "assistant" && !plainAnswerRun
     ? buildCompactTaskReply(message, { delivery, codeChange, research, taskWork })
     : null;
   const showEvidencePanel =
@@ -441,6 +442,9 @@ function buildCompactTaskReply(
   if (cards.delivery) {
     return null;
   }
+  if (isPlainAnswerRun(message.taskRun)) {
+    return null;
+  }
   if (message.taskRun?.presentation) {
     return {
       title: message.taskRun.presentation.headline,
@@ -479,6 +483,16 @@ function buildCompactTaskReply(
     };
   }
   return null;
+}
+
+function isPlainAnswerRun(run?: ChatMessage["taskRun"]): boolean {
+  return Boolean(run && (run.status === "answered" || run.kind === "chat"));
+}
+
+function isPlainAnswerAssessment(message: ChatMessage): boolean {
+  if (!message.taskAssessment) return false;
+  const status = normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text);
+  return status === "answered";
 }
 
 function isCompactTaskReply(intent?: string): boolean {

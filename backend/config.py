@@ -39,20 +39,11 @@ _DEFAULTS: dict[str, object] = {
     "llm_api_key": "",
     "llm_fallbacks": "",
     "mcp_servers_json": "",
-    "skill_dirs": "",
     "max_sessions": 50,
     "session_context_tokens": 200000,
     "memory_auto_recall": True,
     "memory_max_results": 5,
     "memory_promotion_threshold": 0.8,
-    "telegram_bot_token": "",
-    "telegram_chat_id": "",
-    "whatsapp_bridge_url": "",
-    "whatsapp_bridge_token": "",
-    "slack_bot_token": "",
-    "slack_channel_id": "",
-    "local_agent_roots": [],
-    "local_agents_config": PROJECT_ROOT / "data" / "local_agents.json",
     "chroma_path": PROJECT_ROOT / "data" / "chroma",
     "database_url": "sqlite:///data/sqlite/agent.db",
     "redis_url": "redis://127.0.0.1:6379/0",
@@ -69,29 +60,20 @@ _ENV_MAP: dict[str, str] = {
     "llm_api_key": "LLM_API_KEY",
     "llm_fallbacks": "LLM_FALLBACKS",
     "mcp_servers_json": "MCP_SERVERS_JSON",
-    "skill_dirs": "SKILL_DIRS",
     "max_sessions": "MAX_SESSIONS",
     "session_context_tokens": "SESSION_CONTEXT_TOKENS",
     "memory_auto_recall": "MEMORY_AUTO_RECALL",
     "memory_max_results": "MEMORY_MAX_RESULTS",
     "memory_promotion_threshold": "MEMORY_PROMOTION_THRESHOLD",
-    "telegram_bot_token": "TELEGRAM_BOT_TOKEN",
-    "telegram_chat_id": "TELEGRAM_CHAT_ID",
-    "whatsapp_bridge_url": "WHATSAPP_BRIDGE_URL",
-    "whatsapp_bridge_token": "WHATSAPP_BRIDGE_TOKEN",
-    "slack_bot_token": "SLACK_BOT_TOKEN",
-    "slack_channel_id": "SLACK_CHANNEL_ID",
-    "local_agent_roots": "LOCAL_AGENT_ROOTS",
-    "local_agents_config": "LOCAL_AGENTS_CONFIG",
     "chroma_path": "CHROMA_PATH",
     "database_url": "DATABASE_URL",
     "redis_url": "REDIS_URL",
 }
 
-_LIST_FIELDS = frozenset({"backend_cors_origins", "local_agent_roots"})
-_PATH_FIELDS = frozenset({"project_root", "data_dir", "local_agents_config", "chroma_path"})
+_LIST_FIELDS = frozenset({"backend_cors_origins"})
+_PATH_FIELDS = frozenset({"project_root", "data_dir", "chroma_path"})
 _INT_FIELDS = frozenset({"backend_port"})
-_BOOL_FIELDS = frozenset({"skill_require_approval"})
+_BOOL_FIELDS = frozenset()
 
 
 # -- try pydantic-settings first -----------------------------------------------
@@ -109,32 +91,13 @@ try:
         llm_model: str = "llama3.1"
         llm_base_url: str = "http://127.0.0.1:11434"
         llm_api_key: str = ""
-        telegram_bot_token: str = ""
-        telegram_chat_id: str = ""
-        whatsapp_bridge_url: str = ""
-        whatsapp_bridge_token: str = ""
-        slack_bot_token: str = ""
-        slack_channel_id: str = ""
-        local_agent_roots: list[str] = []
-        local_agents_config: Path = _DEFAULTS["local_agents_config"]  # type: ignore[assignment]
         chroma_path: Path = _DEFAULTS["chroma_path"]  # type: ignore[assignment]
         database_url: str = "sqlite:///data/sqlite/agent.db"
         redis_url: str = "redis://127.0.0.1:6379/0"
-        # Hermes-style mode: when False, skills that pass the quality gate are
-        # auto-approved without manual review (only the quality gate decides).
-        # Set to True to require human approval before execution.
-        skill_require_approval: bool = False
 
         @field_validator("backend_cors_origins", mode="before")
         @classmethod
         def _parse_origins(cls, value):
-            if isinstance(value, str):
-                return _split_csv(value)
-            return value
-
-        @field_validator("local_agent_roots", mode="before")
-        @classmethod
-        def _parse_local_agent_roots(cls, value):
             if isinstance(value, str):
                 return _split_csv(value)
             return value

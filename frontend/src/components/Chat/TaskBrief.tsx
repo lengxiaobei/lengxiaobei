@@ -34,7 +34,7 @@ export function TaskBrief({
           className="task-brief-toggle"
           onClick={onToggleRaw}
         >
-          {rawOpen ? "收起原文" : "查看原文"}
+          {rawOpen ? "收起完整回复" : "查看完整回复"}
         </button>
       )}
     </div>

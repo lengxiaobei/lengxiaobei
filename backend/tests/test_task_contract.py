@@ -363,7 +363,20 @@ def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
     assert plan.intent == "code_engineer_task"
     assert plan.tool == "code_engineer"
     assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
+    assert "backend/core/task_run.py" in plan.args["target_files"]
+    assert "backend/core/prompting.py" in plan.args["target_files"]
     assert "用户原话" in plan.args["task"]
+
+
+def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources():
+    cmd = _make_commander()
+
+    plan = cmd._plan("把冷小北朝着工作搭子的方向更改，回复不要那么弱智")
+
+    assert plan.intent == "code_engineer_task"
+    assert "backend/core/commander.py" in plan.args["target_files"]
+    assert "backend/core/static_intents.py" in plan.args["target_files"]
+    assert "backend/core/task_run.py" in plan.args["target_files"]
 
 
 def test_planner_understands_pronoun_followup_for_current_ui():

@@ -450,7 +450,7 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
           <span>停止</span>
         </button>
       </div>
-      {taskContract && (
+      {taskContract && taskContract.kind !== "chat" && (
       <TaskProgressStrip
         contract={taskContract}
         assessment={taskAssessment}
@@ -510,7 +510,7 @@ function TaskProgressStrip({
   progress?: NonNullable<ChatMessage["streaming"]>["progress"];
   toolCount: number;
 }) {
-  if (!contract) return null;
+  if (!contract || contract.kind === "chat") return null;
   const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : streamTaskKindLabel(contract.kind));
   const sideLabel = streamProgressDetail(progress?.detail || contract.objective || "");
   return (

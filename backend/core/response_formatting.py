@@ -203,20 +203,6 @@ def summarize_tool_result(text: str, observation: dict[str, Any]) -> str:
     """Turn tool observations into chat-safe, human-readable replies."""
     if not observation.get("ok"):
         return f"执行失败：{observation.get('error', 'unknown error')}"
-    if observation.get("tool") == "local_agent_list":
-        agents = observation.get("result") or []
-        if not agents:
-            return (
-                "我已经打开本地 agent 接入层，但还没在默认目录里发现 agent。"
-                "可以通过 LOCAL_AGENT_ROOTS 或 data/local_agents.json 显式配置。"
-            )
-        lines = []
-        for agent in agents[:12]:
-            callable_label = "可直接调用" if agent.get("callable") else "已发现，待配置命令"
-            markers = ", ".join(agent.get("markers") or [])
-            lines.append(f"- {agent.get('name')} [{agent.get('id')}]：{callable_label}；{markers}")
-        suffix = "" if len(agents) <= 12 else f"\n另有 {len(agents) - 12} 个未展开。"
-        return "已接入本地 agent 发现层，当前发现：\n" + "\n".join(lines) + suffix
     if observation.get("tool") == "memory_search":
         results = observation.get("result") or []
         if not results:

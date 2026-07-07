@@ -1,4 +1,4 @@
-"""User-defined cron jobs — Hermes-parity scheduled tasks.
+"""User-defined cron jobs — scheduled local tasks.
 
 A user-defined cron is a `(prompt, schedule, delivery_target)` tuple
 where ``schedule`` is either:
@@ -7,8 +7,9 @@ where ``schedule`` is either:
 * ``cron_expr`` (str, classic 5-field crontab)  — fire on cron schedule
 
 The runtime scheduler runs each enabled cron; each run invokes
-`Commander.handle_message(prompt)` and (optionally) delivers the reply
-text via `send_message` to a target channel.
+`Commander.handle_message(prompt)` and can record the reply for the web
+client. External messaging targets were removed from the default kernel
+until they have a complete auth/UI/testing slice.
 
 Storage is a JSON file at `data/user_crons.json` to keep startup paths
 predictable and avoid schema migrations for the v1.  At backend startup
@@ -143,8 +144,8 @@ def validate(payload: dict, existing: list[dict[str, Any]] | None = None) -> dic
             raise ValueError(f"interval_seconds must be ≤ {_MAX_INTERVAL}")
 
     target = str(payload.get("target") or "web").lower()
-    if target not in {"web", "telegram", "whatsapp", "slack", "none"}:
-        raise ValueError(f"target must be one of web/telegram/whatsapp/slack/none, got {target}")
+    if target not in {"web", "none"}:
+        raise ValueError(f"target must be one of web/none, got {target}")
 
     cron_id = str(payload.get("id") or "").strip() or uuid.uuid4().hex[:10]
     if existing and any(c.get("id") == cron_id for c in existing):
@@ -178,7 +179,7 @@ def _make_runner(cron: dict[str, Any], commander: Any, send_msg: Callable[..., A
             reply = (result or {}).get("text") or ""
             delivery: dict[str, Any] | None = None
             target = cron.get("target") or "none"
-            if target not in ("none", "web") and reply:
+            if target == "web" and reply:
                 delivery = await send_msg(reply, target=target, chat_id=cron.get("target_chat_id"))
             outcome = {"ok": True, "reply_preview": reply[:160], "delivery": delivery}
         except Exception as exc:  # noqa: BLE001

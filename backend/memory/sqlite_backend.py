@@ -414,25 +414,10 @@ class SQLiteBackend:
                     created_at REAL NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_tool_traces_created ON tool_traces(created_at);
-                CREATE TABLE IF NOT EXISTS graph_edges (
-                    id TEXT PRIMARY KEY,
-                    source TEXT NOT NULL,
-                    relation TEXT NOT NULL,
-                    target TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    created_at REAL NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_graph_source ON graph_edges(source);
                 CREATE TABLE IF NOT EXISTS user_profile (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL,
                     updated_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS sync_status (
-                    service TEXT PRIMARY KEY,
-                    last_sync REAL,
-                    status TEXT NOT NULL,
-                    detail TEXT
                 );
                 -- Trace tables for agent observability (Phase 1)
                 CREATE TABLE IF NOT EXISTS agent_runs (
@@ -1075,36 +1060,6 @@ class SQLiteBackend:
             result.append(item)
         return result
 
-    def add_graph_edge(self, source: str, relation: str, target: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
-        edge_id = uuid.uuid4().hex
-        now = time.time()
-        with self.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO graph_edges (id, source, relation, target, metadata, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (edge_id, source, relation, target, json.dumps(metadata or {}), now),
-            )
-        return {"id": edge_id, "source": source, "relation": relation, "target": target, "metadata": metadata or {}, "created_at": now}
-
-    def graph_neighbors(self, entity: str, limit: int = 20) -> list[dict[str, Any]]:
-        with self.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT * FROM graph_edges
-                WHERE source=? OR target=?
-                ORDER BY created_at DESC LIMIT ?
-                """,
-                (entity, entity, limit),
-            ).fetchall()
-        result = []
-        for row in rows:
-            item = dict(row)
-            item["metadata"] = self._loads(item.get("metadata"), {})
-            result.append(item)
-        return result
-
     def get_user_profile(self, key: str) -> str | None:
         with self.connect() as conn:
             row = conn.execute("SELECT value FROM user_profile WHERE key=?", (key,)).fetchone()
@@ -1120,28 +1075,6 @@ class SQLiteBackend:
                 """,
                 (key, value, time.time()),
             )
-
-    def set_sync_status(self, service: str, status: str, detail: dict[str, Any] | None = None) -> None:
-        now = time.time()
-        with self.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO sync_status (service, last_sync, status, detail)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(service) DO UPDATE SET last_sync=excluded.last_sync, status=excluded.status, detail=excluded.detail
-                """,
-                (service, now, status, json.dumps(detail) if detail else None),
-            )
-
-    def list_sync_status(self) -> list[dict[str, Any]]:
-        with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM sync_status ORDER BY service").fetchall()
-        result = []
-        for row in rows:
-            item = dict(row)
-            item["detail"] = self._loads(item.get("detail"), item.get("detail"))
-            result.append(item)
-        return result
 
     def search_sessions(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """Search past conversation turns via FTS5 with bm25 ranking.

@@ -1,8 +1,7 @@
 """Shared runtime context for the YourAgent refactor.
 
 参考来源：
-- OpenClaw：把入口、会话、工具注册表和收束到一个 runtime boundary。
-- OpenHuman：把 memory tree / vector / graph / sync 作为长期记忆血脉挂入上下文。
+- OpenClaw：把入口、会话、工具注册表收束到一个 runtime boundary。
 - Hermes：把反思和 SKILL.md playbook 边界收束到明确的内部接口，避免散落全局状态。
 """
 
@@ -23,10 +22,8 @@ if False:  # TYPE_CHECKING
     from backend.core.session import SessionManager
     from backend.skills import SkillLibrary
     from backend.memory.curator import MemoryCurator
-    from backend.memory.graph_store import GraphStore
     from backend.memory.hooks import MemoryHooks
     from backend.memory.sqlite_backend import SQLiteBackend
-    from backend.memory.sync.manager import SyncManager
     from backend.memory.tree import MemoryTree
     from backend.memory.vector_store import VectorStore
     from backend.tools.mcp_client import MCPManager
@@ -56,8 +53,6 @@ class RuntimeContext:
     sqlite: SQLiteBackend
     memory: MemoryTree
     vector_store: VectorStore
-    graph_store: GraphStore
-    sync_manager: SyncManager
     tools: ToolRegistry
     dispatcher: Dispatcher
     commander: Commander

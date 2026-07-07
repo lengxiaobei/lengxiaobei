@@ -1,6 +1,6 @@
 """Memory tree API.
 
-参考来源：OpenHuman 的可编辑记忆树、语义检索、知识图谱和外部同步后的知识节点管理。
+参考来源：OpenHuman 的可编辑记忆树、语义检索和本地资料导入。
 """
 
 from __future__ import annotations
@@ -109,6 +109,39 @@ async def add_memory(payload: MemoryNodeInput, rt=Depends(runtime)) -> dict:
     return {"status": "success", "node": _strip_heavy(node)}
 
 
+@router.post("/import")
+async def import_memory(payload: dict, rt=Depends(runtime)) -> dict:
+    """Import pasted local text into the memory tree.
+
+    This replaces the old SyncManager route for the only product-backed
+    use case: pasting material in the Memory page. External sync
+    connectors are not part of the default execution kernel.
+    """
+    if not isinstance(payload, dict):
+        return {"status": "error", "error": "body must be a JSON object", "created": 0}
+    service = str(payload.get("service") or "manual").strip() or "manual"
+    raw_items = payload.get("items")
+    if raw_items is None:
+        raw_items = [payload.get("content")] if payload.get("content") else []
+    if not isinstance(raw_items, list):
+        raw_items = [raw_items]
+
+    texts = [str(item).strip() for item in raw_items if str(item or "").strip()]
+    if not texts:
+        return {"status": "error", "error": "content or items is required", "created": 0}
+
+    nodes = []
+    for text in texts:
+        node = rt.memory.add_node(
+            content=text,
+            node_type="knowledge",
+            metadata={"source": "import", "service": service},
+        )
+        rt.vector_store.index_node(node)
+        nodes.append(_strip_heavy(node))
+    return {"status": "success", "ok": True, "created": len(nodes), "nodes": nodes}
+
+
 @router.get("/tree")
 async def memory_tree(
     root_id: str | None = None,
@@ -168,52 +201,6 @@ async def update_memory(node_id: str, payload: dict, rt=Depends(runtime)) -> dic
 @router.delete("/{node_id}")
 async def delete_memory(node_id: str, rt=Depends(runtime)) -> dict:
     return {"status": "success" if rt.memory.delete_node(node_id) else "not_found"}
-
-
-@router.post("/graph/edge")
-async def add_edge(payload: dict, rt=Depends(runtime)) -> dict:
-    """Persist a directed edge between two memory entities.
-
-    Required body: ``{"source": "...", "target": "..."}``.  Optional:
-    ``relation`` (defaults to ``related_to``) and ``metadata``.  Returns
-    400 with a useful message on missing fields instead of a 500.
-    """
-    if not isinstance(payload, dict):
-        return _bad("body must be a JSON object")
-    source = payload.get("source") or payload.get("src")
-    target = payload.get("target") or payload.get("dst")
-    if not source or not target:
-        return _bad("source and target are required")
-    relation = str(payload.get("relation") or "related_to")
-    metadata = payload.get("metadata") or {}
-    if not isinstance(metadata, dict):
-        return _bad("metadata must be an object")
-    edge = rt.graph_store.add_edge(str(source), relation, str(target), **metadata)
-    return {"status": "success", "edge": edge}
-
-
-def _bad(message: str) -> dict:
-    """Helper for shape-validation failures so the route returns a 200 with
-    ``status='error'`` rather than a 500 traceback."""
-    return {"status": "error", "error": message}
-
-
-@router.get("/graph/{entity}")
-async def neighbors(entity: str, limit: int = 100, rt=Depends(runtime)) -> dict:
-    return {"items": rt.graph_store.neighbors(entity, limit=limit)}
-
-
-@router.post("/sync/import")
-async def import_sync(payload: dict, rt=Depends(runtime)) -> dict:
-    service = str(payload.get("service") or "manual")
-    items = [str(item) for item in payload.get("items") or ([payload.get("content")] if payload.get("content") else [])]
-    rt.sync_manager.register_inline(service, items)
-    return await rt.sync_manager.run_once(service)
-
-
-@router.get("/sync/status")
-async def sync_status(rt=Depends(runtime)) -> dict:
-    return rt.sync_manager.status()
 
 
 # ── Curator (memory housekeeping) ───────────────────────────────

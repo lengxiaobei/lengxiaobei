@@ -97,7 +97,6 @@ def test_agent_loop_keeps_internal_registry_tools_out_of_chat_prompt():
                 {"name": "skill_manage", "callable": "_skill_manage"},
                 {"name": "skill_list", "callable": "_skill_list"},
                 {"name": "skill_view", "callable": "_skill_view"},
-                {"name": "local_agent_run", "callable": "_local_agent_run"},
                 {"name": "memory_reindex", "callable": "_memory_reindex"},
                 {"name": "filesystem_read", "callable": "read"},
             ]
@@ -110,7 +109,6 @@ def test_agent_loop_keeps_internal_registry_tools_out_of_chat_prompt():
         "skill_manage",
         "skill_list",
         "skill_view",
-        "local_agent_run",
         "memory_reindex",
     ):
         assert internal not in cmd.tools

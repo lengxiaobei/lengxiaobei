@@ -2,7 +2,7 @@
 
 Covers small but high-traffic surfaces that previously hid real bugs:
   - cron lifecycle (create / list / get / pause / resume / run / delete)
-  - graph/edge validation (200-with-error vs 500)
+  - pasted memory import
   - session multi-turn persistence
   - skill_manage create + edit + restore + delete + audit log
 """
@@ -19,8 +19,9 @@ from backend.gateway.server import create_app
 
 
 @pytest.fixture(scope="module")
-def client():
-    app = create_app(include_internal_apis=True)
+def client(tmp_path_factory):
+    root = tmp_path_factory.mktemp("api-integration-root")
+    app = create_app(include_internal_apis=True, project_root=root, data_dir=root / "data")
     with TestClient(app) as c:
         yield c
 
@@ -59,25 +60,27 @@ def test_cron_lifecycle(client):
         client.delete(f"/api/crons/{cid}")
 
 
-# ── graph/edge ──────────────────────────────────────────────
+# ── memory import ───────────────────────────────────────────
 
 
-def test_graph_edge_rejects_missing_fields_with_200(client):
-    """Used to 500-KeyError; now returns a structured business error."""
-    r = client.post("/api/memory/graph/edge", json={"only_src": "a"})
+def test_memory_import_rejects_empty_payload(client):
+    r = client.post("/api/memory/import", json={"service": "pytest"})
     assert r.status_code == 200
     body = r.json()
     assert body.get("status") == "error"
-    assert "required" in body.get("error", "")
+    assert body.get("created") == 0
 
 
-def test_graph_edge_accepts_src_alias(client):
+def test_memory_import_creates_searchable_node(client):
     r = client.post(
-        "/api/memory/graph/edge",
-        json={"src": "alpha", "dst": "beta", "relation": "near"},
+        "/api/memory/import",
+        json={"service": "pytest", "content": "pytest imported memory marker"},
     )
     assert r.status_code == 200
-    assert r.json().get("status") == "success"
+    body = r.json()
+    assert body.get("status") == "success"
+    assert body.get("created") == 1
+    assert body.get("nodes", [{}])[0].get("metadata", {}).get("service") == "pytest"
 
 
 # ── sessions multi-turn ─────────────────────────────────────

@@ -347,6 +347,18 @@ def test_ping_uses_deterministic_greeting_reply():
     assert commander._greeting_reply().startswith("在，我是冷小北")
 
 
+def test_reply_quality_feedback_uses_grounded_work_partner_reply():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    plan = commander._plan("我很无语，你回复全都驴唇不对马嘴")
+    reply = commander._reply_quality_feedback_reply()
+
+    assert plan.intent == "reply_quality_feedback"
+    assert plan.intent in DETERMINISTIC_INTENTS
+    assert "工作搭子" in reply
+    assert "证据" in reply
+    assert "先接住问题" in reply
+
+
 def test_terminal_interaction_clarification_uses_recent_context():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 

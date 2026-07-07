@@ -102,7 +102,7 @@ async def update_cron(cron_id: str, payload: dict, rt=Depends(runtime)) -> dict:
         schedulable_changed = True
     if "target" in payload:
         t = str(payload["target"]).lower()
-        if t not in {"web", "telegram", "whatsapp", "slack", "none"}:
+        if t not in {"web", "none"}:
             raise HTTPException(status_code=422, detail=f"invalid target: {t}")
         target["target"] = t
         schedulable_changed = True

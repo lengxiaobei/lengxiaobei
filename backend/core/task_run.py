@@ -16,6 +16,7 @@ from typing import Any, Literal
 TaskRunStatus = Literal[
     "planned",
     "running",
+    "answered",
     "completed",
     "completed_unverified",
     "blocked",
@@ -252,6 +253,8 @@ def _evidence_dict(value: Any) -> dict[str, list[str]]:
 
 
 def _task_run_status(status: str, productive: bool) -> TaskRunStatus:
+    if status == "answered":
+        return "answered" if productive else "blocked"
     if status in {"completed", "completed_unverified", "blocked", "failed", "cancelled"}:
         return status  # type: ignore[return-value]
     if status in {"stalled", "incomplete"}:
@@ -357,7 +360,9 @@ def _task_verification(
     assessment_reason: str,
     checks: list[str],
     failures: list[str],
-) -> TaskVerification:
+) -> TaskVerification | None:
+    if run_status == "answered":
+        return None
     if checks and failures:
         return TaskVerification(
             status="warning",
@@ -424,6 +429,8 @@ def _task_next_actions(
     failures: list[str],
     verification_checks: list[str],
 ) -> list[dict[str, str]]:
+    if status == "answered":
+        return []
     primary = next((item for item in artifacts if item.kind not in {"image", "launcher"}), None)
     launcher = next((item for item in artifacts if item.kind == "launcher"), None)
     image = next((item for item in artifacts if item.kind == "image"), None)
@@ -472,6 +479,8 @@ def _presentation_tone(
     verification: TaskVerification | None,
     failure: TaskFailure | None,
 ) -> str:
+    if status == "answered":
+        return "ok"
     if status in {"blocked", "failed", "cancelled"}:
         return "error"
     if failure or status == "completed_unverified":
@@ -484,6 +493,8 @@ def _presentation_tone(
 
 
 def _presentation_headline(run: TaskRun, tone: str) -> str:
+    if run.status == "answered" or run.kind == "chat":
+        return "已回答"
     if run.kind == "local_artifact":
         label = _primary_artifact_label(run.artifacts)
         if tone == "ok":
@@ -504,13 +515,15 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
             return "资料结果待确认"
         return "资料任务没跑通"
     if tone == "ok":
-        return "这轮已经动手处理"
+        return "任务处理完成"
     if tone == "warn":
-        return "这轮已执行，但还没闭环"
-    return "这轮没跑通"
+        return "任务已执行，待确认"
+    return "任务没跑通"
 
 
 def _presentation_detail(run: TaskRun) -> str:
+    if run.status == "answered" or run.kind == "chat":
+        return run.user_result[:120] if run.user_result else ""
     if run.failure:
         return run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。"
     if run.verification:
@@ -549,6 +562,8 @@ def _presentation_artifacts(artifacts: list[TaskArtifact]) -> list[str]:
 
 
 def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
+    if run.status == "answered" or run.kind == "chat":
+        return None
     actions = run.next_actions
     needs_verification = (
         run.status != "completed"
@@ -579,6 +594,8 @@ def _primary_artifact_label(artifacts: list[TaskArtifact]) -> str:
 
 
 def _status_label(status: TaskRunStatus, verification: TaskVerification | None) -> str:
+    if status == "answered":
+        return "已回答"
     if status == "completed" and verification and verification.status == "passed":
         return "已完成并检查"
     if status == "completed":
@@ -600,6 +617,7 @@ def _progress_label(status: TaskRunStatus) -> str:
     labels: dict[str, str] = {
         "planned": "准备开始",
         "running": "正在处理",
+        "answered": "已回答",
         "completed": "处理完成",
         "completed_unverified": "等待检查",
         "blocked": "需要下一步",

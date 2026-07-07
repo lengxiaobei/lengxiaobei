@@ -10,14 +10,15 @@ from backend.gateway.server import create_app
 
 
 @pytest.fixture(scope="module")
-def client():
-    app = create_app(include_internal_apis=True)
+def client(tmp_path_factory):
+    root = tmp_path_factory.mktemp("api-error-root")
+    app = create_app(include_internal_apis=True, project_root=root, data_dir=root / "data")
     with TestClient(app) as c:
         yield c
 
 
-def test_internal_routes_are_hidden_by_default():
-    app = create_app()
+def test_internal_routes_are_hidden_by_default(tmp_path):
+    app = create_app(project_root=tmp_path, data_dir=tmp_path / "data")
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
         assert c.get("/api/skills/does-not-exist-12345").status_code == 404
@@ -32,8 +33,12 @@ def test_internal_routes_are_hidden_by_default():
         assert "/api/conversations" in api_index["routes"]
 
 
-def test_internal_routes_expose_microtask_not_legacy_autonomy():
-    app = create_app(include_internal_apis=True)
+def test_internal_routes_expose_microtask_not_legacy_autonomy(tmp_path):
+    app = create_app(
+        include_internal_apis=True,
+        project_root=tmp_path,
+        data_dir=tmp_path / "data",
+    )
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
         api_index = c.get("/api").json()

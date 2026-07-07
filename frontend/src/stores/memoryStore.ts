@@ -108,7 +108,7 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
   },
   importText: async (service, content) => {
     const apiBase = useSystemStore.getState().apiBase;
-    const payload = await apiJson<unknown>("/api/memory/sync/import", {
+    const payload = await apiJson<unknown>("/api/memory/import", {
       method: "POST",
       body: JSON.stringify({ service, content })
     }, apiBase);

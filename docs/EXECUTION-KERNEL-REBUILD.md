@@ -50,22 +50,23 @@ unless they improve a verified execution loop.
 The current worktree is intentionally dirty and must not be treated as a clean
 baseline. At the time of this design gate:
 
-- `git status --short | wc -l` reports 198 dirty entries.
-- `git diff --name-only | wc -l` reports 106 tracked changed paths.
-- `git ls-files --deleted | wc -l` reports 49 tracked deletions.
-- `git ls-files --others --exclude-standard | wc -l` reports 96 untracked
-  paths.
+- `git status --short | wc -l` reports 50 dirty entries after the latest
+  backend pruning pass.
+- `git diff --name-only | wc -l` reports 50 tracked changed paths.
+- `git ls-files --deleted | wc -l` reports 16 tracked deletions.
+- `git ls-files --others --exclude-standard | wc -l` reports 0 untracked
+  source paths.
 - Effective repository size, excluding `.venv`, `node_modules`, runtime data,
-  and build output: about 49,732 lines across `backend`, `frontend/src`,
+  and build output: about 46,519 lines across `backend`, `frontend/src`,
   `scripts`, and `docs`.
-- Product/source code excluding backend tests and docs: about 35,428 lines.
-- Backend tests: about 12,608 lines.
+- Product/source code excluding backend tests and docs: about 34,750 lines.
+- Backend tests: about 12,632 lines.
 - Current oversized files:
-  - `backend/core/commander.py`: 1,787 lines after the first executor,
+  - `backend/core/commander.py`: 1,811 lines after the first executor,
     planning-parser, direct-turn formatting, prompt-construction,
     response-formatting, loop-guardrail, autonomy-reporting, and tool-calling
     extractions, plus task-feedback and intent-router extractions.
-  - `frontend/src/components/Chat/MessageList.tsx`: 545 lines after the
+  - `frontend/src/components/Chat/MessageList.tsx`: 559 lines after the
     presentation-component extractions.
   - `frontend/src/pages/MemoryPage.tsx`: 815 lines after personal memory
     editing and conversation search; keep it as product surface, then split
@@ -75,12 +76,16 @@ baseline. At the time of this design gate:
 - Memory page has been partially de-technicalized: no raw sync JSON, no raw
   session id/rank display, no prompt preview, no match percentage/keyword
   leakage, and no tree/node wording in ordinary labels.
-- Confirmed generated/runtime clutter removed in this pass: source
-  `__pycache__`, `frontend/dist`, empty runtime directories, and
-  `data/skills/.backups/e2e_*` test backups.
+- Confirmed generated/runtime clutter removed or isolated in this pass:
+  source `__pycache__`, `frontend/dist`, empty runtime directories,
+  `data/skills/.backups/e2e_*` test backups, and real `data/skills`
+  pollution from API integration tests.
 - Removed unused internal HTTP wrappers for channels, evolution, MCP, and
   clarify; also removed the no-UI-loop `clarify` tool and legacy YAML/JSON
   skill artifacts.
+- Removed the default-runtime external agent, channel adapter, graph-store,
+  and sync-manager shells. Pasted memory import now writes directly through
+  `/api/memory/import`.
 - The FastAPI gateway mounts product APIs by default. Internal/debug routers
   require `ENABLE_INTERNAL_APIS=1`.
 
@@ -96,7 +101,7 @@ These pieces contain useful work and should be folded into the new kernel:
   - Per-request progress event channel.
 - `backend/tools/registry.py`
   - Existing local tool registry: filesystem, shell, browser, web, memory,
-    skills, local agents, and code engineering.
+    skills and code engineering.
 - `backend/core/llm/router.py`
   - Multi-provider routing and usable-provider/model selection.
 - `backend/api/routes/local_actions.py`
@@ -157,6 +162,10 @@ Verified keep-deleted candidates:
 - `backend/core/llm/claude_adapter.py`
 - `backend/models/*`
 - `backend/memory/sync/connectors/*`
+- `backend/memory/sync/*`
+- `backend/memory/graph_store.py`
+- `backend/agents/*`
+- `backend/gateway/channels/*`
 - `frontend/src/pages/AutonomyPage.tsx`
 - `frontend/src/pages/SkillsPage.tsx`
 - `frontend/src/pages/TracePage.tsx`

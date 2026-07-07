@@ -50,6 +50,39 @@ def _check_gateway_restart(compact: str, norm: str) -> bool:
     return gateway and restart
 
 
+def _check_reply_quality_feedback(compact: str, norm: str) -> bool:
+    direct_markers = (
+        "驴唇不对马嘴",
+        "答非所问",
+        "回复不对",
+        "回复有问题",
+        "回复很奇怪",
+        "回复太怪",
+        "回复弱智",
+        "很弱智",
+        "太弱智",
+        "我很无语",
+        "很无语",
+        "离谱",
+        "你没听懂",
+        "你在说什么",
+        "不是我要的",
+        "不要解释",
+        "别解释",
+        "普通聊天都要证据",
+        "不需要证据",
+        "不要证据",
+        "不是聊天能力",
+        "工作搭子",
+        "工作达子",
+    )
+    if any(marker in compact for marker in direct_markers):
+        return True
+    short_negative = compact in {"不对", "不对啊", "错了", "扯淡", "无语", "离谱了"}
+    addressed_to_agent = any(marker in compact for marker in ("你", "冷小北", "回复", "回答"))
+    return short_negative or (addressed_to_agent and any(marker in compact for marker in ("奇怪", "敷衍", "没用")))
+
+
 def _check_capability_question(compact: str, norm: str) -> bool:
     return any(keyword in compact for keyword in (
         "你能做什么",
@@ -149,6 +182,7 @@ def _check_greeting(compact: str, norm: str) -> bool:
 
 
 STATIC_INTENT_TABLE: list[IntentPattern] = [
+    ("reply_quality_feedback", None, "用户反馈回复质量或搭子感不对", _check_reply_quality_feedback),
     ("greeting", None, "简单问候或闲聊", _check_greeting),
     ("capability", None, "用户询问冷小北能做什么", _check_capability_question),
     ("self_activity", None, "用户询问冷小北近期活动和自我状态", _check_self_activity),

@@ -187,6 +187,30 @@ def test_handle_message_chat_enters_llm_loop():
     result = asyncio.run(cmd.handle_message("随便聊点技术"))
     assert result["plan"]["intent"] == "chat"
     assert result["iterations"] >= 1
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
+
+
+def test_handle_message_greeting_does_not_surface_task_metadata():
+    cmd = _make_commander()
+    result = asyncio.run(cmd.handle_message("你好"))
+
+    assert result["plan"]["intent"] == "greeting"
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
+
+
+def test_handle_message_reply_quality_feedback_stays_plain():
+    cmd = _make_commander()
+    result = asyncio.run(cmd.handle_message("回复全都驴唇不对马嘴"))
+
+    assert result["plan"]["intent"] == "reply_quality_feedback"
+    assert "工作搭子" in result["text"]
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
 
 
 def test_handle_message_memory_search_enters_llm_loop():

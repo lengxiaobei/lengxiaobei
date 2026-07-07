@@ -89,7 +89,7 @@ class LLMCallFailedError(Exception):
 DETERMINISTIC_INTENTS = {
     "greeting", "capability", "self_capability", "self_activity",
     "terminal_interaction", "ui_optimization", "reference_gap",
-    "model_info", "gateway_restart", "local_agents",
+    "model_info", "gateway_restart", "reply_quality_feedback",
 }
 
 
@@ -200,12 +200,15 @@ class Commander:
         # 3. Intent routing
         plan = self._plan(text, session_context=session_context)
         task_contract = infer_task_contract(text)
-        emit_stream_event("turn.contract", task_contract.as_dict())
-        self._emit_task_progress(plan, "planned")
+        stream_task_metadata = self._should_stream_task_metadata(plan, task_contract)
+        if stream_task_metadata:
+            emit_stream_event("turn.contract", task_contract.as_dict())
+            self._emit_task_progress(plan, "planned")
 
         # 4. Dispatch
         tool_obs: list[dict[str, Any]] = []
-        self._emit_task_progress(plan, "executing")
+        if stream_task_metadata:
+            self._emit_task_progress(plan, "executing")
         if plan.intent in DETERMINISTIC_INTENTS:
             # Truly static intents get deterministic replies without LLM
             reply, observation = await self._deterministic_dispatch(plan, text, recall, session_context)
@@ -294,7 +297,8 @@ class Commander:
             )
             observation = None
 
-        self._emit_task_progress(plan, "verifying")
+        if stream_task_metadata:
+            self._emit_task_progress(plan, "verifying")
         reply = self._sanitize_assistant_reply(reply, text)
         all_observations = (
             tool_obs
@@ -325,6 +329,14 @@ class Commander:
                 "iterations": iterations,
             },
         )
+        expose_task_metadata = self._should_expose_task_metadata(
+            plan,
+            assessment_contract,
+            task_assessment,
+        )
+        public_task_contract = assessment_contract.as_dict() if expose_task_metadata else None
+        public_task_assessment = task_assessment.as_dict() if expose_task_metadata else None
+        public_task_run = task_run.to_public_dict() if expose_task_metadata else None
 
         # 6. Write assistant reply to memory
         self.memory.add_node(
@@ -348,21 +360,23 @@ class Commander:
         reflection = await self._post_interaction_reflect(
             text, reply, plan, all_observations, extracted_facts,
         )
-        emit_stream_event("turn.assessment", task_assessment.as_dict())
-        emit_stream_event("turn.task_run", task_run.to_public_dict())
-        self._emit_task_progress(
-            plan,
-            "done",
-            status=str(task_assessment.status or ""),
-        )
+        if expose_task_metadata:
+            emit_stream_event("turn.assessment", task_assessment.as_dict())
+            emit_stream_event("turn.task_run", task_run.to_public_dict())
+        if stream_task_metadata:
+            self._emit_task_progress(
+                plan,
+                "done",
+                status=str(task_assessment.status or ""),
+            )
 
         elapsed_ms = (time.time() - started) * 1000
         return {
             "text": reply,
             "plan": asdict(plan),
-            "task_contract": assessment_contract.as_dict(),
-            "task_assessment": task_assessment.as_dict(),
-            "task_run": task_run.to_public_dict(),
+            "task_contract": public_task_contract,
+            "task_assessment": public_task_assessment,
+            "task_run": public_task_run,
             "observation": observation,
             "recall": recall,
             "tool_calls": tool_calls,
@@ -375,6 +389,27 @@ class Commander:
             # show which skill (if any) helped shape the answer.
             "skill_hits": [s.name for s in self._matched_skills],
         }
+
+    @staticmethod
+    def _should_stream_task_metadata(plan: TaskPlan, contract: TaskContract) -> bool:
+        """Only foreground work should get task progress in the chat UI."""
+        if plan.intent in DETERMINISTIC_INTENTS:
+            return False
+        return bool(plan.intent != "chat" and contract.requires_tools)
+
+    @staticmethod
+    def _should_expose_task_metadata(
+        plan: TaskPlan,
+        contract: TaskContract,
+        assessment: Any,
+    ) -> bool:
+        """Hide internal task bookkeeping for ordinary conversational turns."""
+        status = str(getattr(assessment, "status", "") or "")
+        if plan.intent in DETERMINISTIC_INTENTS:
+            return False
+        if contract.kind == "chat" and status == "answered":
+            return False
+        return True
 
     @staticmethod
     def _assessment_contract_for_plan(plan: TaskPlan, contract: TaskContract) -> TaskContract:
@@ -443,6 +478,8 @@ class Commander:
             reply = self._model_info_reply()
         elif plan.intent == "gateway_restart":
             reply = self._gateway_restart_reply()
+        elif plan.intent == "reply_quality_feedback":
+            reply = self._reply_quality_feedback_reply()
         else:
             # Should not reach here — all non-deterministic intents go to LLM loop
             reply = self._greeting_reply()
@@ -1626,21 +1663,30 @@ class Commander:
             "当前冷小北运行时还不能直接写源码；如果由 Codex 开发代理执行，就可以直接修改这些文件、运行检查并重启前端。"
         )
 
+    def _reply_quality_feedback_reply(self) -> str:
+        return (
+            "你说得对，刚才那种答法不是工作搭子的状态。\n\n"
+            "我应该先判断你真正要解决什么：能动手就直接查、改、跑验证；不能动手就说清楚卡点。"
+            "普通聊天不该强行塞“证据”“原文”“已处理”这些任务话术。"
+            "你继续把问题丢过来，我会按这个标准接：先接住问题，再给可执行的下一步。"
+        )
+
     def _reference_gap_reply(self) -> str:
         return (
             "对标 OpenClaw、Hermes、OpenHuman 的能力类型，我现在是一个本地优先的骨架实现。"
             "它们只作为参照，目标是把能力长在冷小北自己身上，不是接入或遥控它们。\n\n"
-            "通道与工具方向还缺：真实多渠道生产级接入、完整 Channel 生命周期管理、复杂任务规划、"
-            "可写/可执行工具沙箱、权限审批流、工具市场和更细的 trace 可视化。目前 Telegram、WhatsApp、Slack、"
-            "Playwright Browser 都是可选适配边界，运行时默认只开放读文件和只读 Shell。\n\n"
-            "记忆连续性方向还缺：大规模 Sync Connectors 的真实授权同步、稳定的增量同步和冲突处理、"
-            "更成熟的 MemoryTree 人工编辑体验、实体抽取、时间线、知识图谱推理和长期画像演化。现在已有 SQLite 记忆树、"
-            "VectorStore fallback、GraphStore 边界和同步管理框架，但深度还需要补。\n\n"
+            "通道与工具方向还缺：复杂任务规划、"
+            "可写/可执行工具沙箱、权限审批流、工具市场和更细的 trace 可视化。"
+            "默认内核只保留 Web 入口、本地文件/命令/浏览器工具和本地消息投递；"
+            "Telegram、WhatsApp、Slack 和外部 agent 接入已从默认运行时移除。\n\n"
+            "记忆连续性方向还缺：更成熟的 MemoryTree 人工编辑体验、实体抽取、"
+            "时间线、长期画像演化和可验证资料导入。现在已有 SQLite 记忆树、"
+            "VectorStore fallback 和本地粘贴导入；GraphStore/SyncManager 这类薄壳已移除。\n\n"
             "自改进方向还缺：从真实失败生成 FailureEvent、归因到任务模型/执行器/验证器/UI 层、"
             "自动补回归测试、做小补丁并验证。旧的自动生成技能链路已经移除，"
             "当前只保留 SKILL.md playbook 和轨迹反思记录。\n\n"
             "最关键的下一步，我建议按顺序补三件事：1. 审核型 patch/write 工具；2. 技能验证与回滚；"
-            "3. 真实同步连接器和记忆图谱可视化。这样冷小北会从'能记、能反思'进一步走向'能安全改、能验证、能积累'。"
+            "3. 真实资料导入验证和长期画像演化。这样冷小北会从'能记、能反思'进一步走向'能安全改、能验证、能积累'。"
         )
 
     def _capability_reply(self) -> str:
