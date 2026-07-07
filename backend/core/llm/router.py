@@ -642,8 +642,11 @@ async def chat(
 def _local_fallback(prompt: str, reason: str) -> str:
     compact = "".join(prompt.split())
     if compact in {"你好", "您好", "hello", "hi"}:
-        return "你好，我是冷小北。模型服务暂时没有连上，但我还在。"
-    return f"模型服务暂时不可用：{reason}"
+        return "在。现在模型后端没接上，我不能假装已经思考过；你可以先让我检查本地项目、读文件或跑命令。"
+    return (
+        "这轮没拿到模型回复，所以我不能可靠地展开判断。"
+        f"阻塞点：{reason}"
+    )
 
 
 def _resolve_protocol(provider: str) -> str:

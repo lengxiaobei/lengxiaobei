@@ -14,27 +14,34 @@ def format_llm_failure_reply(reason: str, message: str) -> str:
     settings = get_settings()
     provider = settings.llm_provider
     model = settings.llm_model
+    current = f"`{provider}/{model}`"
     if reason == "auth":
         return (
-            f"模型认证失败：当前配置 `{provider}/{model}` 的 API key 无效或已过期。"
-            "请更新 `.env` 里的 `LLM_API_KEY`，或者切换到已经实测可用的模型配置。"
+            f"这轮没法继续：当前模型 {current} 认证没通过。"
+            "要恢复：更新 `.env` 里的 `LLM_API_KEY`，或切到一个已经能调用成功的模型配置。"
         )
     if reason == "billing":
         return (
-            f"模型账户不可用：`{provider}/{model}` 可能余额不足、套餐过期或额度耗尽。"
-            "请检查服务商后台后再重试。"
+            f"这轮没法继续：当前模型 {current} 的账号额度不可用。"
+            "要恢复：确认余额/套餐/额度，或者先切到另一个可用 provider。"
         )
     if reason == "model_not_found":
         return (
-            f"模型不存在或无权限访问：当前配置是 `{provider}/{model}`。"
-            "请确认模型名和 base URL 是否匹配。"
+            f"这轮没法继续：当前模型配置 {current} 不存在或没有权限。"
+            "要恢复：核对模型名、base URL 和这个 key 的模型权限。"
         )
     if reason == "rate_limit":
-        return f"模型服务限流：`{provider}/{model}` 当前请求过多，请稍后重试。"
+        return (
+            f"这轮没法继续：当前模型 {current} 被限流。"
+            "要恢复：等限流窗口过去，或临时切到备用 provider。"
+        )
     if reason == "context_overflow":
-        return "上下文太长，模型拒绝了这次请求。可以缩短输入或新建会话后再试。"
-    detail = f"（{message[:160]}）" if message else ""
-    return f"模型调用失败：`{provider}/{model}` 暂时不可用{detail}"
+        return (
+            "这轮没法继续：上下文太长，模型拒绝处理。"
+            "要恢复：开一个新会话，或把输入拆成更小的一段再让我处理。"
+        )
+    detail = f"阻塞点：{message[:160]}" if message else "阻塞点：模型后端没有返回可用结果。"
+    return f"这轮没法继续：当前模型 {current} 调用失败。{detail}"
 
 
 def fallback_reply_from_tool_observations(

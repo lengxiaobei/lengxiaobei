@@ -669,6 +669,7 @@ def _reply_indicates_blocked(text: str) -> bool:
         "被标记为 stalled",
         "任务被标记为 stalled",
         "没有把结果综合成最终答案",
+        "没有把结果收成一句可交付的结论",
     )
     return any(marker in text for marker in markers)
 

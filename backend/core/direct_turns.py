@@ -94,7 +94,11 @@ def format_local_doc_reply(
     """
     _ = user_text
     if not isinstance(observation, dict):
-        return f"读 {label}({path}) 失败：返回结果非 dict。"
+        return (
+            f"读「{label}」没成功。\n"
+            f"- 路径：{path}\n"
+            f"- 原因：文件工具返回格式异常（{type(observation).__name__}）"
+        )
 
     payload: Any = observation.get("result", observation)
 
@@ -106,16 +110,21 @@ def format_local_doc_reply(
     if isinstance(payload, dict):
         if payload.get("error"):
             return (
-                f"读「{label}」失败：{payload['error']}\n"
-                f"路径：{path}。"
-                "如果文件不存在或权限不足,告诉我换路径或改读其它文档。"
+                f"读「{label}」没成功。\n"
+                f"- 路径：{path}\n"
+                f"- 原因：{payload['error']}\n"
+                "可以继续：给我一个可读路径，或让我先列目录确认文件名。"
             )
         content = payload.get("content", "")
         if not content:
             return f"「{label}」({path}) 是空文件。"
         return render_local_doc_body(label, path, content)
 
-    return f"读 {label}({path}) 失败：返回结果类型未知（{type(payload).__name__}）。"
+    return (
+        f"读「{label}」没成功。\n"
+        f"- 路径：{path}\n"
+        f"- 原因：文件工具返回了无法解析的内容类型（{type(payload).__name__}）"
+    )
 
 
 def render_local_doc_body(label: str, path: str, content: str) -> str:
@@ -135,8 +144,9 @@ def format_direct_shell_reply(command: str, observation: dict[str, Any]) -> str:
 
     if observation.get("ok") is False and observation.get("error"):
         return (
-            f"命令执行失败：`{command}`\n\n"
-            f"错误：{observation['error']}"
+            "这条命令没发出去。\n"
+            f"- 命令：`{command}`\n"
+            f"- 原因：{observation['error']}"
         )
 
     payload: Any = observation.get("result", observation)

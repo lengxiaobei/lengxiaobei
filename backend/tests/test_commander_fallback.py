@@ -1,7 +1,9 @@
 import asyncio
 
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
+from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
 from backend.core.llm.ollama import local_fallback
+from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core.task_contract import infer_task_contract
 
 
@@ -67,6 +69,15 @@ def test_local_fallback_is_human_facing():
     assert "系统上下文" not in reply
     assert "Connection refused" not in reply
     assert "模型服务暂时" not in reply
+    assert "假装" in reply
+    assert "本地项目" in reply
+
+
+def test_router_local_fallback_matches_work_partner_tone():
+    reply = router_local_fallback("你好", "connection refused")
+
+    assert "模型服务暂时" not in reply
+    assert "connection refused" not in reply.lower()
     assert "假装" in reply
     assert "本地项目" in reply
 
@@ -240,8 +251,33 @@ def test_local_file_read_failure_is_blocked_not_fake_success():
     assert result["plan"]["intent"] == "local_file_read"
     assert result["iterations"] == 0
     assert result["task_assessment"]["status"] == "blocked"
-    assert "读「missing.py」失败" in result["text"]
+    assert "读「missing.py」没成功" in result["text"]
     assert "file not found" in result["text"]
+    assert "可以继续" in result["text"]
+
+
+def test_local_file_read_bad_tool_shape_is_user_readable():
+    reply = format_local_doc_reply(
+        "看下 x.md",
+        "x.md",
+        "x.md",
+        "not a dict",  # type: ignore[arg-type]
+    )
+
+    assert "读「x.md」没成功" in reply
+    assert "返回结果非 dict" not in reply
+    assert "文件工具返回格式异常" in reply
+
+
+def test_direct_shell_tool_error_is_user_readable():
+    reply = format_direct_shell_reply(
+        "pwd",
+        {"ok": False, "error": "permission denied"},
+    )
+
+    assert "这条命令没发出去" in reply
+    assert "permission denied" in reply
+    assert "错误：" not in reply
 
 
 def test_desktop_doc_assessment_reads_and_scores_documents(tmp_path):
