@@ -33,27 +33,33 @@ in the product tree.
 - Split run-scoped trace schema and CRUD into `backend/storage/trace_store.py`.
   `SQLiteBackend.trace_*` remains as a compatibility facade, but trace tables
   no longer live inside the memory/session giant implementation.
+- Split conversation history, FTS search, and durable chat-session CRUD into
+  `backend/storage/session_store.py`. `SQLiteBackend` now keeps wrapper methods
+  for compatibility instead of owning those SQL tables directly.
+- Split repair failure-pattern storage and user-profile storage into
+  `backend/storage/failure_pattern_store.py` and
+  `backend/storage/profile_store.py`, keeping existing `SQLiteBackend` methods
+  as compatibility wrappers.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs: about 46.5k lines.
-- `backend`: about 36.8k lines.
-- `backend/tests`: about 12.8k lines.
-- Production backend code: about 25k lines.
+- Total tracked source/docs: about 45.5k lines.
+- `backend`: about 35.9k lines.
+- `backend/tests`: about 12.6k lines.
+- Production backend code: about 23.3k lines.
 - `frontend/src`: about 9.1k lines.
-- `docs`: about 236 lines after deleting stale RSI docs and keeping only
-  current boundary docs.
+- `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
+  keeping only current boundary docs.
 
 Largest current files:
 
 - `frontend/src/styles.css`: about 2.6k lines.
-- `backend/tests/test_task_contract.py`: about 2.2k lines.
-- `backend/memory/sqlite_backend.py`: about 1.6k lines.
-- `backend/autonomy/task_runner.py`: about 1.6k lines.
+- `backend/tests/test_task_contract.py`: about 2.1k lines.
 - `backend/core/commander.py`: about 1.3k lines.
+- `backend/memory/sqlite_backend.py`: about 1.1k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.1k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
@@ -100,13 +106,19 @@ Delete or isolate code that only exists as:
    execution, task feedback, prompt construction, response formatting, and loop
    guardrails should stay in their extracted modules.
 
-4. `backend/autonomy/task_runner.py`
+4. `backend/memory/sqlite_backend.py`
 
-   Keep only the queue behavior that produces verifiable code or artifacts.
-   Remove demo templates and internal review flows that are not reachable from
-   the product loop.
+   Trace, session, failure-pattern, and profile storage have been split out.
+   Continue by moving MicroTask persistence and remaining memory-node facade
+   helpers into explicit storage slices while preserving the public facade.
 
-5. `docs/`
+5. `backend/core/local_artifacts.py`
+
+   Keep the product artifact workflow, but separate command parsing, file IO,
+   preview metadata, and recent-artifact lookup so artifact features stop
+   accreting in one file.
+
+6. `docs/`
 
    Docs should describe current boundaries. Long audit diaries belong in git
    history.
