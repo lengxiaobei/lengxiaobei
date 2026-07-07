@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import logging
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from backend.gateway import server
+
+
+class _Scheduler:
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+class _Commander:
+    async def handle_message(
+        self,
+        text: str,
+        *,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "text": f"收到：{text}",
+            "plan": {"intent": "chat", "tool": None},
+            "task_run": None,
+            "tool_calls": [{"name": "filesystem_read", "args": {"path": "/tmp/secret"}}],
+            "iterations": 1,
+            "elapsed_ms": 10,
+            "run_id": "run-ws",
+            "skill_hits": ["debug"],
+        }
+
+
+class _Runtime:
+    def __init__(self, root: Path) -> None:
+        self.project_root = root
+        self.data_dir = root / "data"
+        self.started_at = time.time()
+        self.scheduler = _Scheduler()
+        self.mcp_manager = None
+        self.llm_router = None
+        self.commander = _Commander()
+        self.logger = logging.getLogger("test-gateway-websocket")
+        self.touches: list[str] = []
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    def touch_activity(self, source: str = "user") -> None:
+        self.touches.append(source)
+
+    def emit(self, event: str, payload: dict[str, Any]) -> None:
+        self.events.append((event, payload))
+
+
+def test_websocket_response_uses_public_turn_result(monkeypatch, tmp_path):
+    runtime = _Runtime(tmp_path)
+    monkeypatch.setattr(server, "build_runtime", lambda **_kwargs: runtime)
+    app = server.create_app(project_root=tmp_path, data_dir=tmp_path / "data")
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            assert ws.receive_json()["type"] == "system.connected"
+            assert ws.receive_json()["type"] == "system.status"
+
+            ws.send_json({"type": "chat.message", "payload": {"text": "你好"}})
+            assert ws.receive_json()["type"] == "agent.thinking"
+            response = ws.receive_json()
+
+    assert response["type"] == "chat.response"
+    payload = response["payload"]
+    assert payload["text"] == "收到：你好"
+    assert payload["iterations"] == 1
+    assert "tool_calls" not in payload
+    assert "plan" not in payload
+    assert "run_id" not in payload
+    assert "skill_hits" not in payload
+    assert runtime.touches == ["websocket"]

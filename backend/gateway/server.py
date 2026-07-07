@@ -152,15 +152,10 @@ def create_app(
                 # Route through Commander for proper intent detection
                 # (was bypassing Commander → agent_loop directly, causing mismatched replies)
                 result = await runtime.commander.handle_message(text, channel="websocket")
-                reply_text = result.get("text", "")
-                tool_calls = result.get("tool_calls") or []
                 await ws.send_json(
                     {
                         "type": "chat.response",
-                        "payload": public_turn_result(
-                            {**result, "text": reply_text, "tool_calls": tool_calls},
-                            default_text="",
-                        ),
+                        "payload": public_turn_result(result, default_text=""),
                     }
                 )
         except WebSocketDisconnect:
