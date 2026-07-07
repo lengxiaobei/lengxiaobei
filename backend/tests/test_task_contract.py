@@ -903,7 +903,11 @@ def test_commander_reprompts_then_stalls_when_action_turn_never_uses_tools():
     assert iterations == 2
     assert tool_calls == []
     assert observations == []
-    assert "stalled" in reply
+    assert "没有真正动手" in reply
+    assert "下一步" in reply
+    assert "stalled" not in reply
+    assert "任务类型" not in reply
+    assert "模型原始回复" not in reply
 
 
 def test_direct_shell_command_runs_tool_and_closes_loop():

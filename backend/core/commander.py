@@ -615,11 +615,8 @@ class Commander:
                         })
                         continue
                     state.final_reply = (
-                        "这轮任务被标记为 stalled：它需要真实工具执行，"
-                        "但模型连续没有调用工具。\n\n"
-                        f"任务类型：{task_contract.kind}\n"
-                        f"应使用能力：{', '.join(task_contract.capabilities)}\n"
-                        f"模型原始回复：{stripped_reply or '空'}"
+                        "这轮没有真正动手：这个请求需要实际执行，但模型连续只给了口头答复。\n\n"
+                        "下一步：把目标拆成一个最小动作重新执行，或直接换成能落地的工具路径。"
                     )
                     break
 
