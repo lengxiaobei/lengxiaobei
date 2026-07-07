@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { apiJson } from "../api/client";
+import { apiJson, ApiError } from "../api/client";
 import { useSystemStore } from "./systemStore";
 
 export type MemoryNode = {
@@ -22,6 +22,26 @@ export type MemoryNode = {
   vector_backend?: string;
   match_terms?: string[];
 };
+
+export function formatMemoryStoreError(error: unknown, fallback: string): string {
+  const raw = String(error || "");
+  if (error instanceof ApiError && error.status === 404) {
+    return "没有找到对应内容。";
+  }
+  if (error instanceof ApiError && error.status >= 500) {
+    return "本地记忆服务没有稳定返回，请稍后重试。";
+  }
+  if (/network|fetch|failed to fetch|timeout/i.test(raw)) {
+    return "连接本地记忆服务失败，请确认后端正在运行。";
+  }
+  if (/401|403|unauthorized|forbidden/i.test(raw)) {
+    return "当前没有权限执行这个操作。";
+  }
+  if (/404|not found/i.test(raw)) {
+    return "没有找到对应内容。";
+  }
+  return fallback;
+}
 
 type MemoryStore = {
   items: MemoryNode[];
@@ -62,7 +82,7 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
       );
       set({ items: payload.items || [] });
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : "记忆搜索失败" });
+      set({ error: formatMemoryStoreError(error, "记忆搜索失败，请稍后重试。") });
       throw error;
     } finally {
       set({ loading: false });
@@ -91,7 +111,7 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
         error: null,
       });
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : "载入记忆树失败" });
+      set({ error: formatMemoryStoreError(error, "载入记忆列表失败，请稍后重试。") });
       throw error;
     }
   },

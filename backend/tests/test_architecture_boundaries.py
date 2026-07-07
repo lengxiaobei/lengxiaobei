@@ -343,6 +343,13 @@ def test_memory_page_does_not_store_curator_runtime_metrics():
     assert "elapsed_ms" not in source
 
 
+def test_memory_store_does_not_persist_raw_error_messages():
+    source = _read("frontend/src/stores/memoryStore.ts")
+
+    assert "error.message" not in source
+    assert "formatMemoryStoreError" in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

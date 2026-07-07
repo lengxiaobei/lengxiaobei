@@ -111,6 +111,8 @@ in the product tree.
 - Removed memory-curator runtime duration from user-visible memory content and
   from the manual Memory page response shape. The raw `elapsed_ms` remains in
   internal report metadata/audit paths only.
+- Changed the Memory store to persist user-facing error text instead of raw
+  `error.message`, keeping API/HTTP failure details out of ordinary UI state.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
