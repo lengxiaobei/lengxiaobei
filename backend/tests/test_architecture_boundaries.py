@@ -104,6 +104,10 @@ def test_text_loop_does_not_grow_static_feedback_fallbacks():
         "我把工作方式反馈听成了派活",
         "先复现真实输出",
         "agent_expectation_feedback\" in task_contract.capabilities",
+        "_should_keep_plain_turn_closed",
+        "_hands_plain_turn_back_to_user",
+        "_plain_close_warning",
+        "不是任务交接",
     ]
 
     for marker in forbidden:

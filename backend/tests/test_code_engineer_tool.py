@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
+from backend.core.agent_types import AgentConfig
+from backend.core.code_tasks import format_code_engineer_reply
+from backend.core.commander import Commander
 from backend.core.task_contract import assess_task_result, infer_task_contract
+from backend.tests.helpers import CodeEngineerDispatcherStub, MemoryStub
 from backend.tools.builtin.code_engineer import CodeEngineer, CodeTask, search_files
 
 
@@ -154,3 +159,62 @@ def test_code_engineer_retry_prompt_includes_nested_verification_error(tmp_path)
 
     assert "npm run check" in prompt
     assert "build failed" in prompt
+
+
+def test_code_engineer_reply_does_not_push_processing_record_by_default():
+    reply = format_code_engineer_reply({
+        "ok": True,
+        "files_changed": ["backend/core/prompting.py"],
+        "verification": {"ok": True, "checks": [{"command": "pytest -q", "ok": True}]},
+    })
+
+    assert reply.startswith("改好了。")
+    assert "backend/core/prompting.py" in reply
+    assert "检查：" in reply
+    assert "处理记录" not in reply
+
+
+def test_code_engineer_task_runs_once_and_reports_changed_files():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["frontend/src/pages/ChatPage.tsx"])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-code-engineer-task"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("帮我修改 frontend/src/pages/ChatPage.tsx，修复按钮文案"))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["iterations"] == 0
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["target_files"] == ["frontend/src/pages/ChatPage.tsx"]
+    assert result["task_assessment"]["status"] == "completed"
+    assert result["task_assessment"]["evidence"]["artifacts"] == ["frontend/src/pages/ChatPage.tsx"]
+    assert result["task_assessment"]["evidence"]["verification"] == ["code_engineer completed"]
+    assert "改好了。" in result["text"]
+    assert "frontend/src/pages/ChatPage.tsx" in result["text"]
+
+
+def test_code_engineer_task_blocks_when_no_real_code_change():
+    dispatcher = CodeEngineerDispatcherStub(ok=False, files_changed=[])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-code-engineer-no-change"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("修复 backend/core/commander.py 里的工具调用问题"))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["iterations"] == 0
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_assessment"]["evidence"]["artifacts"] == []
+    assert result["task_assessment"]["evidence"]["failures"]
+    assert "没改成" in result["text"]
+    assert "没有产生真实源码改动" in result["text"]
+    assert "code_engineer produced" not in result["text"]
+    assert "no edit/write" not in result["text"]

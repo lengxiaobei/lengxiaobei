@@ -15,19 +15,11 @@ import time
 from backend.core.agent_types import AgentConfig, Phase, RunState
 from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
 from backend.core import task_feedback
-from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
 from backend.core.intent_router import TaskPlan
 from backend.core.local_artifacts import run_remove_recent_artifact
 from backend.core.task_contract import assess_task_result, infer_task_contract
-
-
-class _Memory:
-    def add_node(self, **kwargs):
-        return {"id": "node"}
-
-    def search(self, *args, **kwargs):
-        return []
+from backend.tests.helpers import CodeEngineerDispatcherStub, MemoryStub
 
 
 class _Dispatcher:
@@ -72,65 +64,10 @@ class _ResearchDispatcher:
         return {"ok": True, "tool": name, "args": args}
 
 
-class _CodeEngineerDispatcher:
-    def __init__(self, *, ok=True, files_changed=None, error=""):
-        self.calls = []
-        self.ok = ok
-        self.files_changed = files_changed if files_changed is not None else ["frontend/src/pages/ChatPage.tsx"]
-        self.error = error
-
-    async def dispatch(self, name, args):
-        self.calls.append((name, args))
-        assert name == "code_engineer"
-        if not self.ok:
-            return {
-                "ok": False,
-                "tool": name,
-                "result": {
-                    "ok": False,
-                    "files_changed": self.files_changed,
-                    "error": self.error or "code_engineer produced no edit/write file changes",
-                    "summary": "Verification passed, but no real source files were changed.",
-                },
-            }
-        return {
-            "ok": True,
-            "tool": name,
-            "result": {
-                "ok": True,
-                "files_changed": self.files_changed,
-                "summary": "Task completed in 1 iteration(s)",
-                "verification": {
-                    "ok": True,
-                    "checks": [
-                        {
-                            "name": "project_check",
-                            "result": {
-                                "ok": True,
-                                "returncode": 0,
-                                "stdout": "✓ 1614 modules transformed\n✓ built in 650ms\n",
-                                "stderr": "",
-                            },
-                        },
-                        {
-                            "name": "backend_tests",
-                            "result": {
-                                "ok": True,
-                                "returncode": 0,
-                                "stdout": "23 passed in 0.10s\n",
-                                "stderr": "",
-                            },
-                        },
-                    ],
-                },
-            },
-        }
-
-
 def _make_commander(llm_completer=None) -> Commander:
     return Commander(
         dispatcher=_Dispatcher(),
-        memory=_Memory(),
+        memory=MemoryStub(),
         logger=logging.getLogger("test-task-contract"),
         tools={},
         llm_completer=llm_completer,
@@ -509,10 +446,10 @@ def test_split_small_prompt_routes_to_recovery_task():
 
 
 def test_split_small_task_reply_is_compacted_with_recovery_wording():
-    dispatcher = _CodeEngineerDispatcher(files_changed=["backend/core/commander.py"])
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/commander.py"])
     cmd = Commander(
         dispatcher=dispatcher,
-        memory=_Memory(),
+        memory=MemoryStub(),
         logger=logging.getLogger("test-split-small-code-engineer"),
         tools={},
         config=AgentConfig(max_tool_rounds=5),
@@ -924,19 +861,6 @@ def test_commander_reprompts_then_stalls_when_action_turn_never_uses_tools():
     assert "模型原始回复" not in reply
 
 
-def test_code_engineer_reply_does_not_push_processing_record_by_default():
-    reply = format_code_engineer_reply({
-        "ok": True,
-        "files_changed": ["backend/core/prompting.py"],
-        "verification": {"ok": True, "checks": [{"command": "pytest -q", "ok": True}]},
-    })
-
-    assert reply.startswith("改好了。")
-    assert "backend/core/prompting.py" in reply
-    assert "检查：" in reply
-    assert "处理记录" not in reply
-
-
 def test_recent_artifact_delete_failure_lists_problem_without_processing_record():
     async def fake_delete(name, args):
         assert name == "filesystem_delete"
@@ -972,7 +896,7 @@ def test_research_loop_continues_when_model_offers_next_tool_instead_of_using_it
     dispatcher = _ResearchDispatcher()
     cmd = Commander(
         dispatcher=dispatcher,
-        memory=_Memory(),
+        memory=MemoryStub(),
         logger=logging.getLogger("test-research-deferred-tool"),
         tools={},
         llm_completer=fake_llm,
@@ -1043,49 +967,3 @@ def test_project_refactor_request_routes_to_code_engineer_not_demo_artifact():
     assert plan.tool == "code_engineer"
     assert plan.args["task"] == "帮我改造项目里的前端工具页面"
     assert plan.args["max_iterations"] == 2
-
-
-def test_code_engineer_task_runs_once_and_reports_changed_files():
-    dispatcher = _CodeEngineerDispatcher(files_changed=["frontend/src/pages/ChatPage.tsx"])
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-code-engineer-task"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("帮我修改 frontend/src/pages/ChatPage.tsx，修复按钮文案"))
-
-    assert result["plan"]["intent"] == "code_engineer_task"
-    assert result["iterations"] == 0
-    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
-    assert dispatcher.calls[0][1]["target_files"] == ["frontend/src/pages/ChatPage.tsx"]
-    assert result["task_assessment"]["status"] == "completed"
-    assert result["task_assessment"]["evidence"]["artifacts"] == ["frontend/src/pages/ChatPage.tsx"]
-    assert result["task_assessment"]["evidence"]["verification"] == ["code_engineer completed"]
-    assert "改好了。" in result["text"]
-    assert "frontend/src/pages/ChatPage.tsx" in result["text"]
-
-
-def test_code_engineer_task_blocks_when_no_real_code_change():
-    dispatcher = _CodeEngineerDispatcher(ok=False, files_changed=[])
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=_Memory(),
-        logger=logging.getLogger("test-code-engineer-no-change"),
-        tools={},
-        config=AgentConfig(max_tool_rounds=5),
-    )
-
-    result = asyncio.run(cmd.handle_message("修复 backend/core/commander.py 里的工具调用问题"))
-
-    assert result["plan"]["intent"] == "code_engineer_task"
-    assert result["iterations"] == 0
-    assert result["task_assessment"]["status"] == "blocked"
-    assert result["task_assessment"]["evidence"]["artifacts"] == []
-    assert result["task_assessment"]["evidence"]["failures"]
-    assert "没改成" in result["text"]
-    assert "没有产生真实源码改动" in result["text"]
-    assert "code_engineer produced" not in result["text"]
-    assert "no edit/write" not in result["text"]
