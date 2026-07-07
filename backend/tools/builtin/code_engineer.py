@@ -283,37 +283,6 @@ class CodeEngineer:
             ))
         return steps
 
-    def _fallback_plan(self, description: str, target_files: list[str]) -> list[CodeStep]:
-        """Retained only for backwards-compatible direct tests.
-
-        The runtime no longer calls this as an LLM failure fallback:
-        writing analysis reports when no concrete edit plan exists was
-        one of the causes of "空转".  CodeEngineer must either produce
-        an edit/write plan or fail loudly.
-        """
-        steps: list[CodeStep] = []
-        resolved_files = list(target_files)
-
-        if not resolved_files:
-            for pattern in ["class ", "def ", "import "]:
-                search = search_files(pattern, "backend", root=self.project_root)
-                for match in (search.get("matches") or [])[:2]:
-                    f = match.get("file", "")
-                    if f and f.endswith(".py") and f not in resolved_files:
-                        resolved_files.append(f)
-                if len(resolved_files) >= 2:
-                    break
-
-        for f in resolved_files:
-            steps.append(CodeStep(action="read", file=f, reason="Examine source file"))
-
-        steps.append(CodeStep(
-            action="run",
-            command=["python3", "scripts/check_python_syntax.py", "backend"],
-            reason="Verify syntax",
-        ))
-        return steps
-
     # ------------------------------------------------------------------
     # Execution
     # ------------------------------------------------------------------
