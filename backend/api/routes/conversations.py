@@ -30,6 +30,7 @@ router = APIRouter()
 # reply should not blow up the new prompt.  The LLM only needs the
 # gist to anchor its answer; full context still lives in session.
 _REFERENCE_QUOTE_MAX_CHARS = 800
+_FAILURE_USER_GOAL_MAX_CHARS = 120
 
 
 def _build_referenced_prefix(rt, session_id: str | None, client_id: str | None) -> str:
@@ -59,6 +60,16 @@ def _new_user_client_id() -> str:
 
 def _new_assistant_client_id() -> str:
     return f"a-{uuid.uuid4().hex}"
+
+
+def _compact_failure_user_signal(payload: FailureFeedbackInput) -> str:
+    signal = (payload.user_signal or payload.source).strip()
+    user_text = " ".join((payload.user_text or "").split())
+    if not user_text:
+        return signal
+    if len(user_text) > _FAILURE_USER_GOAL_MAX_CHARS:
+        user_text = user_text[:_FAILURE_USER_GOAL_MAX_CHARS].rstrip() + "..."
+    return f"{signal}; user_goal={user_text}"
 
 
 def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> dict[str, Any]:
@@ -397,7 +408,7 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
         source=payload.source,
         session_id=payload.session_id or "",
         message_id=payload.message_id or "",
-        user_signal=payload.user_signal or payload.source,
+        user_signal=_compact_failure_user_signal(payload),
         assistant_text=payload.assistant_text,
     )
     discovery_report = _discover_failure_event_tasks(rt)

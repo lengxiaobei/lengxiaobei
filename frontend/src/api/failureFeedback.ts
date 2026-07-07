@@ -15,6 +15,7 @@ type FailureFeedbackPayload = {
   sessionId?: string | null;
   messageId?: string;
   userSignal?: string;
+  userText?: string;
   assistantText?: string;
 };
 
@@ -26,6 +27,7 @@ export async function recordFailureFeedback(payload: FailureFeedbackPayload): Pr
       session_id: payload.sessionId || "",
       message_id: payload.messageId || "",
       user_signal: payload.userSignal || payload.source,
+      user_text: payload.userText || "",
       assistant_text: payload.assistantText || "",
     }),
   });

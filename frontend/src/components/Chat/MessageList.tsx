@@ -54,6 +54,13 @@ type FailureFeedbackState = {
   status: "sending" | "sent" | "failed";
 } | null;
 
+function findPreviousUserText(messages: ChatMessage[], index: number): string {
+  for (let i = index - 1; i >= 0; i--) {
+    if (messages[i].role === "user") return messages[i].text;
+  }
+  return "";
+}
+
 export function MessageList({ messages }: { messages: ChatMessage[] }) {
   // The "last" assistant message gets a regenerate button — earlier
   // assistant replies are part of conversation history and re-running
@@ -85,10 +92,11 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
 
   return (
     <>
-      {messages.map((message) => (
+      {messages.map((message, index) => (
         <MessageBubble
           key={message.id}
           message={message}
+          previousUserText={findPreviousUserText(messages, index)}
           canRegenerate={message.id === lastAssistantId}
           canEdit={message.role === "user" && message.id === lastUserId}
         />
@@ -107,7 +115,17 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
   );
 }
 
-function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessage; canRegenerate: boolean; canEdit: boolean }) {
+function MessageBubble({
+  message,
+  previousUserText,
+  canRegenerate,
+  canEdit,
+}: {
+  message: ChatMessage;
+  previousUserText: string;
+  canRegenerate: boolean;
+  canEdit: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [rawReplyOpen, setRawReplyOpen] = useState(false);
@@ -195,13 +213,14 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
         sessionId: activeSessionId,
         messageId: message.id,
         userSignal: `${source}_button`,
+        userText: previousUserText,
         assistantText: message.text,
       });
       setFeedbackState({ source, status: "sent" });
     } catch {
       setFeedbackState({ source, status: "failed" });
     }
-  }, [activeSessionId, feedbackState?.status, message.id, message.text]);
+  }, [activeSessionId, feedbackState?.status, message.id, message.text, previousUserText]);
 
   const displayText = expanded || !isLong ? renderText : (previewText ?? renderText);
 

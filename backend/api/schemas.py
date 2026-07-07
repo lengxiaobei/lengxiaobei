@@ -47,6 +47,7 @@ class FailureFeedbackInput(BaseModel):
     session_id: str | None = Field(default=None, max_length=200)
     message_id: str | None = Field(default=None, max_length=200)
     user_signal: str = Field(default="", max_length=200)
+    user_text: str = Field(default="", max_length=20000)
     assistant_text: str = Field(default="", max_length=20000)
 
 

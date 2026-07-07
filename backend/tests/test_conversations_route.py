@@ -449,6 +449,7 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
                 session_id="session-1",
                 message_id="a-1",
                 user_signal="didnt_act_button",
+                user_text="帮我打开桌面上的方案文档并总结有没有用",
                 assistant_text="我来处理",
             ),
             rt=rt,
@@ -457,6 +458,8 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
 
     assert result["ok"] is True
     assert result["event"]["source"] == "didnt_act"
+    assert "didnt_act_button" in result["event"]["user_signal"]
+    assert "帮我打开桌面上的方案文档" in result["event"]["user_signal"]
     assert result["event"]["suspected_area"] == "commander"
     assert result["event"]["severity"] == "high"
     assert (tmp_path / "failure_events.jsonl").exists()
