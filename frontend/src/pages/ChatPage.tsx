@@ -1,6 +1,6 @@
 import { Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, MessageSquare, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortPath, toolLabel } from "../components/Chat/evidenceLabels";
 import { InputArea } from "../components/Chat/InputArea";
 import { MessageList } from "../components/Chat/MessageList";
@@ -21,6 +21,7 @@ export function ChatPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
   const [modelSwitching, setModelSwitching] = useState(false);
+  const modelRecoveryProbeAtRef = useRef(0);
   // True when the chat log is scrolled away from the bottom (user is
   // reading an old turn).  The "↓" button shows; click jumps back.
   const [scrolledAway, setScrolledAway] = useState(false);
@@ -31,10 +32,10 @@ export function ChatPage() {
     loadSessions().catch(() => undefined);
   }, [loadSessions]);
 
-  const refreshLlmStatus = async () => {
+  const refreshLlmStatus = useCallback(async () => {
     const res = await fetch(`${apiBase}/api/llm/status`);
     if (res.ok) setLlmStatus(await res.json());
-  };
+  }, [apiBase]);
 
   useEffect(() => {
     const probeKey = "lengxiaobei-model-health-probe-at";
@@ -56,7 +57,22 @@ export function ChatPage() {
       }
     };
     probe();
-  }, [apiBase, refreshStatus]);
+  }, [apiBase, refreshLlmStatus, refreshStatus]);
+
+  useEffect(() => {
+    if (!status?.model || status.model.usable) return;
+    if (Date.now() - modelRecoveryProbeAtRef.current < 5_000) return;
+    modelRecoveryProbeAtRef.current = Date.now();
+    const recover = async () => {
+      try {
+        await fetch(`${apiBase}/api/llm/health-check`, { method: "POST" });
+      } finally {
+        await refreshLlmStatus().catch(() => undefined);
+        await refreshStatus().catch(() => undefined);
+      }
+    };
+    recover();
+  }, [apiBase, refreshLlmStatus, refreshStatus, status?.model?.usable]);
 
   // Live elapsed counter while sending — without this, a 25 s tool-using
   // reply looks indistinguishable from a stuck request.
