@@ -28,6 +28,10 @@ class ConversationInput(BaseModel):
     # whatever it's handed and ``find_message_by_client_id`` matches
     # exactly.  We only require it to be non-empty when supplied.
     client_id: str | None = None
+    # Explicit target chat session.  When omitted, legacy callers use the
+    # backend's active session; the web UI always sends this to avoid mixing
+    # turns into whichever session happens to be globally active.
+    session_id: str | None = Field(default=None, max_length=200)
 
 
 FailureSource = Literal[

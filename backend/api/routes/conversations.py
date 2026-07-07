@@ -53,6 +53,32 @@ def _build_referenced_prefix(rt, session_id: str | None, client_id: str | None) 
     return f'[引用{role}之前的消息: "{content}"]\n'
 
 
+def _resolve_session(rt: Any, session_id: str | None):
+    """Resolve the target chat session for a turn.
+
+    Web clients send ``session_id`` explicitly so a tab or stale global active
+    marker cannot route a message into the wrong context.  Legacy callers that
+    omit it keep the old active-session behavior.
+    """
+    if not rt.session_manager:
+        return None
+    sid = (session_id or "").strip()
+    if sid:
+        if hasattr(rt.session_manager, "get_session"):
+            session = rt.session_manager.get_session(sid)
+            if not session:
+                raise HTTPException(status_code=404, detail=f"session not found: {sid}")
+        else:
+            session = rt.session_manager.get_or_create(sid)
+        if hasattr(rt.session_manager, "set_active"):
+            try:
+                rt.session_manager.set_active(session.id)
+            except Exception:
+                logger.debug("Failed to mark explicit session active", exc_info=True)
+        return session
+    return rt.session_manager.get_or_create()
+
+
 def _new_user_client_id() -> str:
     """Stable id we attach to a user message so it can be referenced later."""
     return f"u-{uuid.uuid4().hex}"
@@ -395,7 +421,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     bare_user_text = payload.message.strip()
     if rt.session_manager:
         try:
-            session = rt.session_manager.get_or_create()
+            session = _resolve_session(rt, payload.session_id)
             # Validate the reference before doing any LLM work — bad ids
             # are a client bug, fail loud rather than silently dropping.
             if payload.referenced_message_id:
@@ -442,7 +468,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     # Store assistant response in session
     if rt.session_manager:
         try:
-            session = session or rt.session_manager.get_or_create()
+            session = session or _resolve_session(rt, payload.session_id)
             response_text = result.get("text", "")
             rt.session_manager.add_message(
                 session.id, "assistant", response_text,
@@ -546,7 +572,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
     bare_user_text = payload.message.strip()
     if rt.session_manager:
         try:
-            session = rt.session_manager.get_or_create()
+            session = _resolve_session(rt, payload.session_id)
             # Validate the reference up front, just like the POST path.
             if payload.referenced_message_id:
                 resolved = rt.session_manager.find_message_by_client_id(
@@ -663,7 +689,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
         # Persist + emit the final done frame (same shape as POST).
         if rt.session_manager:
             try:
-                s = session or rt.session_manager.get_or_create()
+                s = session or _resolve_session(rt, payload.session_id)
                 rt.session_manager.add_message(
                     s.id, "assistant", result.get("text", ""),
                     metadata=_assistant_message_metadata(result, user_client_id),

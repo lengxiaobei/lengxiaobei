@@ -1,4 +1,4 @@
-import { Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, MessageSquare, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
+import { Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortPath, toolLabel } from "../components/Chat/evidenceLabels";
@@ -6,7 +6,7 @@ import { InputArea } from "../components/Chat/InputArea";
 import { MessageList } from "../components/Chat/MessageList";
 import { useChatStore } from "../stores/chatStore";
 import { useSystemStore } from "../stores/systemStore";
-import type { ChatMessage, StreamingTool } from "../stores/chatStore";
+import type { ChatMessage, SessionSummary, StreamingTool } from "../stores/chatStore";
 
 export function ChatPage() {
   const {
@@ -18,7 +18,6 @@ export function ChatPage() {
   const { status, wsConnected, apiBase, refreshStatus } = useSystemStore();
   const logRef = useRef<HTMLDivElement>(null);
   const hasMessages = messages.length > 0;
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
   const [modelSwitching, setModelSwitching] = useState(false);
   const modelRecoveryProbeAtRef = useRef(0);
@@ -298,30 +297,6 @@ export function ChatPage() {
               }
             }}
           />
-          <span className="chat-toolbar-sep">·</span>
-          <SessionPicker
-            label={activeLabel}
-            sessions={sessions}
-            activeId={activeSessionId}
-            loading={sessionsLoading}
-            open={pickerOpen}
-            onToggle={() => setPickerOpen((v) => !v)}
-            onPick={async (id) => {
-              setPickerOpen(false);
-              await switchSession(id);
-            }}
-            onCreate={async () => {
-              setPickerOpen(false);
-              await createNewSession();
-            }}
-            onDelete={async (id) => {
-              if (!confirm("删除这个会话？删除后无法恢复。")) return;
-              await deleteSession(id);
-            }}
-            onRename={async (id, name) => {
-              await renameSession(id, name);
-            }}
-          />
         </div>
         <BusyInputModeControl value={busyInputMode} onChange={setBusyInputMode} />
         <button className="ghost-button ghost-button-sm" onClick={clear} title="清空当前聊天窗口">
@@ -330,82 +305,109 @@ export function ChatPage() {
         </button>
       </header>
 
-      {/* Chat log — takes all remaining vertical space */}
-      <div className="chat-log" ref={logRef}>
-        {!hasMessages && !sending && (
-          <div className="chat-empty">
-            <div className="chat-empty-wrapper">
-              <div className="chat-empty-avatar">
-                <Bot size={32} />
-              </div>
-              <h2 className="chat-empty-title">想做什么, 直接说</h2>
-              <p className="chat-empty-desc">我会动手执行, 做完给你能打开的结果; 没跑通也会讲清楚差哪一步。</p>
-              <div className="chat-empty-hints">
-                <button
-                  className="chat-empty-hint"
-                  type="button"
-                  onClick={() => void send("帮我查今天最新的 AI 资讯, 挑 5 条值得关注的, 用普通话讲清楚影响")}
-                >
-                  <Search size={14} />
-                  <span>查今天 AI 资讯</span>
-                </button>
-                <button
-                  className="chat-empty-hint"
-                  type="button"
-                  onClick={() => void send("做一个能直接打开使用的待办清单小工具, 完成后告诉我在哪里打开")}
-                >
-                  <Terminal size={14} />
-                  <span>做待办小工具</span>
-                </button>
-                <button
-                  className="chat-empty-hint"
-                  type="button"
-                  onClick={() => void send("看一下桌面上的文档, 告诉我哪些对优化冷小北有用")}
-                >
-                  <BookOpen size={14} />
-                  <span>整理桌面文档</span>
-                </button>
-              </div>
+      <div className="chat-session-shell">
+        <SessionPanel
+          sessions={sessions}
+          activeId={activeSessionId}
+          loading={sessionsLoading}
+          sending={sending}
+          onPick={switchSession}
+          onCreate={createNewSession}
+          onDelete={async (id) => {
+            if (!confirm("删除这个会话？删除后无法恢复。")) return;
+            await deleteSession(id);
+          }}
+          onRename={renameSession}
+        />
+
+        <div className="chat-thread">
+          <div className="chat-context-bar">
+            <div>
+              <span>当前会话</span>
+              <strong>{activeSession?.name || activeLabel}</strong>
             </div>
+            <small>
+              {activeSession ? `${activeSession.message_count} 条` : "未选择"}
+            </small>
           </div>
-        )}
-        <MessageList messages={listMessages} />
-        {draft && <StreamingDraft message={draft} elapsed={elapsed} onCancel={cancel} />}
 
-        {/* Scroll-to-bottom — only when the user is scrolled away
-            from the newest message.  Common chat pattern so the user
-            doesn't lose the thread of where they were reading. */}
-        {scrolledAway && (
-          <button
-            type="button"
-            onClick={scrollToBottom}
-            className="scroll-to-bottom"
-            title="跳到底部"
-            aria-label="跳到底部"
-          >
-            <ArrowDown size={16} />
-            <span>跳到底部</span>
-          </button>
-        )}
+          <div className="chat-log" ref={logRef}>
+            {!hasMessages && !sending && (
+              <div className="chat-empty">
+                <div className="chat-empty-wrapper">
+                  <div className="chat-empty-avatar">
+                    <Bot size={32} />
+                  </div>
+                  <h2 className="chat-empty-title">想做什么, 直接说</h2>
+                  <p className="chat-empty-desc">我会动手执行, 做完给你能打开的结果; 没跑通也会讲清楚差哪一步。</p>
+                  <div className="chat-empty-hints">
+                    <button
+                      className="chat-empty-hint"
+                      type="button"
+                      onClick={() => void send("帮我查今天最新的 AI 资讯, 挑 5 条值得关注的, 用普通话讲清楚影响")}
+                    >
+                      <Search size={14} />
+                      <span>查今天 AI 资讯</span>
+                    </button>
+                    <button
+                      className="chat-empty-hint"
+                      type="button"
+                      onClick={() => void send("做一个能直接打开使用的待办清单小工具, 完成后告诉我在哪里打开")}
+                    >
+                      <Terminal size={14} />
+                      <span>做待办小工具</span>
+                    </button>
+                    <button
+                      className="chat-empty-hint"
+                      type="button"
+                      onClick={() => void send("看一下桌面上的文档, 告诉我哪些对优化冷小北有用")}
+                    >
+                      <BookOpen size={14} />
+                      <span>整理桌面文档</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <MessageList messages={listMessages} />
+            {draft && <StreamingDraft message={draft} elapsed={elapsed} onCancel={cancel} />}
 
-        {/* Selected-text quote button — only when the user has
-            actually selected something inside the chat log. */}
-        {quoteButton && (
-          <button
-            type="button"
-            className="selected-text-quote-btn"
-            style={{ left: quoteButton.x, top: quoteButton.y }}
-            onMouseDown={(e) => e.preventDefault() /* don't lose the selection on click */}
-            onClick={appendQuotedSelection}
-            title="把选中文本作为 markdown 引用追加到 composer"
-          >
-            <Quote size={11} />
-            <span>引用所选</span>
-          </button>
-        )}
+            {/* Scroll-to-bottom — only when the user is scrolled away
+                from the newest message.  Common chat pattern so the user
+                doesn't lose the thread of where they were reading. */}
+            {scrolledAway && (
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                className="scroll-to-bottom"
+                title="跳到底部"
+                aria-label="跳到底部"
+              >
+                <ArrowDown size={16} />
+                <span>跳到底部</span>
+              </button>
+            )}
+
+            {/* Selected-text quote button — only when the user has
+                actually selected something inside the chat log. */}
+            {quoteButton && (
+              <button
+                type="button"
+                className="selected-text-quote-btn"
+                style={{ left: quoteButton.x, top: quoteButton.y }}
+                onMouseDown={(e) => e.preventDefault() /* don't lose the selection on click */}
+                onClick={appendQuotedSelection}
+                title="把选中文本作为 markdown 引用追加到 composer"
+              >
+                <Quote size={11} />
+                <span>引用所选</span>
+              </button>
+            )}
+          </div>
+
+          <InputArea sending={sending} onSend={send} />
+        </div>
       </div>
-
-      <InputArea sending={sending} onSend={send} />
     </section>
   );
 }
@@ -665,109 +667,68 @@ function StatusBadge({ icon, label, ok = true, title }: { icon: ReactNode; label
   );
 }
 
-// ── Session picker — small dropdown showing all stored sessions ─
-// Backend SessionManager already persists rows in chat_sessions, so
-// every session here survives a backend restart.  Clicking one calls
-// switchSession which (a) POSTs is_active to backend (b) replaces the
-// local message log with that session's history.
+// ── Session panel ────────────────────────────────────────────────
+// Keep session boundaries visible.  Hidden dropdowns made it too easy
+// to keep typing into a long stale context.
 
-import type { SessionSummary } from "../stores/chatStore";
-
-function SessionPicker({
-  label,
+function SessionPanel({
   sessions,
   activeId,
   loading,
-  open,
-  onToggle,
+  sending,
   onPick,
   onCreate,
   onDelete,
   onRename,
 }: {
-  label: string;
   sessions: SessionSummary[];
   activeId: string | null;
   loading: boolean;
-  open: boolean;
-  onToggle: () => void;
+  sending: boolean;
   onPick: (id: string) => void | Promise<void>;
   onCreate: () => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
 }) {
   return (
-    <div style={{ position: "relative", display: "inline-flex" }}>
-      <button
-        type="button"
-        className="status-badge"
-        onClick={onToggle}
-        title="切换 / 新建 / 删除 会话"
-        style={{ cursor: "pointer" }}
-      >
-        <MessageSquare size={12} />
-        <span>{label}</span>
-        <span style={{ opacity: 0.5, marginLeft: 2 }}>▾</span>
-      </button>
-      {open && (
-        <>
-          {/* click-outside catcher */}
-          <div
-            onClick={onToggle}
-            style={{ position: "fixed", inset: 0, zIndex: 49 }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: 0,
-              marginTop: 4,
-              minWidth: 280,
-              maxHeight: "60vh",
-              overflow: "auto",
-              background: "var(--c-surface)",
-              border: "1px solid var(--c-border)",
-              borderRadius: 6,
-              boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
-              zIndex: 50,
-              padding: 4,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => void onCreate()}
-              className="btn-sm"
-              style={{
-                width: "100%",
-                justifyContent: "flex-start",
-                color: "#8fffd7",
-                marginBottom: 4,
-              }}
-            >
-              <Plus size={12} /> 新建会话
-            </button>
-            {loading && <div className="empty" style={{ padding: 6 }}>加载中…</div>}
-            {!loading && sessions.length === 0 && (
-              <div className="empty" style={{ padding: 6 }}>没有会话</div>
-            )}
-            {sessions.map((s) => {
-              const isActive = s.id === activeId;
-              return (
-                <SessionRow
-                  key={s.id}
-                  session={s}
-                  isActive={isActive}
-                  onPick={onPick}
-                  onDelete={onDelete}
-                  onRename={onRename}
-                />
-              );
-            })}
-          </div>
-        </>
-      )}
-    </div>
+    <aside className="session-panel">
+      <div className="session-panel-head">
+        <div>
+          <span>会话</span>
+          <strong>{sessions.length}</strong>
+        </div>
+        <button
+          type="button"
+          onClick={() => void onCreate()}
+          className="session-icon-button"
+          title="新建会话"
+          aria-label="新建会话"
+          disabled={sending}
+        >
+          <Plus size={14} />
+        </button>
+      </div>
+      <div className="session-list">
+        {loading && <div className="session-empty">加载中…</div>}
+        {!loading && sessions.length === 0 && (
+          <div className="session-empty">没有会话</div>
+        )}
+        {sessions.map((s) => {
+          const isActive = s.id === activeId;
+          return (
+            <SessionRow
+              key={s.id}
+              session={s}
+              isActive={isActive}
+              disabled={sending}
+              onPick={onPick}
+              onDelete={onDelete}
+              onRename={onRename}
+            />
+          );
+        })}
+      </div>
+    </aside>
   );
 }
 
@@ -779,12 +740,14 @@ function SessionPicker({
 function SessionRow({
   session,
   isActive,
+  disabled,
   onPick,
   onDelete,
   onRename,
 }: {
   session: SessionSummary;
   isActive: boolean;
+  disabled: boolean;
   onPick: (id: string) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
@@ -819,23 +782,15 @@ function SessionRow({
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        padding: "4px 6px",
-        borderRadius: 4,
-        background: isActive ? "rgba(143,255,215,0.1)" : "transparent",
-      }}
-    >
+    <div className={`session-row ${isActive ? "session-row-active" : ""}`}>
       {editing ? (
         <input
+          className="session-rename-input"
           type="text"
           autoFocus
           value={draft}
           maxLength={80}
-          disabled={saving}
+          disabled={saving || disabled}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
@@ -849,35 +804,18 @@ function SessionRow({
             }
           }}
           onClick={(e) => e.stopPropagation()}
-          style={{
-            flex: 1,
-            fontSize: 12,
-            padding: "2px 4px",
-            background: "var(--c-bg)",
-            color: "var(--c-text)",
-            border: "1px solid var(--c-accent)",
-            borderRadius: 3,
-          }}
         />
       ) : (
         <button
           type="button"
+          className="session-row-main"
           onClick={() => void onPick(session.id)}
           title={`创建于 ${new Date(session.created_at * 1000).toLocaleString()}`}
-          style={{
-            flex: 1,
-            background: "transparent",
-            border: "none",
-            color: "inherit",
-            cursor: "pointer",
-            textAlign: "left",
-            fontSize: 12,
-            padding: "2px 4px",
-          }}
+          disabled={disabled}
         >
-          {isActive && <span style={{ color: "#8fffd7", marginRight: 4 }}>●</span>}
-          {session.name}
-          <span style={{ opacity: 0.5, marginLeft: 6 }}>· {session.message_count} 条</span>
+          {isActive && <span className="session-active-dot">●</span>}
+          <span className="session-row-name">{session.name}</span>
+          <span className="session-row-count">{session.message_count}</span>
         </button>
       )}
       <button
@@ -886,9 +824,9 @@ function SessionRow({
           e.stopPropagation();
           setEditing(true);
         }}
-        className="btn-sm"
+        className="session-icon-button"
         title="重命名"
-        style={{ color: "var(--c-text-muted)", padding: "2px 4px" }}
+        disabled={disabled}
       >
         <Pencil size={10} />
       </button>
@@ -898,9 +836,9 @@ function SessionRow({
           e.stopPropagation();
           void onDelete(session.id);
         }}
-        className="btn-sm"
+        className="session-icon-button session-delete-button"
         title="删除这个会话(历史也清除)"
-        style={{ color: "#ff6b6b", padding: "2px 4px" }}
+        disabled={disabled}
       >
         <Trash2 size={10} />
       </button>
@@ -922,7 +860,7 @@ function BusyInputModeControl({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Close on outside click — same pattern as SessionPicker.
+  // Close on outside click.
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {

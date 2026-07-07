@@ -250,7 +250,7 @@ class SessionManager:
                 "max_context_tokens": s.max_context_tokens,
                 "created_at": s.created_at,
                 "updated_at": s.updated_at,
-                "is_active": s.is_active,
+                "is_active": s.id == self._active_session_id,
                 "compaction_count": s.compaction_count,
             })
         return sorted(sessions, key=lambda x: x["updated_at"], reverse=True)

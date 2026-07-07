@@ -287,6 +287,43 @@ class _SessionManager:
         return self.messages[-limit:]
 
 
+class _ExplicitSessionManager:
+    def __init__(self):
+        self.sessions = {
+            "active-session": type("Session", (), {"id": "active-session"})(),
+            "target-session": type("Session", (), {"id": "target-session"})(),
+        }
+        self.active_id = "active-session"
+        self.messages_by_session = {
+            "active-session": [
+                {"role": "user", "content": "旧会话里在聊 AI 资讯", "metadata": {}},
+            ],
+            "target-session": [
+                {"role": "user", "content": "目标会话里在聊 SQLite 拆分", "metadata": {}},
+            ],
+        }
+
+    def get_session(self, session_id: str):
+        return self.sessions.get(session_id)
+
+    def get_or_create(self):
+        return self.sessions[self.active_id]
+
+    def set_active(self, session_id: str):
+        if session_id not in self.sessions:
+            return False
+        self.active_id = session_id
+        return True
+
+    def add_message(self, session_id: str, role: str, content: str, metadata: dict | None = None):
+        self.messages_by_session.setdefault(session_id, []).append(
+            {"role": role, "content": content, "metadata": metadata or {}}
+        )
+
+    def get_history(self, session_id: str, limit: int = 20):
+        return self.messages_by_session.get(session_id, [])[-limit:]
+
+
 def test_conversation_route_passes_recent_session_context():
     rt = _Runtime()
     rt.session_manager = _SessionManager()
@@ -301,6 +338,30 @@ def test_conversation_route_passes_recent_session_context():
     assert rt.commander.seen == "我说的是交互"
     assert "本地终端" in rt.commander.session_context
     assert "交互式终端" in rt.commander.session_context
+
+
+def test_conversation_route_uses_explicit_session_id_not_global_active():
+    rt = _Runtime()
+    rt.session_manager = _ExplicitSessionManager()
+
+    result = asyncio.run(
+        create_message(
+            ConversationInput(
+                message="继续刚才那个存储拆分",
+                channel="web",
+                session_id="target-session",
+            ),
+            rt=rt,
+        )
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert rt.commander.session_id == "target-session"
+    assert "SQLite 拆分" in rt.commander.session_context
+    assert "AI 资讯" not in rt.commander.session_context
+    assert rt.session_manager.messages_by_session["active-session"] == [
+        {"role": "user", "content": "旧会话里在聊 AI 资讯", "metadata": {}},
+    ]
 
 
 def test_conversation_route_persists_structured_assistant_metadata():

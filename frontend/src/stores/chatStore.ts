@@ -515,6 +515,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }
     const abort = new AbortController();
     activeAbort = abort;
+    const sessionIdForTurn = get().activeSessionId;
 
     const userMsg = makeMessage("user", trimmed);
 
@@ -531,7 +532,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     };
     const baseMessages = [...get().messages, userMsg, draft];
     set({ sending: true, messages: baseMessages });
-    saveMessagesForSession(baseMessages, get().activeSessionId);
+    saveMessagesForSession(baseMessages, sessionIdForTurn);
     activeAbortDraftId = draftId;
 
     // Patch helpers — every event mutates the draft in place.
@@ -553,6 +554,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         {
           message: trimmed,
           channel: "web",
+          session_id: sessionIdForTurn,
           // Send the locally-generated client_id so the server stores
           // the message under the SAME id the optimistic placeholder
           // already shows.  Backend may keep that id in history even
@@ -659,16 +661,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             }));
             // Persist the final shape — and clear the draft from local
             // storage for any prior "in-flight" snapshot.
-            saveMessagesForSession(get().messages, get().activeSessionId);
+            saveMessagesForSession(get().messages, sessionIdForTurn);
           },
           error: (p) => {
             const errText = (p.error as string) || "stream error";
             const failureText = formatChatConnectionFailure(errText);
             patchDraft((m) => ({ ...m, text: failureText, streaming: undefined }));
-            saveMessagesForSession(get().messages, get().activeSessionId);
+            saveMessagesForSession(get().messages, sessionIdForTurn);
             recordFeedbackQuietly({
               source: "stream_error",
-              sessionId: get().activeSessionId,
+              sessionId: sessionIdForTurn,
               messageId: draftId,
               userSignal: "对话流返回失败事件",
               assistantText: failureText,
@@ -692,10 +694,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           text: failureText,
           streaming: undefined,
         }));
-        saveMessagesForSession(get().messages, get().activeSessionId);
+        saveMessagesForSession(get().messages, sessionIdForTurn);
         recordFeedbackQuietly({
           source: "stream_error",
-          sessionId: get().activeSessionId,
+          sessionId: sessionIdForTurn,
           messageId: draftId,
           userSignal: "对话入口不可用",
           assistantText: failureText,
@@ -708,6 +710,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             body: JSON.stringify({
               message: trimmed,
               channel: "web",
+              session_id: sessionIdForTurn,
               // Same client_id contract as the stream path so history
               // can round-trip stable ids after a one-shot fallback.
               client_id: userMsg.id,
@@ -728,7 +731,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             runId: res?.run_id,
             streaming: undefined,
           }));
-          saveMessagesForSession(get().messages, get().activeSessionId);
+          saveMessagesForSession(get().messages, sessionIdForTurn);
         } catch (fallbackErr) {
           if ((fallbackErr as Error)?.name === "AbortError") return;
           const failureText = formatChatConnectionFailure(fallbackErr);
@@ -737,10 +740,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             text: failureText,
             streaming: undefined,
           }));
-          saveMessagesForSession(get().messages, get().activeSessionId);
+          saveMessagesForSession(get().messages, sessionIdForTurn);
           recordFeedbackQuietly({
             source: "stream_error",
-            sessionId: get().activeSessionId,
+            sessionId: sessionIdForTurn,
             messageId: draftId,
             userSignal: "流式和兜底请求都失败",
             assistantText: failureText,
@@ -761,10 +764,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         // already idle.  Done async without await so the finally
         // block doesn't block on a network call.
         if (!fellBack && get().busyInputMode === "queue") {
-          const sid = get().activeSessionId;
+          const sid = sessionIdForTurn;
           if (sid) {
             const list = get().queueBySession[sid] || [];
-            if (list.length > 0) {
+            if (list.length > 0 && get().activeSessionId === sid) {
               const next = list[0];
               // Drop the head synchronously so the UI updates
               // before the next send() appends a fresh user msg.
