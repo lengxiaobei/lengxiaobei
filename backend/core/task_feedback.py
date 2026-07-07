@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
 from backend.core.stream_events import emit_stream_event
 from backend.core.task_contract import TaskContract
 
@@ -17,21 +18,6 @@ RECOVERY_TASK_INTENTS = frozenset({
     SPLIT_SMALL_TASK_INTENT,
     VERIFY_PREVIOUS_TASK_INTENT,
 })
-
-PROGRESS_LABELS_BY_INTENT: dict[str, dict[str, str]] = {
-    "browser_action": {"executing": "正在操作浏览器"},
-    "fast_research": {"executing": "正在查资料"},
-    "local_html_artifact": {"executing": "正在生成本地页面"},
-    "local_markdown_artifact": {"executing": "正在写文档"},
-    "open_recent_artifact": {"executing": "正在打开产物"},
-    "install_recent_artifact": {"executing": "正在安装桌面入口"},
-    "remove_recent_artifact": {"executing": "正在清理产物"},
-    "project_check": {"executing": "正在跑检查"},
-    "code_engineer_task": {"executing": "正在修改代码"},
-    "local_doc_lookup": {"executing": "正在读取本地文档"},
-    "local_file_read": {"executing": "正在读取文件"},
-    "direct_shell": {"executing": "正在运行命令"},
-}
 
 RECOVERY_PROGRESS_BY_KIND = {
     "research": "正在查资料",
@@ -102,7 +88,7 @@ def task_progress_labels(plan: Any) -> dict[str, str]:
             "executing": executing,
             "verifying": "正在检查结果",
         }
-    labels = PROGRESS_LABELS_BY_INTENT.get(plan.intent, {"executing": "正在执行任务"})
+    labels = USER_PROGRESS_LABELS_BY_PLAN_INTENT.get(plan.intent, {"executing": "正在执行任务"})
     return {
         "planned": "已识别任务",
         "verifying": "正在检查结果",

@@ -14,6 +14,7 @@ import logging
 import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
+from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
 from backend.core import task_feedback
 from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
@@ -466,7 +467,7 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
 
 
 def test_task_progress_labels_keep_explicit_user_facing_boundary():
-    assert set(task_feedback.PROGRESS_LABELS_BY_INTENT) == {
+    assert set(USER_PROGRESS_LABELS_BY_PLAN_INTENT) == {
         "browser_action",
         "fast_research",
         "local_html_artifact",
