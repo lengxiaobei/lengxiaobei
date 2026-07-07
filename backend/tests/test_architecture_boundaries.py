@@ -34,6 +34,8 @@ def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
         "回答到判断为止",
         "回答到方法为止",
         "不要用条件句或邀请句收尾",
+        "输出最多两句",
+        "第二句后直接结束",
         "你愿意[^",
         "你(?:先)?告诉我",
         "你直接(?:说|甩|丢|发)",
