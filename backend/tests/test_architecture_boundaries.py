@@ -262,6 +262,31 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
         assert marker not in frontend_sources
 
 
+def test_chat_streaming_surface_hides_tool_detail_panel():
+    source = _read("frontend/src/pages/ChatPage.tsx")
+    styles = _read("frontend/src/styles.css")
+
+    forbidden_source = [
+        "StreamingToolBadge",
+        "toolLabel",
+        "stream-tool-details",
+        "tool-calls-strip",
+        "处理过程",
+    ]
+    forbidden_styles = [
+        ".stream-tool",
+        ".tool-calls-strip",
+        ".tool-details",
+        ".tool-call-card",
+        ".tool-chunk",
+    ]
+
+    for marker in forbidden_source:
+        assert marker not in source
+    for marker in forbidden_styles:
+        assert marker not in styles
+
+
 def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
     source = _read("backend/core/commander.py")
 

@@ -254,6 +254,7 @@ Chat should show:
 Chat should not default to:
 
 - raw tool traces,
+- streaming tool-detail panels,
 - internal contracts,
 - "processing record" blocks,
 - hidden real answers behind "full reply" toggles for normal research answers.

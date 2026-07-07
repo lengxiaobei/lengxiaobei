@@ -69,6 +69,9 @@ in the product tree.
 - Removed raw `turn.contract` and `turn.assessment` SSE emissions from
   `Commander`. The foreground stream now exposes product progress and
   `turn.task_run`, not internal contract/assessment payloads.
+- Removed the frontend streaming tool-detail panel and its dead CSS. The
+  in-flight chat surface now shows product progress and completed-step counts,
+  not per-tool labels or tool status cards.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
@@ -162,7 +165,8 @@ Measured from tracked source files, excluding dependencies, virtualenvs,
 
 Largest current files:
 
-- `frontend/src/styles.css`: about 2.8k lines.
+- `frontend/src/styles.css`: about 2.6k lines after removing the obsolete
+  streaming tool-detail styles.
 - `frontend/src/stores/chatStore.ts`: about 1.0k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
 - `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting

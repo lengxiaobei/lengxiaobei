@@ -1346,172 +1346,6 @@ section h2 {
   color: var(--text-muted);
 }
 
-/* ── Tool calls strip ───────────────────────────────────────────── */
-.tool-calls-strip {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.tool-details {
-  display: grid;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.tool-details .tool-calls-strip {
-  margin-bottom: 0;
-}
-
-.tool-details-toggle {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 6px;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  font-family: inherit;
-  font-size: 12px;
-  gap: 5px;
-  justify-self: start;
-  padding: 4px 9px;
-}
-
-.tool-details-toggle span {
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.tool-details-toggle:hover {
-  border-color: rgba(47, 252, 255, 0.25);
-  color: var(--accent-cyan);
-}
-
-.tool-call-card {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(47, 252, 255, 0.15);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.tool-call-summary {
-  align-items: center;
-  cursor: pointer;
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  padding: 6px 10px;
-  transition: background 0.15s;
-}
-
-.tool-call-summary:hover {
-  background: rgba(47, 252, 255, 0.04);
-}
-
-.tool-call-status {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-  justify-content: flex-end;
-}
-
-.tool-status-ok {
-  color: var(--accent-green);
-  flex-shrink: 0;
-}
-
-.tool-status-err {
-  color: #ff7474;
-  flex-shrink: 0;
-}
-
-.tool-result-preview {
-  color: var(--text-dim);
-  font-size: 11px;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tool-call-header {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  padding: 6px 10px;
-}
-
-.tool-call-name {
-  align-items: center;
-  color: var(--accent-cyan);
-  display: flex;
-  font-size: 12px;
-  font-weight: 600;
-  font-family: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace;
-  gap: 6px;
-}
-
-.tool-call-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.tool-chunk-btn {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(47, 252, 255, 0.18);
-  border-radius: 4px;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 11px;
-  font-family: inherit;
-  gap: 3px;
-  padding: 3px 7px;
-  transition: border-color 0.2s, color 0.2s;
-}
-
-.tool-chunk-btn:hover {
-  border-color: var(--accent-cyan);
-  color: var(--accent-cyan);
-}
-
-.tool-chunk-btn.ok {
-  border-color: rgba(37, 255, 177, 0.25);
-  color: var(--accent-green);
-}
-
-.tool-chunk-btn.err {
-  border-color: rgba(255, 116, 116, 0.3);
-  color: #ff7474;
-}
-
-.tool-chunk-body {
-  border-top: 1px solid rgba(47, 252, 255, 0.1);
-  max-height: 320px;
-  overflow: auto;
-  padding: 8px 10px;
-}
-
-.tool-chunk-body.result {
-  max-height: 420px;
-}
-
-.tool-json {
-  color: var(--text-secondary);
-  font-family: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 /* ── Message body ───────────────────────────────────────────────── */
 .message-body {
   line-height: 1.6;
@@ -2652,16 +2486,6 @@ section h2 {
 .task-progress-status {
   font-weight: 700;
 }
-.stream-tool-badge {
-  opacity: 0.95;
-  animation: stream-tool-flash 0.6s ease-out;
-}
-.stream-tool-details {
-  margin-top: 6px;
-}
-.stream-tool-badge .tool-call-summary {
-  cursor: default;
-}
 .stream-running-text {
   background: transparent;
   border: 0;
@@ -2673,10 +2497,6 @@ section h2 {
   padding: 0;
   white-space: pre-wrap;
   word-break: break-word;
-}
-@keyframes stream-tool-flash {
-  from { background: rgba(47, 252, 255, 0.25); }
-  to   { background: rgba(0, 0, 0, 0.3); }
 }
 .stream-stop-btn {
   align-items: center;

@@ -1,12 +1,12 @@
-import { Archive, ArchiveRestore, Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
+import { Archive, ArchiveRestore, Bot, BrainCircuit, CheckCircle2, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, BookOpen, ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shortPath, toolLabel } from "../components/Chat/evidenceLabels";
+import { shortPath } from "../components/Chat/evidenceLabels";
 import { InputArea } from "../components/Chat/InputArea";
 import { MessageList } from "../components/Chat/MessageList";
 import { useChatStore } from "../stores/chatStore";
 import { useSystemStore } from "../stores/systemStore";
-import type { ChatMessage, SessionSummary, StreamingTool } from "../stores/chatStore";
+import type { ChatMessage, SessionSummary } from "../stores/chatStore";
 
 export function ChatPage() {
   const {
@@ -426,7 +426,6 @@ export function ChatPage() {
 function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; elapsed: number; onCancel: () => void }) {
   const streaming = message.streaming;
   const tools = streaming?.tools || [];
-  const [toolsOpen, setToolsOpen] = useState(false);
   const hasTools = tools.length > 0;
   const taskProgress = streaming?.progress;
   const hasText = !!message.text;
@@ -476,27 +475,6 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
         progress={taskProgress}
         toolCount={tools.length}
       />
-      )}
-      {hasTools && (
-        <div className="tool-details stream-tool-details">
-          <button
-            type="button"
-            className="tool-details-toggle"
-            onClick={() => setToolsOpen((v) => !v)}
-            aria-expanded={toolsOpen}
-          >
-            {toolsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            处理过程
-            <span>已完成 {tools.length} 步</span>
-          </button>
-          {toolsOpen && (
-            <div className="tool-calls-strip">
-              {tools.map((t, i) => (
-                <StreamingToolBadge key={`${t.name}-${i}`} tool={t} />
-              ))}
-            </div>
-          )}
-        </div>
       )}
       {!showProgressStrip && (
         <p style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0 0" }}>
@@ -556,25 +534,6 @@ function streamProgressDetail(value: string): string {
   }
   const compact = raw.replace(/\s+/g, " ");
   return `目标 · ${compact.length > 46 ? `${compact.slice(0, 45)}…` : compact}`;
-}
-
-function StreamingToolBadge({ tool }: { tool: StreamingTool }) {
-  const Icon = tool.ok ? CheckCircle2 : XCircle;
-  const iconClass = tool.ok ? "tool-status-ok" : "tool-status-err";
-  return (
-    <div className="tool-call-card stream-tool-badge">
-      <div className="tool-call-summary">
-        <div className="tool-call-name">
-          <Wrench size={13} />
-          <span>{toolLabel(tool.name)}</span>
-        </div>
-        <div className="tool-call-status">
-          <Icon size={13} className={iconClass} />
-          <span className="tool-result-preview">{tool.ok ? "已完成" : "未完成"}</span>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 type LlmStatus = {

@@ -49,26 +49,3 @@ export function shortPath(path: string): string {
   if (parts.length <= 4) return path;
   return `.../${parts.slice(-3).join("/")}`;
 }
-
-export function toolLabel(name: string): string {
-  const labels: Record<string, string> = {
-    shell_readonly: "终端命令",
-    shell_exec: "终端命令",
-    filesystem_read: "读取文件",
-    filesystem_write: "写入文件",
-    filesystem_edit: "修改文件",
-    filesystem_append: "追加文件",
-    filesystem_delete: "删除文件",
-    list_files: "查看目录",
-    code_search: "搜索代码",
-    code_engineer: "代码修改",
-    web_search: "网页搜索",
-    web_fetch: "读取网页",
-    browser_open: "打开浏览器",
-    browser_search: "浏览器搜索",
-    browser_fetch_text: "读取页面",
-    browser_screenshot: "浏览器截图",
-    memory_search: "搜索记忆",
-  };
-  return labels[name] || "处理步骤";
-}
