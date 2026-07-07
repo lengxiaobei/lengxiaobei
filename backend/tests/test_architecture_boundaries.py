@@ -33,9 +33,13 @@ def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
         "不追加使用说明",
         "回答到判断为止",
         "回答到方法为止",
+        "不要用条件句或邀请句收尾",
         "你愿意[^",
         "你(?:先)?告诉我",
         "你直接(?:说|甩|丢|发)",
+        "你(?:看|看看)[^",
+        "你看看更接近哪种",
+        "你想[^",
     ]
 
     for marker in forbidden:
