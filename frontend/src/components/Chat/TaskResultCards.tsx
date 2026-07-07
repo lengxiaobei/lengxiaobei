@@ -80,28 +80,36 @@ export function TaskCodeChangeCard({ change }: { change: TaskCodeChange }) {
 }
 
 export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null {
-  const intent = message.plan?.intent;
-  const isSplitSmall = intent === "split_small_task";
-  if (intent !== "code_engineer_task" && !isSplitSmall) return null;
-  const evidence = message.taskAssessment?.evidence;
-  if (!evidence) return null;
+  const run = message.taskRun;
+  if (!run || run.kind !== "code_work") return null;
+  const evidence = run.evidence || {};
 
-  const status = normalizeTaskStatus(message.taskAssessment?.status || "unknown", message.text);
+  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || message.text);
   const files = uniqueStrings([
     ...(evidence.files_changed ?? []),
     ...(evidence.artifacts ?? []),
+    ...((run.artifacts ?? []).map((item) => item.path)),
   ]);
-  const checks = uniqueStrings(evidence.verification ?? []);
-  const failures = uniqueStrings(evidence.failures ?? []);
+  const checks = uniqueStrings([
+    ...(evidence.verification ?? []),
+    ...(run.verification?.checks ?? []),
+  ]);
+  const failures = uniqueStrings([
+    ...(evidence.failures ?? []),
+    ...(run.failure?.evidence ?? []),
+    ...(run.failure?.summary ? [run.failure.summary] : []),
+  ]);
   if (!files.length && !checks.length && !failures.length) return null;
+  const headline = run.presentation?.headline;
+  const detail = run.presentation?.detail;
 
   if (status === "completed") {
     return {
       tone: "ok",
-      headline: isSplitSmall ? "拆小修复完成" : "代码修改完成",
-      detail: files.length
+      headline: headline || "代码任务已处理",
+      detail: detail || (files.length
         ? `已处理 ${files.length} 个文件，验证结果可查看。`
-        : isSplitSmall ? "已完成一个受限的小修复，验证结果可查看。" : "代码处理已完成，验证结果可查看。",
+        : "代码处理已完成，验证结果可查看。"),
       files,
       checks,
       failures,
@@ -111,10 +119,10 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
   if (status === "completed_unverified" || status === "incomplete") {
     return {
       tone: "warn",
-      headline: isSplitSmall ? "拆小修复未闭环" : "代码改了，但还没闭环",
-      detail: files.length
+      headline: headline || "代码任务待确认",
+      detail: detail || (files.length
         ? `已看到 ${files.length} 个文件变化，还缺少足够验证。`
-        : "已经有动作，但还没有足够验证证明代码已经改好。",
+        : "已经有动作，但还没有足够验证证明代码已经改好。"),
       files,
       checks,
       failures,
@@ -123,8 +131,8 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
 
   return {
     tone: "error",
-    headline: isSplitSmall ? "拆小修复没完成" : "代码修改没完成",
-    detail: failures[0] || (isSplitSmall ? "这次拆小仍然没有产生可用代码改动。" : "这轮没有产生可用代码改动。"),
+    headline: headline || "代码任务没跑通",
+    detail: detail || failures[0] || "这轮没有产生可用代码改动。",
     files,
     checks,
     failures,
@@ -180,52 +188,32 @@ export function TaskResearchCard({ research }: { research: TaskResearch }) {
 }
 
 export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
-  const intent = message.plan?.intent;
-  if (intent !== "browser_action") return null;
+  const run = message.taskRun;
+  if (!run || run.kind !== "research") return null;
 
-  const status = message.taskAssessment
-    ? normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text)
-    : "completed";
+  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || message.text);
   if (!["completed", "completed_unverified"].includes(status)) return null;
 
-  const args = message.plan?.args ?? {};
-  const evidence = message.taskAssessment?.evidence;
+  const evidence = run.evidence || {};
   const webQueries = uniqueStrings(evidence?.web_queries ?? []);
   const browserActions = uniqueStrings(evidence?.browser_actions ?? []);
-  const sources = uniqueStrings([
-    ...webQueries.filter(isHttpUrl),
-    ...toolResultUrls(message.toolCalls),
-  ]);
+  const sources = uniqueStrings(webQueries.filter(isHttpUrl));
   const searchTerms = webQueries.filter((item) => !isHttpUrl(item));
   const verified = Boolean(
-    message.taskAssessment?.evidence?.verification?.length
+    run.verification?.checks?.length
+    || run.verification?.status === "passed"
     || sources.length
     || browserActions.length,
   );
 
-  if (intent === "browser_action") {
-    const target = stringArg(args, "query") || stringArg(args, "url") || browserActions[0] || "浏览器目标";
-    const isSearch = stringArg(args, "query") || message.plan?.tool === "browser_search";
-    return {
-      tone: "browser",
-      headline: isSearch ? "浏览器已搜索" : "浏览器已打开",
-      detail: sources.length
-        ? "已经把页面打开到浏览器，目标地址可展开查看。"
-        : "已经把动作发给浏览器；如果窗口没有弹出，可以复制目标再试。",
-      target,
-      sources,
-      browserActions: browserActions.length ? browserActions : [target],
-      verified,
-    };
-  }
-
-  const target = stringArg(args, "query") || searchTerms[0] || "资料搜索";
+  const target = run.objective || browserActions[0] || searchTerms[0] || "资料搜索";
+  const isBrowserWork = browserActions.length > 0;
   return {
-    tone: "research",
-    headline: "结果已整理",
-    detail: sources.length
+    tone: isBrowserWork ? "browser" : "research",
+    headline: run.presentation?.headline || (isBrowserWork ? "浏览器动作已完成" : "结果已整理"),
+    detail: run.presentation?.detail || (sources.length
       ? `已完成 ${sources.length} 次检索，正文里是整理后的结果。`
-      : "已跑过搜索，正文里是这轮能整理出的结果。",
+      : "已跑过搜索，正文里是这轮能整理出的结果。"),
     target,
     sources: sources.length ? sources : webQueries,
     browserActions,
@@ -279,8 +267,6 @@ export function TaskWorkCard({ work }: { work: TaskWork }) {
 }
 
 export function buildTaskWork(message: ChatMessage): TaskWork | null {
-  if (message.plan?.intent === "fast_research") return null;
-
   return buildTaskWorkFromRun(message);
 }
 
@@ -379,28 +365,4 @@ function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
   if (tone === "ok") return "已完成";
   if (tone === "warn") return "还差确认";
   return "没跑通";
-}
-
-function toolResultUrls(toolCalls?: ChatMessage["toolCalls"]): string[] {
-  const urls: string[] = [];
-  for (const call of toolCalls ?? []) {
-    const payload = unwrapToolResult(call.result);
-    if (!payload || typeof payload !== "object") continue;
-    const url = payload["url"];
-    if (typeof url === "string" && isHttpUrl(url)) urls.push(url);
-  }
-  return uniqueStrings(urls);
-}
-
-function unwrapToolResult(result: unknown): Record<string, unknown> | null {
-  if (!result || typeof result !== "object") return null;
-  const record = result as Record<string, unknown>;
-  const nested = record.result;
-  if (nested && typeof nested === "object") return nested as Record<string, unknown>;
-  return record;
-}
-
-function stringArg(args: Record<string, unknown>, key: string): string {
-  const value = args[key];
-  return typeof value === "string" ? value.trim() : "";
 }
