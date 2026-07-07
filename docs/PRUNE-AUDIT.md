@@ -61,6 +61,8 @@ in the product tree.
 - Removed the generic work-card fallback that rebuilt product UI from
   `taskAssessment` and `taskContract`; generic work summaries now render from
   the product-facing `TaskRun` contract.
+- Softened LLM connection failures into user-facing "智能服务" wording and
+  removed provider jargon from quota/rate-limit recovery hints.
 
 ## Current Size
 
