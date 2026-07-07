@@ -23,7 +23,7 @@ from dataclasses import asdict
 from typing import Any
 
 from backend.core.agent_types import (
-    AgentConfig, Phase, RunState, ToolSpec, PHASE_TRANSITIONS,
+    AgentConfig, Phase, RunState, ToolSpec,
 )
 from backend.core.bounded_execution import run_bounded_plan
 from backend.core.local_doc_shortcuts import (
@@ -35,8 +35,8 @@ from backend.core.llm_loop_round import (
     prepare_llm_round,
     settle_empty_llm_response,
 )
+from backend.core.llm_loop_iteration import handle_tool_call_iteration
 from backend.core.llm_loop_text import handle_text_only_reply
-from backend.core.llm_loop_tools import execute_tool_calls
 from backend.core import failure_reflection
 from backend.core import deterministic_replies
 from backend.core import intent_router
@@ -460,76 +460,17 @@ class Commander:
                     )
                 break
 
-            # ── Per-batch tool-call cap ─────────────────────────
-            # The model can emit 10+ tool calls in a single response
-            # and the parser accepts all of them.  Without a cap,
-            # they all run in parallel (or sequentially for mutating
-            # ones) and the per-tool cumulative cap only kicks in
-            # at the 5th call of any one tool — by then the burst
-            # has already started.  This gate forces the model to
-            # chunk its work: keep the first
-            # ``max_tools_per_batch`` calls, refuse the rest with
-            # a strong warning, and let it plan the next round
-            # based on what it just saw.
-            if (
-                len(tool_calls) > self.config.max_tools_per_batch
-                and not getattr(state, "_batch_cap_warned", False)
-            ):
-                kept = tool_calls[: self.config.max_tools_per_batch]
-                refused = tool_calls[self.config.max_tools_per_batch :]
-                refused_names = sorted({tc["name"] for tc in refused})
-                # Persist the FULL batch (kept + refused) as the
-                # assistant turn so the model sees its own
-                # reasoning on the next round.  The refused ones
-                # are recorded with ok=False so the cumulative
-                # counter still climbs if the model keeps
-                # retrying them in subsequent batches.
-                state.conversation.append({
-                    "role": "assistant",
-                    "content": llm_response,
-                })
-                for tc in refused:
-                    state.record_tool_call(tc["name"], tc["args"], ok=False)
-                state._batch_cap_warned = True
-                state.conversation.append({
-                    "role": "user",
-                    "content": (
-                        f"⚠️ 单轮工具调用数量超限：本次 response 含 "
-                        f"{len(tool_calls)} 个 tool_call，超过上限 "
-                        f"{self.config.max_tools_per_batch}。"
-                        f"仅前 {len(kept)} 个会被执行；"
-                        f"{'/'.join(refused_names) or '其余'} 已被拒绝。"
-                        "请基于已执行工具的结果，缩小本轮范围后再继续；"
-                        "若本轮工具不够，下一轮可以再补。"
-                    ),
-                })
-                tool_calls = kept
-
-            # Build a one-liner describing this step for the trace panel.
-            # The trace UI collapses steps by phase, but a short summary
-            # helps the user scan "what happened" without expanding each row.
-            if tool_calls:
-                tool_names = ", ".join(tc.get("name", "?") for tc in tool_calls[:3])
-                if len(tool_calls) > 3:
-                    tool_names += f"…(+{len(tool_calls) - 3})"
-                step_summary = f"{state.phase.value}: {tool_names}"
-            else:
-                # Text-only step — take the first 80 chars of the model's reply
-                preview = self._strip_tool_tags(llm_response).strip().replace("\n", " ")[:80]
-                step_summary = f"{state.phase.value}: {preview or '(空)'}"
-
-            # Trace: record step
-            step_id = ""
-            if self.trace and state.run_id:
-                step_id = self.trace.trace_add_step(
-                    state.run_id, state.round_num,
-                    phase=state.phase.value,
-                    summary=step_summary,
-                    tool_calls_count=len(tool_calls),
-                )
-
             # ── No tool calls → model produced a text reply ──────────
             if not tool_calls:
+                if self.trace and state.run_id:
+                    preview = self._strip_tool_tags(llm_response).strip().replace("\n", " ")[:80]
+                    self.trace.trace_add_step(
+                        state.run_id,
+                        state.round_num,
+                        phase=state.phase.value,
+                        summary=f"{state.phase.value}: {preview or '(空)'}",
+                        tool_calls_count=0,
+                    )
                 text_decision = handle_text_only_reply(
                     llm_response=llm_response,
                     state=state,
@@ -543,209 +484,26 @@ class Commander:
                     continue
                 break
 
-            # ── Blind tool-call guard ────────────────────────────────
-            # If the model leaps straight into 2+ tool calls in round 1
-            # WITHOUT any visible reasoning text, it is almost certainly
-            # fishing.  That's the failure mode the user hit: "20 tool
-            # calls, no plan, empty reply".  Force one nudge round so
-            # the user sees a real plan (or an honest "I don't know").
-            if self._is_blind_tool_batch(
-                tool_calls=tool_calls,
-                reasoning_text=self._strip_tool_tags(llm_response),
-                round_num=state.round_num,
-                matched_skills=self._matched_skills,
-            ):
-                state.conversation.append({
-                    "role": "assistant",
-                    "content": llm_response,
-                })
-                state.conversation.append({
-                    "role": "user",
-                    "content": self.plan_first_prompt(),
-                })
-                continue  # back to top of while loop
-
-            # ── Model emitted tool calls — record its reasoning ───────
-            # IMPORTANT: Append the assistant's tool-call turn so the model
-            # sees its own reasoning on the next iteration.
-            state.conversation.append({"role": "assistant", "content": llm_response})
-
-            # ── DIAGNOSE-phase same-tool cap ────────────────────────
-            # In DIAGNOSE (the investigation phase) re-reading the same
-            # file or re-running the same search is the failure mode the
-            # user hit: "I called list_files 6 times and got nothing
-            # new".  Once a tool has been called twice, the 3rd call
-            # is REFUSED.  Two-stage gate:
-            #   1st refusal → inject a strong warning, let the model
-            #     try a different tool or produce text.
-            #   2nd refusal → break with a fallback summary.
-            # This is structural, not a prompt suggestion, because
-            # "stop calling the same tool" prompts are routinely
-            # ignored.
-            overused = state.diagnose_phase_repeats(max_calls=3)
-            if overused and any(tc["name"] == overused for tc in tool_calls):
-                # Record every attempt (executed or refused) so the
-                # count keeps climbing for each tool the model tried
-                # to call.  ok=False marks the whole batch as
-                # refused.  ``check_stuck``'s exact-repeat rule
-                # needs 3+ consecutive fails with the same args hash
-                # to fire, so a single ok=False does not collide
-                # with that earlier signal.
-                for tc in tool_calls:
-                    state.record_tool_call(tc["name"], tc["args"], ok=False)
-
-                if getattr(state, "_diagnose_repeat_warned", False):
-                    # Second offense — model ignored the warning.
-                    state.final_reply = (
-                        "这轮卡在同一个动作上，继续重复也不会更接近结果。"
-                        "我先把已经拿到的内容列出来：\n\n"
-                        f"{self._fallback_reply_from_tool_observations(state.tool_observations)}"
-                    ).strip()
-                    break
-                state._diagnose_repeat_warned = True
-                # Persist the assistant's tool-call attempt so the
-                # warning lands next to the model's own thinking, and
-                # inject the warning as a user message.  The model
-                # must now switch tool, change args, or produce text.
-                state.conversation.append({
-                    "role": "user",
-                    "content": (
-                        f"⚠️ DIAGNOSE 阶段检测到 {overused} 即将被第 3 次调用，"
-                        "本次调用被拒绝。请换工具 / 换参数 / 改用其他方式，"
-                        "或直接基于已有工具结果用中文给出最终答案。"
-                        "若再次尝试同一工具，loop 将强制收尾。"
-                    ),
-                })
-                continue
-
-            # ── Cross-phase cumulative cap (controller-driven) ─────────
-            # The ToolCallGuardrailController replaces the legacy
-            # ``state.cross_phase_cumulative_overuse`` gate.  Same
-            # threshold (4 cumulative calls per tool), same
-            # two-stage warn-then-break pattern, same "refuse the
-            # WHOLE batch when any call is over the cap" semantics
-            # — the controller's ``before_call`` is the decision
-            # source, but the batch-level refuse stays here in the
-            # loop.
-            kept_calls: list[dict] = []
-            refused_summary: dict[str, int] = {}  # name → cumulative count
-            for tc in tool_calls:
-                decision = tool_guardrail.before_call(tc["name"], tc["args"])
-                if (
-                    decision.action in ("block", "halt")
-                    and decision.code == "cumulative_cap"
-                ):
-                    # The controller already counted this call, so
-                    # decision.count is the cumulative figure.
-                    refused_summary[tc["name"]] = decision.count
-                else:
-                    kept_calls.append(tc)
-            if refused_summary:
-                # Match legacy: refuse the WHOLE batch, record
-                # every attempt as ok=False so the count keeps
-                # climbing for tools the model keeps trying.
-                for tc in tool_calls:
-                    state.record_tool_call(tc["name"], tc["args"], ok=False)
-                overused_for_msg = ", ".join(
-                    f"{n}({c}次)" for n, c in refused_summary.items()
-                )
-                refused_names = sorted(refused_summary.keys())
-                if getattr(state, "_cumulative_warned", False):
-                    state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
-                        state.tool_observations,
-                        "这轮卡在重复动作上，已经停止继续重复。",
-                    )
-                    break
-                state._cumulative_warned = True
-                state.conversation.append({
-                    "role": "user",
-                    "content": (
-                        f"⚠️ 工具累计调用超限：{overused_for_msg}。本次"
-                        f"涉及 {'/'.join(refused_names)} 的调用被拒绝。"
-                        "请换工具 / 改用其他方式 / 直接基于已有工具结果"
-                        "用中文给出最终答案。若再次尝试同一工具，loop"
-                        "将强制收尾。"
-                    ),
-                })
-                continue
-
-            tool_calls = kept_calls
-
-            # ── Execute tool calls (parallel when safe) ───────────────
-            execution = await execute_tool_calls(
+            tool_decision = await handle_tool_call_iteration(
+                llm_response=llm_response,
                 tool_calls=tool_calls,
                 state=state,
-                step_id=step_id,
-                execute_tool=self._execute_tool,
+                config=self.config,
+                matched_skills=self._matched_skills,
                 trace=self.trace,
+                execute_tool=self._execute_tool,
                 tool_guardrail=tool_guardrail,
+                strip_tool_tags=self._strip_tool_tags,
+                is_blind_tool_batch=self._is_blind_tool_batch,
+                plan_first_prompt=self.plan_first_prompt,
+                fallback_reply_from_tool_observations=(
+                    self._fallback_reply_from_tool_observations
+                ),
             )
-            tool_results_text = execution.tool_results_text
-            has_failures = execution.has_failures
-
-            # Guardrail: controller's halt signal wins if set —
-            # it captures signature-level repetition the legacy
-            # recency window in ``check_stuck`` can miss.
-            if tool_guardrail.halt_decision is not None:
-                state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
-                    state.tool_observations,
-                    "这轮卡在重复动作上，已经停止继续重复。",
-                )
+            if tool_decision.action == "continue":
+                continue
+            if tool_decision.action == "break":
                 break
-
-            # Guardrail: check if model is stuck
-            stuck_msg = state.check_stuck()
-            if stuck_msg:
-                if state.stuck_warning_issued:
-                    state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
-                        state.tool_observations,
-                        "这轮卡在重复动作上，已经停止继续重复。",
-                    )
-                    break
-                state.stuck_warning_issued = True
-                tool_results_text += f"\n⚠️ {stuck_msg}\n"
-
-            # ── Per-turn tool-call budget ─────────────────────────────
-            # The agent can burn rounds silently while producing no text.
-            # Once we've called N tools, ask the model to wrap up; once
-            # we hit the hard cap, force a final reply from the
-            # observations and bail.  This is what stops the
-            # "20 tools, empty reply" failure mode in chat.
-            total_calls = len(state.all_tool_calls)
-            nudge_at = self.config.synthesize_nudge_threshold
-            hard_cap = self.config.max_tool_calls_per_turn
-            if total_calls >= hard_cap:
-                state.final_reply = self._fallback_reply_from_tool_observations(
-                    state.tool_observations,
-                    reason=(
-                        f"我已经连续执行了 {total_calls} 步（上限 {hard_cap}），"
-                        "继续重复不划算；先把可确认的结果给你："
-                    ),
-                )
-                break
-            if total_calls >= nudge_at and not getattr(state, "_synthesize_nudged", False):
-                state._synthesize_nudged = True
-                tool_results_text += (
-                    f"\n📌 提示：已使用 {total_calls} 个工具结果，请基于以上信息"
-                    "用中文给出简洁的最终答案，不要再调用工具。\n"
-                )
-
-            # ── Feed tool results back as user message ────────────────
-            # Keep tool results clean — no phase-transition nudges mixed in.
-            # The system prompt already guides the model on what to do next.
-            state.conversation.append({"role": "user", "content": tool_results_text})
-
-            # Soft phase transition (doesn't inject extra messages)
-            if has_failures and state.phase == Phase.VERIFY:
-                if state.should_force_reflect:
-                    state.transition(Phase.REFLECT)
-                else:
-                    state.transition(Phase.DIAGNOSE)
-            elif not has_failures and state.phase == Phase.VERIFY:
-                state.transition(Phase.REFLECT)
-            else:
-                next_phase = PHASE_TRANSITIONS.get(state.phase, Phase.EXECUTE)
-                state.transition(next_phase)
 
         # Finalize
         if not state.final_reply:
