@@ -211,6 +211,91 @@ class TaskContractDraft:
         return not self.capabilities
 
 
+@dataclass(frozen=True)
+class CapabilityRule:
+    """Declarative mapping from a signal to a draft capability."""
+
+    signal: str
+    kind: str
+    capability: str
+    reason: str
+    tools: tuple[str, ...] = ()
+    checks: tuple[str, ...] = ()
+    verification_required: bool = False
+    kind_mode: str = "promote"
+
+    def apply(self, draft: TaskContractDraft) -> None:
+        if self.kind_mode == "set":
+            draft.set_kind(self.kind)
+        else:
+            draft.promote_kind(self.kind)
+        draft.add_capability(
+            self.capability,
+            tools=list(self.tools),
+            checks=list(self.checks),
+            requires_tools=True,
+            verification_required=self.verification_required,
+            reason=self.reason,
+        )
+
+
+_CAPABILITY_SIGNAL_RULES = (
+    CapabilityRule(
+        "wants_research",
+        "research",
+        "web_research",
+        "current or external information requires tool-backed research",
+        tools=("web_search", "web_fetch", "browser_fetch_text"),
+        checks=(
+            "至少完成一次真实搜索或抓取",
+            "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
+        ),
+        verification_required=True,
+        kind_mode="set",
+    ),
+    CapabilityRule(
+        "wants_weather",
+        "local_work",
+        "weather_lookup",
+        "weather requires current tool-backed lookup",
+        tools=("shell_readonly",),
+        checks=("天气必须基于真实查询结果回答",),
+    ),
+    CapabilityRule(
+        "wants_browser",
+        "browser_work",
+        "browser_work",
+        "user requested visible browser interaction",
+        tools=("browser_search", "browser_open", "browser_fetch_text"),
+        checks=("如果用户要求打开浏览器，必须产生真实浏览器动作",),
+    ),
+    CapabilityRule(
+        "wants_memory_search",
+        "local_work",
+        "memory_search",
+        "user requested memory lookup",
+        tools=("memory_search",),
+        checks=("必须基于真实 memory_search 结果回答",),
+    ),
+    CapabilityRule(
+        "wants_system_status",
+        "local_work",
+        "system_status",
+        "user requested system status",
+        tools=("system_status", "shell_readonly"),
+        checks=("必须基于真实系统状态或命令结果回答",),
+    ),
+    CapabilityRule(
+        "wants_failure_reflection",
+        "local_work",
+        "failure_reflection",
+        "user requested reflection on recent failure",
+        tools=("memory_search", "shell_readonly"),
+        checks=("必须基于真实失败记录或上下文回答",),
+    ),
+)
+
+
 def _contract(
     signals: TaskSignals,
     *,
@@ -255,74 +340,10 @@ def _contract_from_draft(signals: TaskSignals, draft: TaskContractDraft) -> Task
     )
 
 
-def _apply_research(draft: TaskContractDraft) -> None:
-    draft.set_kind("research")
-    draft.add_capability(
-        "web_research",
-        tools=["web_search", "web_fetch", "browser_fetch_text"],
-        checks=[
-            "至少完成一次真实搜索或抓取",
-            "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
-        ],
-        requires_tools=True,
-        verification_required=True,
-        reason="current or external information requires tool-backed research",
-    )
-
-
-def _apply_weather(draft: TaskContractDraft) -> None:
-    draft.promote_kind("local_work")
-    draft.add_capability(
-        "weather_lookup",
-        tools=["shell_readonly"],
-        checks=["天气必须基于真实查询结果回答"],
-        requires_tools=True,
-        reason="weather requires current tool-backed lookup",
-    )
-
-
-def _apply_browser_work(draft: TaskContractDraft) -> None:
-    draft.promote_kind("browser_work")
-    draft.add_capability(
-        "browser_work",
-        tools=["browser_search", "browser_open", "browser_fetch_text"],
-        checks=["如果用户要求打开浏览器，必须产生真实浏览器动作"],
-        requires_tools=True,
-        reason="user requested visible browser interaction",
-    )
-
-
-def _apply_memory_search(draft: TaskContractDraft) -> None:
-    draft.promote_kind("local_work")
-    draft.add_capability(
-        "memory_search",
-        tools=["memory_search"],
-        checks=["必须基于真实 memory_search 结果回答"],
-        requires_tools=True,
-        reason="user requested memory lookup",
-    )
-
-
-def _apply_system_status(draft: TaskContractDraft) -> None:
-    draft.promote_kind("local_work")
-    draft.add_capability(
-        "system_status",
-        tools=["system_status", "shell_readonly"],
-        checks=["必须基于真实系统状态或命令结果回答"],
-        requires_tools=True,
-        reason="user requested system status",
-    )
-
-
-def _apply_failure_reflection(draft: TaskContractDraft) -> None:
-    draft.promote_kind("local_work")
-    draft.add_capability(
-        "failure_reflection",
-        tools=["memory_search", "shell_readonly"],
-        checks=["必须基于真实失败记录或上下文回答"],
-        requires_tools=True,
-        reason="user requested reflection on recent failure",
-    )
+def _apply_signal_rules(signals: TaskSignals, draft: TaskContractDraft) -> None:
+    for rule in _CAPABILITY_SIGNAL_RULES:
+        if getattr(signals, rule.signal):
+            rule.apply(draft)
 
 
 def _apply_code_work(draft: TaskContractDraft, signals: TaskSignals) -> None:
@@ -493,23 +514,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user supplied analyzable data in the message",
         )
 
-    if signals.wants_research:
-        _apply_research(draft)
-
-    if signals.wants_weather:
-        _apply_weather(draft)
-
-    if signals.wants_browser:
-        _apply_browser_work(draft)
-
-    if signals.wants_memory_search:
-        _apply_memory_search(draft)
-
-    if signals.wants_system_status:
-        _apply_system_status(draft)
-
-    if signals.wants_failure_reflection:
-        _apply_failure_reflection(draft)
+    _apply_signal_rules(signals, draft)
 
     if signals.wants_code and not signals.wants_explicit_local_read:
         _apply_code_work(draft, signals)

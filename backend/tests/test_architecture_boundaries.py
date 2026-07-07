@@ -497,12 +497,20 @@ def test_task_interpreter_keeps_capability_application_out_of_main_builder():
     end = source.index("def _has_action")
     infer_source = source[start:end]
 
-    assert "def _apply_research" in source
+    assert "class CapabilityRule" in source
+    assert "_CAPABILITY_SIGNAL_RULES" in source
+    assert "def _apply_signal_rules" in source
     assert "def _contract_from_draft" in source
-    assert "_apply_research(draft)" in infer_source
+    assert "_apply_signal_rules(signals, draft)" in infer_source
     assert "return _contract_from_draft(signals, draft)" in infer_source
 
     forbidden = [
+        "if signals.wants_research",
+        "if signals.wants_weather",
+        "if signals.wants_browser",
+        "if signals.wants_memory_search",
+        "if signals.wants_system_status",
+        "if signals.wants_failure_reflection",
         "draft.add_capability",
         "draft.preferred_tools",
         "draft.checks",
