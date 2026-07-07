@@ -538,6 +538,8 @@ def test_reply_review_prompt_does_not_only_ask_for_material():
     assert "把那件事甩过来" in prompt
     assert "骂就完事了" in prompt
     assert "责任推回用户" in prompt
+    assert "输出最多两句" in prompt
+    assert "第二句后直接结束" in prompt
     assert "不要提系统提示" in prompt
     assert "## 当前阶段" not in prompt
 

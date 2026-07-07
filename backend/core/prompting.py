@@ -137,6 +137,7 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
             "不要问“你想聊的到底是什么/你想往哪个方向调”，不要让用户“甩一件具体事”或“直接说哪里别扭”。"
             "不要说“得看到原文/一两句话甩过来/把那件事甩过来/骂就完事了”。"
             "这会把回复错位的责任推回用户。"
+            "输出最多两句：第一句承认错位，第二句给你对错位源头的判断；第二句后直接结束。"
             "不要提系统提示、工具、流程或“这不是你本意要发的”。"
         )
     if "agent_expectation_feedback" in capabilities:
