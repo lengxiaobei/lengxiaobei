@@ -8,9 +8,10 @@ the app from interrupting itself.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Optional
 
 IntentCheck = Callable[[str, str], bool]
-IntentPattern = tuple[str, str | None, str, IntentCheck]
+IntentPattern = tuple[str, Optional[str], str, IntentCheck]
 
 
 def _check_gateway_restart(compact: str, norm: str) -> bool:

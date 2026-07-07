@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 import html
 import re
-from typing import Any
+from typing import Any, Optional
 import xml.etree.ElementTree as ET
 
 
@@ -15,7 +15,7 @@ ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 UnwrapPayload = Callable[[Any], Any]
 SearchItemExtractor = Callable[[list[dict[str, Any]]], list[dict[str, str]]]
 ObservationSynthesizer = Callable[[list[dict[str, Any]]], str]
-FallbackFormatter = Callable[[list[dict[str, Any]], str | None], str]
+FallbackFormatter = Callable[[list[dict[str, Any]], Optional[str]], str]
 
 
 async def run_fast_research(

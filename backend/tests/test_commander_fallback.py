@@ -1,6 +1,7 @@
 import asyncio
 
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
+from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
 from backend.core.llm.ollama import local_fallback
 from backend.core.llm.router import _local_fallback as router_local_fallback
@@ -298,9 +299,10 @@ def test_desktop_doc_assessment_reads_and_scores_documents(tmp_path):
     plan = commander._plan("我让你看桌面上的文档对冷小北优化有没有用")
     plan.args["root"] = str(desktop)
 
-    reply, tool_calls, observations = asyncio.run(
-        commander._run_desktop_doc_assessment("我让你看桌面上的文档对冷小北优化有没有用", plan)
-    )
+    reply, tool_calls, observations = asyncio.run(run_desktop_doc_assessment(
+        "我让你看桌面上的文档对冷小北优化有没有用",
+        plan.args,
+    ))
 
     assert "我看了桌面上的 2 份可读文档" in reply
     assert "冷小北优化方案.md" in reply
@@ -319,9 +321,10 @@ def test_desktop_doc_assessment_does_not_fake_binary_reads(tmp_path):
     plan = commander._plan("看下桌面上的文档对你有用没有")
     plan.args["root"] = str(desktop)
 
-    reply, tool_calls, observations = asyncio.run(
-        commander._run_desktop_doc_assessment("看下桌面上的文档对你有用没有", plan)
-    )
+    reply, tool_calls, observations = asyncio.run(run_desktop_doc_assessment(
+        "看下桌面上的文档对你有用没有",
+        plan.args,
+    ))
 
     assert "没有找到可直接读取" in reply
     assert "不会假装看过 PDF/DOCX" in reply

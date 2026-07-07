@@ -26,15 +26,7 @@ from typing import Any
 from backend.core.agent_types import (
     AgentConfig, Phase, RunState, ToolSpec, TOOL_RESULT_TEMPLATE, PHASE_TRANSITIONS,
 )
-from backend.core.code_tasks import (
-    run_code_engineer_task,
-    run_split_small_task,
-    run_verify_previous_task,
-)
 from backend.core.bounded_execution import run_bounded_plan
-from backend.core.desktop_docs import (
-    run_desktop_doc_assessment,
-)
 from backend.core.local_doc_shortcuts import (
     LOCAL_DOC_SHORTCUTS,
     check_local_doc,
@@ -46,13 +38,6 @@ from backend.core import loop_guardrails
 from backend.core import task_feedback
 from backend.core import tool_calling
 from backend.core.intent_router import TaskPlan
-from backend.core.local_artifacts import (
-    run_install_recent_artifact,
-    run_local_html_artifact,
-    run_local_markdown_artifact,
-    run_open_recent_artifact,
-    run_remove_recent_artifact,
-)
 from backend.core import prompting as prompt_builder
 from backend.core import response_formatting as reply_formatter
 from backend.core.static_intents import STATIC_INTENT_TABLE
@@ -1273,103 +1258,6 @@ class Commander:
 
     def _build_recall_text(self, recall: list[dict[str, Any]]) -> str:
         return prompt_builder.build_recall_text(recall)
-
-    # ── Bounded execution adapters ─────────────────────────────────
-
-    async def _run_verify_previous_task(
-        self,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_verify_previous_task(
-            plan.args,
-            execute_tool=self._execute_tool,
-        )
-
-    async def _run_code_engineer_task(
-        self,
-        text: str,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_code_engineer_task(
-            text,
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_split_small_task(
-        self,
-        text: str,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_split_small_task(
-            text,
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-            run_llm_loop=self._run_llm_loop,
-        )
-
-    async def _run_local_html_artifact(
-        self,
-        text: str,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_local_html_artifact(
-            text,
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_local_markdown_artifact(
-        self,
-        text: str,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_local_markdown_artifact(
-            text,
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_open_recent_artifact(
-        self,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_open_recent_artifact(
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_remove_recent_artifact(
-        self,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_remove_recent_artifact(
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_install_recent_artifact(
-        self,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_install_recent_artifact(
-            plan.args,
-            execute_tool=self._execute_tool,
-            unwrap_tool_payload=self._unwrap_tool_payload,
-        )
-
-    async def _run_desktop_doc_assessment(
-        self,
-        text: str,
-        plan: TaskPlan,
-    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-        return await run_desktop_doc_assessment(text, plan.args)
 
     def _fallback_reply_from_tool_observations(
         self,
