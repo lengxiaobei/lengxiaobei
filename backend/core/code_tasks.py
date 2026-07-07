@@ -169,7 +169,6 @@ def format_code_engineer_reply(payload: Any) -> str:
         lines.extend(f"- 已改：{path}" for path in files_changed[:6])
         if verification_summary:
             lines.append(f"- 验证：{verification_summary}")
-        lines.append("\n改动文件和验证记录已保留，可展开处理记录复查。")
         return "\n".join(lines)
 
     reason = (
@@ -178,7 +177,7 @@ def format_code_engineer_reply(payload: Any) -> str:
     )
     lines = [f"代码修改没有完成：{reason}。"]
     if files_changed:
-        lines.append("它报告了文件改动，但任务没有通过；详情已保留在处理记录里。")
+        lines.append("它报告了文件改动，但任务没有通过。上面的原因和验证结果优先处理。")
     if verification_summary:
         lines.append(f"验证结果：{verification_summary}")
     return "\n".join(lines)

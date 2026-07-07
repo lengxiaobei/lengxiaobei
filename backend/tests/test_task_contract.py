@@ -14,6 +14,7 @@ import logging
 import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
+from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
 from backend.core.fast_research import (
     extract_feed_items,
@@ -21,6 +22,7 @@ from backend.core.fast_research import (
     news_impact_line,
     select_diverse_feed_items,
 )
+from backend.core.local_artifacts import run_remove_recent_artifact
 from backend.core.stream_events import reset_event_sink, set_event_sink
 from backend.core.task_contract import assess_task_result, infer_task_contract
 
@@ -385,6 +387,7 @@ def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources(
     assert "backend/core/response_formatting.py" in plan.args["target_files"]
     assert "backend/core/prompting.py" in plan.args["target_files"]
     assert "backend/core/static_intents.py" not in plan.args["target_files"]
+    assert "不要塞进正文" in plan.args["task"]
 
 
 def test_planner_routes_static_intent_cleanup_to_source_files():
@@ -979,7 +982,8 @@ def test_explicit_browser_search_runs_tool_and_closes_loop():
         "https://www.google.com/search?q=Otoman 的视频"
     ]
     assert "浏览器搜索已执行" in result["text"]
-    assert "如果浏览器没有自动显示" in result["text"]
+    assert "可以直接打开上面的页面地址" in result["text"]
+    assert "处理记录" not in result["text"]
 
 
 def test_direct_task_emits_user_visible_progress_events():
@@ -1004,6 +1008,40 @@ def test_direct_task_emits_user_visible_progress_events():
     assert progress[1]["label"] == "正在操作浏览器"
     assert progress[-1]["label"] == "任务已完成"
     assert progress[-1]["status"] == "completed"
+
+
+def test_code_engineer_reply_does_not_push_processing_record_by_default():
+    reply = format_code_engineer_reply({
+        "ok": True,
+        "files_changed": ["backend/core/prompting.py"],
+        "verification": {"ok": True, "checks": [{"command": "pytest -q", "ok": True}]},
+    })
+
+    assert "代码修改完成" in reply
+    assert "backend/core/prompting.py" in reply
+    assert "验证：" in reply
+    assert "处理记录" not in reply
+
+
+def test_recent_artifact_delete_failure_lists_problem_without_processing_record():
+    async def fake_delete(name, args):
+        assert name == "filesystem_delete"
+        return {"ok": False, "deleted": False}
+
+    reply, tool_calls, _observations = asyncio.run(run_remove_recent_artifact(
+        {
+            "title": "旧页面",
+            "path": "/tmp/old-page/index.html",
+            "delete_targets": ["/tmp/old-page/index.html"],
+        },
+        execute_tool=fake_delete,
+        unwrap_tool_payload=lambda value: value,
+    ))
+
+    assert len(tool_calls) == 1
+    assert "没有完全删干净" in reply
+    assert "/tmp/old-page/index.html" in reply
+    assert "处理记录" not in reply
 
 
 def test_explicit_browser_failure_is_marked_blocked_with_human_reply():

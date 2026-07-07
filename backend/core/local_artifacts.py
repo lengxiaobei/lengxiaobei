@@ -136,7 +136,7 @@ async def run_local_html_artifact(
         ), tool_calls, observations
 
     return (
-        "文件已经写入，但读回验证没有通过。失败详情已保留在工具记录里。"
+        "文件已经写入，但读回验证没有通过。需要先重新读取文件确认内容。"
     ), tool_calls, observations
 
 
@@ -283,8 +283,7 @@ async def run_remove_recent_artifact(
         return (
             f"「{title}」没有完全删干净。\n"
             f"- 已处理：{removed} 项\n"
-            f"- 没删掉：{', '.join(failures)}\n\n"
-            "详情已保留在处理记录里。"
+            f"- 没删掉：{', '.join(failures)}"
         ), tool_calls, observations
 
     labels = recent_artifact_delete_labels(artifact_path, launcher_path, targets)

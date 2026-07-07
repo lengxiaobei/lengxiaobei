@@ -3,7 +3,11 @@ import asyncio
 from backend.core.bounded_execution import run_bounded_plan
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
-from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
+from backend.core.direct_turns import (
+    format_browser_action_reply,
+    format_direct_shell_reply,
+    format_local_doc_reply,
+)
 from backend.core.intent_router import TaskPlan
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core import prompting as prompt_builder
@@ -276,6 +280,19 @@ def test_direct_shell_tool_error_is_user_readable():
     assert "这条命令没发出去" in reply
     assert "permission denied" in reply
     assert "错误：" not in reply
+
+
+def test_browser_action_success_points_to_page_not_processing_record():
+    reply = format_browser_action_reply(
+        "browser_open",
+        {"url": "https://example.com"},
+        {"ok": True, "result": {"url": "https://example.com"}},
+    )
+
+    assert "浏览器打开已执行" in reply
+    assert "https://example.com" in reply
+    assert "直接打开上面的页面地址" in reply
+    assert "处理记录" not in reply
 
 
 def test_desktop_doc_assessment_reads_and_scores_documents(tmp_path):
