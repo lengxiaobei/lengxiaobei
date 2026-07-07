@@ -592,8 +592,9 @@ def build_local_html_artifact(title: str, kind: str, user_text: str) -> str:
         return build_calculator_html(safe_title)
     if kind == "notes":
         return build_notes_html(safe_title)
-    safe_request = html.escape((user_text or "").strip()[:240])
-    return build_generic_tool_html(safe_title, safe_request)
+    raise ValueError(
+        "generic local HTML artifacts must be generated through the tool loop"
+    )
 
 
 def local_html_artifact_options(kind: str, user_text: str) -> dict[str, Any]:
@@ -987,53 +988,6 @@ def build_snake_html(title: str, options: dict[str, Any] | None = None) -> str:
     document.querySelector('#restart').onclick = reset;
     {difficulty_script}
     reset();
-  </script>
-</body>
-</html>
-"""
-
-
-def build_generic_tool_html(title: str, request: str) -> str:
-    return base_html_head(title) + f"""<body>
-  <main>
-    <section class="panel">
-      <h1>{title}</h1>
-      <p style="color:#52616f;margin-top:0;">{request or "这是一个本地单页工具，数据只保存在当前浏览器里。"}</p>
-      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;margin:18px 0;">
-        <input id="item" placeholder="添加一条内容" style="padding:12px;border:1px solid #c7d0d9;border-radius:6px;font-size:16px;" />
-        <button class="primary" id="add">添加</button>
-      </div>
-      <ul id="list" style="padding-left:20px;line-height:1.8;"></ul>
-      <button id="clear">清空</button>
-    </section>
-  </main>
-  <script>
-    const key = 'lengxiaobei-tool:{title}';
-    const input = document.querySelector('#item');
-    const list = document.querySelector('#list');
-    let items = JSON.parse(localStorage.getItem(key) || '[]');
-    function save() {{ localStorage.setItem(key, JSON.stringify(items)); }}
-    function paint() {{
-      list.innerHTML = '';
-      items.forEach((text, index) => {{
-        const li = document.createElement('li');
-        const label = document.createElement('label');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        label.append(box, ' ' + text);
-        li.append(label);
-        li.ondblclick = () => {{ items.splice(index, 1); save(); paint(); }};
-        list.append(li);
-      }});
-    }}
-    document.querySelector('#add').onclick = () => {{
-      const value = input.value.trim();
-      if (!value) return;
-      items.push(value); input.value = ''; save(); paint();
-    }};
-    input.addEventListener('keydown', e => {{ if (e.key === 'Enter') document.querySelector('#add').click(); }});
-    document.querySelector('#clear').onclick = () => {{ items = []; save(); paint(); }};
-    paint();
   </script>
 </body>
 </html>

@@ -31,6 +31,7 @@ from backend.core.local_artifacts import (
 )
 from backend.core.project_checks import run_project_check
 from backend.core import response_formatting as reply_formatter
+from backend.core.task_contract import infer_task_contract
 
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 RunLlmLoop = Callable[..., Awaitable[Any]]
@@ -220,9 +221,44 @@ async def _fast_research_executor(
     )
 
 
+async def _local_html_artifact_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    if str(plan.args.get("kind") or "generic") != "generic":
+        return await run_local_html_artifact(
+            text,
+            plan.args,
+            execute_tool=execute_tool,
+            unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
+        )
+
+    title = str(plan.args.get("title") or "冷小北小工具")
+    path = str(plan.args.get("path") or "")
+    prompt = "\n".join([
+        "用户要创建一个本地 HTML 产物，但这个需求不属于内置模板。",
+        f"原始需求：{text}",
+        f"产物标题：{title}",
+        f"目标路径：{path}",
+        "请按真实执行闭环完成：先理解目标，再写入可打开的 HTML 文件，"
+        "然后运行文件存在性或语法检查；如果可行，再做预览或打开。",
+        "不要把需求降级成通用待办清单，不要只写说明文档。",
+    ])
+    reply, tool_calls, _iterations, _run_id, observations = await run_llm_loop(
+        prompt,
+        [],
+        "web",
+        "",
+        task_contract=infer_task_contract(text),
+    )
+    return reply, tool_calls, observations
+
+
 _PLAN_EXECUTORS: dict[str, PlanExecutor] = {
     "desktop_doc_assessment": _text_args_executor(run_desktop_doc_assessment),
-    "local_html_artifact": _text_tool_executor(run_local_html_artifact),
+    "local_html_artifact": _local_html_artifact_executor,
     "local_markdown_artifact": _text_tool_executor(run_local_markdown_artifact),
     "open_recent_artifact": _args_tool_executor(run_open_recent_artifact),
     "install_recent_artifact": _args_tool_executor(run_install_recent_artifact),
