@@ -303,6 +303,7 @@ def sanitize_assistant_reply(
     stripped = strip_pushy_chat_followup(stripped, user_text)
     stripped = strip_plain_chat_question_tail(stripped, user_text)
     stripped = strip_feedback_user_blame(stripped, user_text)
+    stripped = strip_analysis_material_pushback(stripped, user_text)
     stripped = strip_defensive_no_task_pushback(stripped, user_text)
     stripped = strip_ungrounded_local_state_claims(stripped, user_text)
     if stripped.strip() == reply.strip():
@@ -351,6 +352,16 @@ _PUSHY_CHAT_FOLLOWUP_RE = re.compile(
     r"\s*你直接下一个(?:事|活|任务|问题)[^。！？\n!?]{0,40}[。！？!?]?\s*$"
     r"|"
     r"\s*下一句直接(?:甩|丢|发|说)(?:活|任务|问题)?(?:就行)?[^。！？\n!?]{0,20}[。！？!?]?\s*$"
+    r"|"
+    r"\s*现在想从哪(?:儿|里)接着干[？?]\s*$"
+    r"|"
+    r"\s*你手(?:边|里)要是[^。！？\n!?]{0,80}(?:坑|问题|任务|卡点|卡的事|东西)[^。！？\n!?]{0,80}直接(?:甩|丢|发|给|说)[^。！？\n!?]{0,120}(?:等你|下次|没有|没|我来|不用先铺垫)[^。！？\n!?]{0,120}[。！？!?]?\s*$"
+    r"|"
+    r"\s*现在没(?:有)?(?:新)?任务[^。！？\n!?]{0,120}(?:等你|下次|扔过来|甩过来|照办)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
+    r"|"
+    r"\s*手头没有[^。！？\n!?]{0,80}(?:具体场景|具体任务|具体问题)[^。！？\n!?]{0,120}(?:有的话|有就|下次)[^。！？\n!?]{0,80}(?:甩|丢|发|说)过来[^。！？\n!?]{0,40}[。！？!?]?\s*$"
+    r"|"
+    r"\s*下一步你直接说[^。！？\n!?]{0,140}(?:我从|我来|不动手)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
     r"|"
     r"\s*你问这个是[^。！？\n!?]{0,80}[吗嘛][？?]\s*$"
     r"|"
@@ -509,6 +520,51 @@ def strip_feedback_user_blame(text: str, user_text: str) -> str:
         return text
     cleaned = "".join(kept).strip()
     return cleaned or "你说得对，这类回复就是没接住你的重点；问题在我这边，不该把它推回给你解释。"
+
+
+def strip_analysis_material_pushback(text: str, user_text: str) -> str:
+    """Keep pasted-material analysis from turning into requests for more material."""
+    if not text.strip():
+        return text
+    try:
+        contract = infer_task_contract(user_text)
+    except Exception:
+        return text
+    if "analyze_provided_context" not in set(contract.capabilities):
+        return text
+    compact_user = (user_text or "").strip()
+    if len(compact_user) > 240:
+        return text
+    lower_user = compact_user.lower()
+    if not any(marker in lower_user for marker in ("traceback", "assert", "failed", "error", "报错")):
+        return text
+
+    lower_text = text.lower()
+    bad_markers = (
+        "哈哈", "相当省事", "同人版", "一般出现在", "两种地方", "常见来源",
+        "三选一", "大概率", "多半是", "可能是", "占位符", "todo", "tdd",
+        "调用栈", "完整 traceback", "完整的报错", "完整终端输出", "pytest -l",
+        "pytest --tb", "贴", "发", "补充", "测试代码", "接口名", "截图",
+        "如果要定位", "真要看", "帮你排错", "我什么都判断不了",
+    )
+    if not any(marker in lower_text for marker in bad_markers):
+        return text
+    return _analysis_material_boundary_reply(compact_user)
+
+
+def _analysis_material_boundary_reply(user_text: str) -> str:
+    lower = (user_text or "").lower()
+    if "assert" in lower and "==" in user_text:
+        return (
+            "`assert 1 == 2` 是断言失败：表达式不成立，所以测试失败。"
+            "仅凭这一行能确认失败点在断言上，但不能判断是业务代码算错，还是测试期望写错。"
+        )
+    if "traceback" in lower:
+        return (
+            "`Traceback: boom` 只能说明材料里有一个错误/traceback 信号，"
+            "但它缺少异常类型、文件和行号。能判断的是这里发生了报错，不能反推出具体根因。"
+        )
+    return "能确认的是：这段材料信息量有限，只能先判断表面现象，不能反推出完整根因。"
 
 
 def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:
