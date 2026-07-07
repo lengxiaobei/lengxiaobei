@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 import html
 import re
@@ -212,8 +212,9 @@ def format_fast_news_reply(
 ) -> str:
     today = date.today()
     wants_today = query_requests_today(query)
-    primary_items = items
-    today_items = [item for item in items if item_published_date(item) == today]
+    ranked_items = sort_news_items_by_recency(items)
+    primary_items = ranked_items
+    today_items = [item for item in ranked_items if item_published_date(item) == today]
     if wants_today and today_items:
         primary_items = today_items
 
@@ -223,7 +224,7 @@ def format_fast_news_reply(
         for index, item in enumerate(selected_items)
     }
     if len(selected_items) < 5:
-        for item in items:
+        for item in ranked_items:
             if not is_ai_relevant_news_item(item):
                 continue
             if any(is_duplicate_news_item(item, selected) for selected in selected_items):
@@ -303,23 +304,45 @@ def query_requests_today(query: str) -> bool:
 
 
 def item_published_date(item: dict[str, str]) -> date | None:
-    return parse_news_date(item.get("published") or "")
+    published = item_published_datetime(item)
+    return published.date() if published else None
 
 
-def parse_news_date(value: str) -> date | None:
+def item_published_datetime(item: dict[str, str]) -> datetime | None:
+    return parse_news_datetime(item.get("published") or "")
+
+
+def sort_news_items_by_recency(items: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Sort news candidates newest-first while preserving input order for ties."""
+    ranked: list[tuple[float, int, dict[str, str]]] = []
+    for index, item in enumerate(items):
+        published = item_published_datetime(item)
+        score = published.timestamp() if published else float("-inf")
+        ranked.append((score, -index, item))
+    ranked.sort(reverse=True)
+    return [item for _score, _index, item in ranked]
+
+
+def parse_news_datetime(value: str) -> datetime | None:
     text = (value or "").strip()
     if not text:
         return None
-    iso = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
+    iso = re.search(r"\b(20\d{2}-\d{2}-\d{2}(?:[T ][0-9:.+-]+Z?)?)\b", text)
     if iso:
+        raw = iso.group(1).replace("Z", "+00:00")
         try:
-            return date.fromisoformat(iso.group(1))
+            return datetime.fromisoformat(raw)
         except ValueError:
             return None
     try:
-        return parsedate_to_datetime(text).date()
+        return parsedate_to_datetime(text)
     except Exception:
         return None
+
+
+def parse_news_date(value: str) -> date | None:
+    published = parse_news_datetime(value)
+    return published.date() if published else None
 
 
 def short_published_label(value: str) -> str:

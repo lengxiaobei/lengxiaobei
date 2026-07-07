@@ -17,6 +17,7 @@ from backend.core.fast_research import (
     news_impact_line,
     parse_feed,
     select_diverse_feed_items,
+    sort_news_items_by_recency,
 )
 
 
@@ -186,6 +187,43 @@ def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
     assert "原文" not in reply
     assert "来源我放在下方" not in reply
     assert "证据" not in reply
+
+
+def test_fast_news_reply_orders_feed_items_by_published_time():
+    feed_items = [
+        {
+            "title": "Morning OpenAI agent update",
+            "url": "https://example.com/morning-openai",
+            "published": "Wed, 08 Jul 2026 08:00:00 GMT",
+            "snippet": "OpenAI AI agent workflow update.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Noon Nvidia AI infrastructure update",
+            "url": "https://example.com/noon-nvidia",
+            "published": "Wed, 08 Jul 2026 12:00:00 GMT",
+            "snippet": "Nvidia AI data center infrastructure.",
+            "source": "AI News",
+        },
+        {
+            "title": "Older Claude coding agent update",
+            "url": "https://example.com/older-claude",
+            "published": "2026-07-07T20:00:00+00:00",
+            "snippet": "Claude AI coding agent update.",
+            "source": "The Verge",
+        },
+    ]
+
+    ranked = sort_news_items_by_recency(feed_items)
+    reply = format_fast_news_reply("帮我查最新 AI 资讯", feed_items, [])
+
+    assert [item["title"] for item in ranked] == [
+        "Noon Nvidia AI infrastructure update",
+        "Morning OpenAI agent update",
+        "Older Claude coding agent update",
+    ]
+    assert reply.index("Noon Nvidia AI infrastructure update") < reply.index("Morning OpenAI agent update")
+    assert reply.index("Morning OpenAI agent update") < reply.index("Older Claude coding agent update")
 
 
 def test_fast_news_reply_relaxes_source_limit_when_feeds_can_fill_five():
