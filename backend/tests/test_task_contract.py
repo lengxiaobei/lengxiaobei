@@ -1091,7 +1091,8 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
     ]
     assert len(result["task_assessment"]["evidence"]["verification"]) == 2
     assert "2 项检查都通过了" in result["text"]
-    assert "实际命令已保留在检查记录里" in result["text"]
+    assert "可以继续下一步" in result["text"]
+    assert "检查记录" not in result["text"]
     assert "下方检查记录" not in result["text"]
     assert "命令：" not in result["text"]
     assert "468 passed" in result["text"]
@@ -1113,7 +1114,8 @@ def test_project_check_surfaces_failed_test_command_as_evidence():
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["failures"] == ["shell_exec: failed"]
     assert "没通过" in result["text"]
-    assert "失败命令和原始输出已保留在检查记录里" in result["text"]
+    assert "先按上面的失败摘要处理" in result["text"]
+    assert "检查记录" not in result["text"]
     assert "下方检查记录" not in result["text"]
     assert "1 failed" in result["text"]
 
