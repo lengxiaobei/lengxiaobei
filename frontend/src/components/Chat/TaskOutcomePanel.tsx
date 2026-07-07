@@ -277,17 +277,6 @@ export function taskStatusLabel(
   return labels[status] || status;
 }
 
-export function shouldShowTaskOutcomePanel(
-  assessment: NonNullable<ChatMessage["taskAssessment"]>,
-  messageText: string,
-): boolean {
-  const status = normalizeTaskStatus(assessment.status || "unknown", messageText);
-  return status === "blocked"
-    || status === "stalled"
-    || status === "incomplete"
-    || status === "completed_unverified";
-}
-
 export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]): boolean {
   if (!taskRun || taskRun.kind === "chat" || taskRun.status === "answered") return false;
   const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");

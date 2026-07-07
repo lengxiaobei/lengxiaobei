@@ -3,14 +3,11 @@ import type { ChatMessage } from "../../stores/chatStore";
 
 export function AssistantMetaBadges({
   message,
-  suppressTaskStatus = false,
 }: {
   message: ChatMessage;
-  suppressTaskStatus?: boolean;
 }) {
   const showTaskRunStatus = Boolean(
-    !suppressTaskStatus
-      && message.taskRun
+    message.taskRun
       && message.taskRun.kind !== "chat"
       && message.taskRun.status !== "answered",
   );
