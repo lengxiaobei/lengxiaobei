@@ -234,6 +234,8 @@ def test_completed_tool_run_presentation_hides_internal_assessment_reason():
 
     assert data["verification"]["status"] == "not_required"
     assert data["verification"]["summary"] == "这轮不需要额外检查。"
+    assert data["next_actions"] == []
+    assert data["presentation"]["primary_action"] is None
     assert data["presentation"]["detail"] == "读完了，commander.py 是主调度入口。"
     assert "work completed" not in str(data["presentation"])
     assert "tool-backed work completed" not in str(data["presentation"])

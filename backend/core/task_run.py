@@ -435,7 +435,7 @@ def _task_next_actions(
         actions.append({"id": "install", "label": "装到桌面", "path": primary.path})
     if primary or launcher:
         actions.append({"id": "remove", "label": "删除", "path": (primary or launcher).path})
-    if status != "completed" or failures or not verification_checks:
+    if status != "completed" or failures:
         actions.append({"id": "verify", "label": "补检查"})
     return _dedupe_actions(actions)
 
