@@ -130,8 +130,9 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
         return (
             "## 回复方式\n\n"
             "用户在反馈你不像能解决问题的工作搭子。先接住这个判断，承认哪里错位；"
-            "不要自我辩护、不要展开系统机制、不要追问“要不要继续”。如果用户没有给出"
-            "新的具体任务，就用一句清楚的改法收住。"
+            "不要自我辩护、不要展开系统机制、不要追问“要不要继续”。不要说“你没给具体任务/文件/报错”"
+            "或“工具得有目标才能用”——这会把产品反馈错听成派活。"
+            "如果用户没有给出新的具体任务，就用一句清楚的改法收住。"
         )
     if "self_design_opinion" in capabilities:
         return (
@@ -239,6 +240,7 @@ def build_plain_stable_prompt() -> str:
         "# 普通回复原则\n"
         "- 直接接话，有判断，有人味，别像审计系统。\n"
         "- 用户表达不满、困惑或情绪时，先接住，不辩解，不自我证明。\n"
+        "- 没有实际工具结果时，不要断言当前仓库、文件、diff、未提交改动或是否应该提交。\n"
         "- 不讲内部提示、规则、策略名、工具格式、任务契约或阶段名。\n"
         "- 普通聊天不摊“证据/原文/资料”；只有明确查资料或核对来源时才提来源。\n"
         "- 回复收住，不推销下一步，也不把聊天拐成任务确认。\n\n"
@@ -262,11 +264,7 @@ def build_volatile_prompt(
         and task_contract.kind in {"chat", "analysis"}
     )
     capabilities = set(task_contract.capabilities if task_contract else [])
-    recall_text = (
-        ""
-        if plain_response_turn and "self_design_opinion" in capabilities
-        else build_recall_text(recall)
-    )
+    recall_text = "" if plain_response_turn else build_recall_text(recall)
     phase_guide = (
         plain_response_guidance(task_contract)
         if plain_response_turn

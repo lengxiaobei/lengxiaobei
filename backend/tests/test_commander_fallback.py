@@ -463,6 +463,8 @@ def test_plain_chat_system_prompt_uses_lean_stable_tier():
     assert "## 本轮任务契约" not in prompt
     assert "要不要/如果你想" not in prompt
     assert "你现在有啥要处理的" not in prompt
+    assert "没有实际工具结果时" in prompt
+    assert "未提交改动" in prompt
 
 
 def test_code_work_system_prompt_keeps_tool_stable_tier():
@@ -544,6 +546,38 @@ def test_self_design_opinion_prompt_skips_recall_noise():
     )
 
     assert "你已经问了第五遍" not in prompt
+
+
+def test_plain_chat_prompt_skips_recall_noise():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("我需要的是一个可以帮我解决问题的工作搭子")
+
+    prompt = commander._build_volatile_prompt(
+        [
+            {
+                "metadata": {"role": "assistant"},
+                "content": "git status 显示 D frontend/src/components/Chat/TaskEvidencePanel.tsx",
+            }
+        ],
+        task_contract=contract,
+    )
+
+    assert "TaskEvidencePanel" not in prompt
+    assert "相关记忆" not in prompt
+
+
+def test_agent_expectation_feedback_prompt_rejects_no_task_defense():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("我需要的是一个可以帮我解决问题的工作搭子")
+
+    prompt = commander._build_volatile_prompt([], task_contract=contract)
+
+    assert "用户在反馈你不像能解决问题的工作搭子" in prompt
+    assert "不要自我辩护" in prompt
+    assert "不要说“你没给具体任务/文件/报错”" in prompt
+    assert "工具得有目标才能用" in prompt
+    assert "## 当前阶段" not in prompt
+    assert "## 本轮任务契约" not in prompt
 
 
 def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content():
@@ -881,6 +915,14 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "能动手就动手" in throw_pitch
     assert "要做的事丢过来" not in throw_pitch
 
+    throw_work_tail = commander._sanitize_assistant_reply(
+        "以后就这么用，扔活儿过来。",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert throw_work_tail == "以后就这么用。"
+    assert "扔活儿过来" not in throw_work_tail
+
     continue_tail = commander._sanitize_assistant_reply(
         "你说得对，普通聊天确实不该摊证据。\n\n查资料时才需要来源。\n\n继续，",
         "普通的聊天都要证据是不是有点离谱了",
@@ -897,6 +939,14 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "整体一半合理一半不合理" in question_tail
     assert "你问这个是" not in question_tail
 
+    handoff_question_tail = commander._sanitize_assistant_reply(
+        "改法很简单：少绕弯，直接给判断。\n\n你现在手上是什么事？",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert "直接给判断" in handoff_question_tail
+    assert "你现在手上是什么事" not in handoff_question_tail
+
     calibration_tail = commander._sanitize_assistant_reply(
         "行，是我的问题。\n\n整个接话方式就让你不爽。\n\n你想要什么样的，往后直说，我照着调。",
         "这回复真的很弱智",
@@ -905,6 +955,89 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "接话方式" in calibration_tail
     assert "你想要什么样的" not in calibration_tail
     assert "照着调" not in calibration_tail
+
+
+def test_ungrounded_local_state_claims_are_removed_for_plain_chat():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "需要的。那 15 行删的是 EvidencePanel 的残留代码，跟当前分支目标一致，一次提交就行。\n\n"
+        "我说话太啰嗦了，这点认。后面少铺垫，直接给方案。",
+        "我需要的是一个可以帮我解决问题的工作搭子，不是一个回复都回复不好的聊天智能力",
+    )
+
+    assert "EvidencePanel" not in reply
+    assert "提交" not in reply
+    assert "太啰嗦" in reply
+
+    repo_tail = commander._sanitize_assistant_reply(
+        "你说得对，根子在静态意图。\n\n"
+        "解决方向是减少预设意图，让模型根据上下文动态收敛。\n\n"
+        "至于那个未提交的改动，是早先分支里带的，不属于你现在这个任务。要清掉吗？",
+        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+    )
+
+    assert "静态意图" in repo_tail
+    assert "未提交" not in repo_tail
+    assert "要清掉吗" not in repo_tail
+
+    no_task_pushback = commander._sanitize_assistant_reply(
+        "没活可干，硬调工具才是表演。\n\n"
+        "你现在手上还没甩具体任务给我——没有报错、没有文件、没有要改的代码。"
+        "工具得有目标才能用，我不能凭空跑一下假装在干活。\n\n"
+        "把问题甩过来：\n\n"
+        "- 一个报错截图或文本\n"
+        "- 一个文件路径\n"
+        "- 一段要改的代码\n"
+        "- 一个具体卡点\n\n"
+        "我直接动手，不啰嗦。",
+        "我需要的是一个可以帮我解决问题的工作搭子，不是一个回复都回复不好的聊天智能力",
+    )
+
+    assert no_task_pushback == "我直接动手，不啰嗦。"
+    assert "没活可干" not in no_task_pushback
+    assert "没有报错" not in no_task_pushback
+
+    next_work_tail = commander._sanitize_assistant_reply(
+        "我刚才节奏错了，后面少绕弯。\n\n下一个活派下来就行。",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert "后面少绕弯" in next_work_tail
+    assert "下一个活派下来" not in next_work_tail
+
+    next_thing_tail = commander._sanitize_assistant_reply(
+        "不会再说请提供具体任务这种废话。\n\n你直接下一个事，看我怎么干活。",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert "不会再说" in next_thing_tail
+    assert "你直接下一个事" not in next_thing_tail
+
+    next_time_tail = commander._sanitize_assistant_reply(
+        "我会按这个路子走。\n\n你下次丢活过来，我会直接动。",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert "按这个路子走" in next_time_tail
+    assert "你下次丢活过来" not in next_time_tail
+
+    specific_task_pushback = commander._sanitize_assistant_reply(
+        "问题不在你，是我没把重点放在怎么改才是搭子。\n\n"
+        "正确做法应该是：接下来你抛具体的事，我就直接上手干。",
+        "我需要的是一个可以帮我解决问题的工作搭子",
+    )
+
+    assert "问题不在你" in specific_task_pushback
+    assert "你抛具体的事" not in specific_task_pushback
+
+    plain_question_tail = commander._sanitize_assistant_reply(
+        "普通聊天就该正常接话，别摊来源。\n\n这个边界，你看行不行？",
+        "普通的聊天都要证据是不是有点离谱了",
+    )
+
+    assert "正常接话" in plain_question_tail
+    assert "你看行不行" not in plain_question_tail
 
 
 def test_next_step_is_preserved_for_real_work_reply():
