@@ -448,3 +448,14 @@ def test_task_interpreter_keeps_signal_collection_out_of_contract_builder():
 
     for marker in forbidden:
         assert marker not in infer_source
+
+
+def test_task_interpreter_centralizes_marker_matching_helpers():
+    source = _read("backend/core/task_interpreter.py")
+
+    assert "def _normal_forms" in source
+    assert "def _has_any_marker" in source
+    assert "def _has_compact_marker" in source
+    assert "def _has_lowered_marker" in source
+    assert source.count("any(marker in") <= 3
+    assert source.count('re.sub(r"\\s+"') == 1

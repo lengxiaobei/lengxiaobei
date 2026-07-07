@@ -126,6 +126,10 @@ in the product tree.
   Signal extraction now happens in `_collect_task_signals()`, while
   `infer_task_contract()` only turns those signals into the contract. This
   prevents the main interpreter path from regrowing ad hoc `wants_*` variables.
+- Centralized marker matching in `backend/core/task_interpreter.py` through
+  `_has_any_marker()`, `_has_compact_marker()`, and `_has_lowered_marker()`.
+  Raw `any(marker in ...)` and whitespace compaction are now guarded so new
+  wording rules do not copy/paste their own matcher.
 
 ## Current Size
 
@@ -149,9 +153,9 @@ Largest current files:
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/task_contract.py`: about 0.07k lines after moving
   interpretation and result assessment out.
-- `backend/core/task_interpreter.py`: about 0.66k lines. This is now the
+- `backend/core/task_interpreter.py`: about 0.64k lines. This is now the
   explicit owner for static wording debt, with signal collection separated from
-  contract assembly.
+  contract assembly and marker matching centralized.
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
@@ -218,7 +222,8 @@ Delete or isolate code that only exists as:
    status logic back into `task_contract.py`. Do not put interpretation markers
    back into `task_contract.py` either. New interpreter signals must go through
    `_collect_task_signals()` instead of adding local `wants_*` variables inside
-   `infer_task_contract()`.
+   `infer_task_contract()`, and marker checks must use the centralized matcher
+   helpers.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

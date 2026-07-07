@@ -126,6 +126,27 @@ _DELETE_ARTIFACT_MARKERS = (
 )
 
 
+def _normal_forms(text: str) -> tuple[str, str]:
+    lowered = (text or "").lower()
+    compact = re.sub(r"\s+", "", lowered)
+    return lowered, compact
+
+
+def _has_any_marker(text: str, markers: tuple[str, ...]) -> bool:
+    lowered, compact = _normal_forms(text)
+    return any(marker in compact or marker in lowered for marker in markers)
+
+
+def _has_compact_marker(text: str, markers: tuple[str, ...]) -> bool:
+    _lowered, compact = _normal_forms(text)
+    return any(marker in compact for marker in markers)
+
+
+def _has_lowered_marker(text: str, markers: tuple[str, ...]) -> bool:
+    lowered, _compact = _normal_forms(text)
+    return any(marker in lowered for marker in markers)
+
+
 @dataclass(frozen=True)
 class TaskSignals:
     """Capability-family signals extracted from the user message."""
@@ -151,11 +172,7 @@ class TaskSignals:
 
 def _collect_task_signals(text: str) -> TaskSignals:
     raw = text or ""
-    compact = re.sub(r"\s+", "", raw.lower())
-    lowered = raw.lower()
-    wants_delete_artifact = any(
-        marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS
-    )
+    wants_delete_artifact = _has_any_marker(raw, _DELETE_ARTIFACT_MARKERS)
     wants_explicit_local_read = _asks_to_read_local_file(raw)
     wants_project_check = _asks_for_project_check(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
@@ -179,17 +196,13 @@ def _collect_task_signals(text: str) -> TaskSignals:
         has_pasted_data=_has_pasted_data(raw),
         wants_research=_wants_tool_backed_research(raw),
         wants_weather=_wants_weather(raw),
-        wants_browser=any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS),
-        wants_memory_search=any(
-            marker in compact or marker in lowered for marker in _MEMORY_SEARCH_MARKERS
-        ),
-        wants_system_status=any(
-            marker in compact or marker in lowered for marker in _SYSTEM_STATUS_MARKERS
-        ),
+        wants_browser=_has_any_marker(raw, _BROWSER_MARKERS),
+        wants_memory_search=_has_any_marker(raw, _MEMORY_SEARCH_MARKERS),
+        wants_system_status=_has_any_marker(raw, _SYSTEM_STATUS_MARKERS),
         wants_failure_reflection=_asks_for_failure_reflection(raw),
-        wants_artifact=any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS),
+        wants_artifact=_has_any_marker(raw, _ARTIFACT_MARKERS),
         wants_delete_artifact=wants_delete_artifact,
-        wants_local_file=any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS),
+        wants_local_file=_has_any_marker(raw, _LOCAL_FILE_MARKERS),
         wants_explicit_local_read=wants_explicit_local_read,
         wants_project_check=wants_project_check,
         wants_code=wants_code,
@@ -414,6 +427,8 @@ def infer_task_contract(text: str) -> TaskContract:
         preferred_tools=_dedupe(preferred_tools),
         reason=reason,
     )
+
+
 def _has_action(text: str) -> bool:
     if any(word in text for word in _ACTION_WORDS_CN):
         return True
@@ -424,9 +439,7 @@ def _has_action(text: str) -> bool:
 
 def _looks_like_capability_question(text: str) -> bool:
     raw = text or ""
-    compact = re.sub(r"\s+", "", raw.lower())
-    lowered = raw.lower()
-    return any(marker in compact for marker in (
+    return _has_compact_marker(raw, (
         "你能做什么",
         "你会什么",
         "你有什么功能",
@@ -442,7 +455,7 @@ def _looks_like_capability_question(text: str) -> bool:
         "你能修改你自己的源码吗",
         "你能改你自己的源码吗",
         "你能自我修改吗",
-    )) or any(marker in lowered for marker in (
+    )) or _has_lowered_marker(raw, (
         "what can you do",
         "your capabilities",
         "what can you help me",
@@ -452,8 +465,7 @@ def _looks_like_capability_question(text: str) -> bool:
 
 
 def _looks_like_reference_agent_request(text: str) -> bool:
-    lowered = (text or "").lower()
-    if not any(marker in lowered for marker in _REFERENCE_AGENT_MARKERS):
+    if not _has_lowered_marker(text, _REFERENCE_AGENT_MARKERS):
         return False
     if _LOCAL_FILE_PATH_RE.search(text or ""):
         return False
@@ -462,16 +474,14 @@ def _looks_like_reference_agent_request(text: str) -> bool:
 
 def _looks_like_assistant_feedback(text: str) -> bool:
     raw = text or ""
-    lowered = raw.lower()
-    compact = re.sub(r"\s+", "", lowered)
-    assistant_surface = any(marker in compact or marker in lowered for marker in (
+    assistant_surface = _has_any_marker(raw, (
         "你这回复", "你刚才回复", "你的回复", "你回复", "这回复", "这个回复",
         "回复全都", "答非所问", "驴唇不对马嘴", "普通聊天", "聊天都",
         "工作搭子", "工作达子", "你被设计", "你的设计", "你这个设计",
         "让你处理", "结果你", "你越修",
         "your reply", "your answer", "your design", "assistant", "agent",
     ))
-    feedback_shape = any(marker in compact or marker in lowered for marker in (
+    feedback_shape = _has_any_marker(raw, (
         "不对", "正常吗", "离谱", "奇怪", "弱智", "不好", "无语", "烦", "问题",
         "合理吗", "合不合理", "解决问题", "不像", "不是一个", "打补丁",
         "小补丁", "找源头", "乱改", "项目膨胀", "越修越大", "证据", "原文", "收起来", "wrong",
@@ -481,10 +491,7 @@ def _looks_like_assistant_feedback(text: str) -> bool:
 
 
 def _looks_like_git_status_or_commit_advice(text: str) -> bool:
-    raw = text or ""
-    lowered = raw.lower()
-    compact = re.sub(r"\s+", "", lowered)
-    return any(marker in compact or marker in lowered for marker in (
+    return _has_any_marker(text, (
         "git状态", "gitstatus", "代码状态", "当前代码状态", "现在代码状态",
         "仓库状态", "工作区状态", "看下git", "看看git", "看一下git",
         "看下代码状态", "看看代码状态", "看一下代码状态",
@@ -497,10 +504,9 @@ def _looks_like_git_status_or_commit_advice(text: str) -> bool:
 
 def _has_project_code_target(text: str) -> bool:
     raw = text or ""
-    compact = re.sub(r"\s+", "", raw.lower())
     if bool(_CODE_TARGET_RE.search(raw)):
         return True
-    return any(marker in compact for marker in (
+    return _has_compact_marker(raw, (
         "代码", "源码", "代码库", "项目", "仓库", "前端", "后端", "接口",
         "组件", "页面", "路由", "测试", "单测", "构建", "修复", "重构",
         "实现", "网页", "界面", "小游戏", "脚本", "应用", "工具", "app", "ui",
@@ -510,26 +516,20 @@ def _has_project_code_target(text: str) -> bool:
 
 def _wants_tool_backed_research(text: str) -> bool:
     raw = text or ""
-    lowered = raw.lower()
-    compact = re.sub(r"\s+", "", lowered)
-    if any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS):
+    if _has_any_marker(raw, _RESEARCH_MARKERS):
         return True
-    has_time = any(marker in compact or marker in lowered for marker in _CURRENT_TIME_MARKERS)
-    has_external_fact = any(marker in compact or marker in lowered for marker in _EXTERNAL_FACT_MARKERS)
+    has_time = _has_any_marker(raw, _CURRENT_TIME_MARKERS)
+    has_external_fact = _has_any_marker(raw, _EXTERNAL_FACT_MARKERS)
     return has_time and has_external_fact
 
 
 def _wants_weather(text: str) -> bool:
-    lowered = (text or "").lower()
-    compact = re.sub(r"\s+", "", lowered)
-    return any(marker in compact or marker in lowered for marker in _WEATHER_MARKERS)
+    return _has_any_marker(text, _WEATHER_MARKERS)
 
 
 def _looks_like_temporal_small_talk(text: str) -> bool:
-    lowered = (text or "").lower()
-    compact = re.sub(r"\s+", "", lowered)
-    has_time = any(marker in compact or marker in lowered for marker in _CURRENT_TIME_MARKERS)
-    has_soft_question = any(marker in compact or marker in lowered for marker in (
+    has_time = _has_any_marker(text, _CURRENT_TIME_MARKERS)
+    has_soft_question = _has_any_marker(text, (
         "怎么样", "如何", "状态怎么样", "还好吗", "咋样", "how are", "how is it going",
     ))
     has_concrete_target = (
@@ -543,14 +543,12 @@ def _looks_like_temporal_small_talk(text: str) -> bool:
 
 def _looks_like_chat_surface_code_target(text: str) -> bool:
     raw = text or ""
-    compact = re.sub(r"\s+", "", raw.lower())
-    lowered = raw.lower()
-    surface_hit = any(marker in compact or marker in lowered for marker in (
+    surface_hit = _has_any_marker(raw, (
         "聊天", "对话", "回复", "工作搭子", "工作达子", "chat", "message",
     ))
     if not surface_hit:
         return False
-    mutation_or_project_hit = any(marker in compact or marker in lowered for marker in (
+    mutation_or_project_hit = _has_any_marker(raw, (
         "优化", "改进", "改造", "更改", "修改", "修复", "调整", "重构",
         "清理", "删掉", "删除", "收紧", "代码", "源码", "项目", "前端",
         "后端", "界面", "页面", "ui", "webui", "web ui", "源头", "定位",
@@ -562,8 +560,7 @@ def _looks_like_chat_surface_code_target(text: str) -> bool:
 def _has_pasted_data(text: str) -> bool:
     if not text:
         return False
-    lowered = text.lower()
-    if any(marker in lowered for marker in _PASTED_DATA_MARKERS):
+    if _has_lowered_marker(text, _PASTED_DATA_MARKERS):
         return True
     lines = [line for line in text.splitlines() if line.strip()]
     if len(lines) >= 6 and len(text) > 500:
@@ -572,28 +569,23 @@ def _has_pasted_data(text: str) -> bool:
 
 
 def _asks_to_mutate_or_open(text: str) -> bool:
-    compact = re.sub(r"\s+", "", text.lower())
-    return any(marker in compact for marker in (
+    return _has_compact_marker(text, (
         "修改", "修复", "写入", "保存", "删除", "运行", "执行",
         "打开", "安装", "配置", "提交", "生成", "创建", "改一下",
     ))
 
 
 def _asks_to_mutate_code(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    if any(marker in compact or marker in lowered for marker in _NON_MUTATING_CHECK_MARKERS):
+    if _has_any_marker(text, _NON_MUTATING_CHECK_MARKERS):
         # Pure verification/check requests should not require a source diff.
         return False
-    if any(marker in compact for marker in _CODE_MUTATION_MARKERS_CN):
+    if _has_compact_marker(text, _CODE_MUTATION_MARKERS_CN):
         return True
     return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
 
 
 def _asks_for_project_check(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    return any(marker in compact or marker in lowered for marker in (
+    return _has_any_marker(text, (
         "检查项目", "项目检查", "跑测试", "运行测试", "执行测试",
         "全量测试", "跑检查", "运行检查", "测试状态",
         "前端验证", "前端检查", "检查前端", "验证前端",
@@ -606,13 +598,11 @@ def _asks_for_project_check(text: str) -> bool:
 
 
 def _asks_to_locate_reply_source(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    reply_surface = any(marker in compact or marker in lowered for marker in (
+    reply_surface = _has_any_marker(text, (
         "回复", "对话", "聊天", "答复", "答非所问", "工作搭子", "工作达子",
         "reply", "chat", "message",
     ))
-    source_request = any(marker in compact or marker in lowered for marker in (
+    source_request = _has_any_marker(text, (
         "源头", "定位", "导致", "找导致", "找一下导致", "最可能的文件",
         "文件名", "哪个文件", "root cause", "source file",
     ))
@@ -620,12 +610,10 @@ def _asks_to_locate_reply_source(text: str) -> bool:
 
 
 def _asks_for_failure_reflection(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    reflection = any(marker in compact or marker in lowered for marker in (
+    reflection = _has_any_marker(text, (
         "反思", "复盘", "总结失败", "reflect", "retrospect", "postmortem",
     ))
-    failure = any(marker in compact or marker in lowered for marker in (
+    failure = _has_any_marker(text, (
         "失败", "错", "问题", "最近一次", "上一次", "last failure", "recent failure",
     ))
     return reflection and failure
@@ -633,9 +621,7 @@ def _asks_for_failure_reflection(text: str) -> bool:
 
 def _asks_to_read_local_file(text: str) -> bool:
     raw = text or ""
-    lowered = raw.lower()
-    compact = re.sub(r"\s+", "", lowered)
-    read_marker = any(marker in compact or marker in lowered for marker in (
+    read_marker = _has_any_marker(raw, (
         "看下", "看看", "看一下", "读取", "读一下", "阅读", "总结", "分析",
         "read", "show", "inspect", "explain", "summarize",
     ))
