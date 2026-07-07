@@ -105,7 +105,7 @@ def ai_news_search_query(query: str) -> str:
     text = query or ""
     today = date.today().isoformat()
     if re.search(r"[\u4e00-\u9fff]", text):
-        return f"{today} AI 人工智能 最新资讯 OpenAI Anthropic Google DeepMind Nvidia 大模型"
+        return f"AI 人工智能 最新资讯 {today} OpenAI Anthropic Google DeepMind Nvidia 大模型"
     return f"{today} AI latest news OpenAI Anthropic Google DeepMind Nvidia artificial intelligence"
 
 
@@ -214,16 +214,29 @@ def format_fast_news_reply(
         item.get("url") or item.get("title") or str(index)
         for index, item in enumerate(selected_items)
     }
-    supplemental_items = news_items_from_search_results(search_items or [])
-    for item in supplemental_items:
-        key = item.get("url") or item.get("title") or ""
-        if key and key in selected_keys:
-            continue
-        selected_items.append(item)
-        if key:
-            selected_keys.add(key)
-        if len(selected_items) >= 5:
-            break
+    if len(selected_items) < 5:
+        for item in items:
+            if not is_ai_relevant_news_item(item):
+                continue
+            key = item.get("url") or item.get("title") or ""
+            if key and key in selected_keys:
+                continue
+            selected_items.append(item)
+            if key:
+                selected_keys.add(key)
+            if len(selected_items) >= 5:
+                break
+    if len(selected_items) < 5:
+        supplemental_items = news_items_from_search_results(search_items or [])
+        for item in supplemental_items:
+            key = item.get("url") or item.get("title") or ""
+            if key and key in selected_keys:
+                continue
+            selected_items.append(item)
+            if key:
+                selected_keys.add(key)
+            if len(selected_items) >= 5:
+                break
 
     if len(selected_items) >= 5:
         heading = f"我查了一轮「{query}」，先给你挑 5 条值得关注的："

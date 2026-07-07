@@ -1225,6 +1225,58 @@ def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
     assert "证据" not in reply
 
 
+def test_fast_news_reply_relaxes_source_limit_when_feeds_can_fill_five():
+    feed_items = [
+        {
+            "title": f"The Verge AI story {idx}",
+            "url": f"https://example.com/verge-{idx}",
+            "published": "2026-07-07",
+            "snippet": "AI model and product update.",
+            "source": "The Verge",
+        }
+        for idx in range(4)
+    ] + [
+        {
+            "title": "TechCrunch AI security story",
+            "url": "https://example.com/tc-security",
+            "published": "2026-07-07",
+            "snippet": "AI security attack campaign.",
+            "source": "TechCrunch",
+        }
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, [])
+
+    assert "挑 5 条值得关注的" in reply
+    assert "只筛到" not in reply
+    assert reply.count("影响：") == 5
+
+
+def test_fast_news_reply_does_not_append_search_after_five_feed_items():
+    feed_items = [
+        {
+            "title": f"Concrete AI news story {idx}",
+            "url": f"https://example.com/feed-{idx}",
+            "published": "2026-07-07",
+            "snippet": "AI model and product update.",
+            "source": "The Verge" if idx < 3 else "TechCrunch",
+        }
+        for idx in range(5)
+    ]
+    search_items = [
+        {
+            "title": "OpenAI | Research & Deployment",
+            "url": "https://openai.com/research/",
+            "snippet": "AI safety research page.",
+        },
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, search_items)
+
+    assert reply.count("影响：") == 5
+    assert "OpenAI | Research & Deployment" not in reply
+
+
 def test_fast_news_generic_impact_is_chinese_judgment_not_raw_snippet():
     reply = format_fast_news_reply(
         "帮我查今天最新的 AI 资讯",
