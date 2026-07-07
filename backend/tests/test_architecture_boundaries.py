@@ -262,6 +262,17 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
         assert marker not in frontend_sources
 
 
+def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
+    frontend_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "frontend/src").rglob("*")
+        if path.suffix in {".ts", ".tsx", ".css"}
+    )
+
+    assert "trace-link" not in frontend_sources
+    assert "task-action-link" in frontend_sources
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

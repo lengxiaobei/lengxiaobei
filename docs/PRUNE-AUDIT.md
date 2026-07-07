@@ -81,6 +81,9 @@ in the product tree.
 - Removed `turn.iteration` from the foreground SSE stream and dropped frontend
   phase/round streaming state. The chat surface now uses product progress,
   completed-step counts, and elapsed-time hints instead of LLM loop internals.
+- Renamed frontend task action button styling from the old `trace-link` debug
+  concept to `task-action-link`, with an architecture-boundary guard so user
+  actions are not named after internal trace plumbing.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

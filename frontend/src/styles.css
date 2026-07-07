@@ -1565,13 +1565,13 @@ section h2 {
   gap: 6px;
 }
 
-.task-delivery-next-actions .trace-link {
+.task-delivery-next-actions .task-action-link {
   font-size: 11px;
   margin-top: 0;
   padding: 4px 8px;
 }
 
-.task-delivery-next-actions .trace-link:disabled {
+.task-delivery-next-actions .task-action-link:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -1920,7 +1920,7 @@ section h2 {
   justify-content: flex-end;
 }
 
-.task-outcome-actions .trace-link {
+.task-outcome-actions .task-action-link {
   font-size: 11px;
   padding: 4px 8px;
 }
@@ -2377,7 +2377,7 @@ section h2 {
   text-decoration: underline;
 }
 
-.trace-link {
+.task-action-link {
   align-items: center;
   background: none;
   border: 1px solid var(--border-subtle);
@@ -2392,7 +2392,7 @@ section h2 {
   transition: border-color 0.2s, color 0.2s;
 }
 
-.trace-link:hover {
+.task-action-link:hover {
   border-color: var(--accent-cyan);
   color: var(--accent-cyan);
 }

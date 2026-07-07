@@ -57,7 +57,7 @@ export function TaskOutcomePanel({
       <div className="task-outcome-actions">
         {verifyFirst && (
           <button
-            className="trace-link task-outcome-primary-action"
+            className="task-action-link task-outcome-primary-action"
             onClick={onVerify}
             disabled={retryDisabled}
             title="基于上一轮记录补一次真实检查"
@@ -68,7 +68,7 @@ export function TaskOutcomePanel({
         )}
         {splitFirst && (
           <button
-            className="trace-link task-outcome-primary-action"
+            className="task-action-link task-outcome-primary-action"
             onClick={onSplitSmall}
             disabled={retryDisabled}
             title="把原目标缩成一个更小、更容易验证的下一步"
@@ -79,7 +79,7 @@ export function TaskOutcomePanel({
         )}
         {canRetry && (
           <button
-            className="trace-link"
+            className="task-action-link"
             onClick={onRetry}
             disabled={retryDisabled}
             title="重新发送上一条用户消息"
@@ -90,7 +90,7 @@ export function TaskOutcomePanel({
         )}
         {shouldShowSplitSmallAction(status) && !splitFirst && (
           <button
-            className="trace-link"
+            className="task-action-link"
             onClick={onSplitSmall}
             disabled={retryDisabled}
             title="把原目标缩成一个更小、更容易验证的下一步"
@@ -100,7 +100,7 @@ export function TaskOutcomePanel({
           </button>
         )}
         <button
-          className="trace-link"
+          className="task-action-link"
           onClick={() => void copyReason()}
           title="复制这次没完成的原因"
         >

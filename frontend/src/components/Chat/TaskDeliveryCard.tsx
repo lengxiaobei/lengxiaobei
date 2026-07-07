@@ -91,7 +91,7 @@ export function TaskDeliveryCard({
             <button
               key={action}
               type="button"
-              className="trace-link"
+              className="task-action-link"
               onClick={() => onAction(action)}
               disabled={disabled}
               title={deliveryActionTitle(action)}
