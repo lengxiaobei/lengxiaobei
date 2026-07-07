@@ -129,113 +129,7 @@ export function deliveryActionRunningText(action: TaskDeliveryAction): string {
 }
 
 export function buildTaskDelivery(message: ChatMessage): TaskDelivery | null {
-  const taskRunDelivery = buildTaskDeliveryFromRun(message);
-  if (taskRunDelivery) return taskRunDelivery;
-
-  const intent = message.plan?.intent;
-  const args = message.plan?.args ?? {};
-  if (!intent || !isLocalDeliveryIntent(intent)) return buildLegacyTaskDelivery(message);
-
-  const status = message.taskAssessment
-    ? normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text)
-    : "completed";
-  if (!["completed", "completed_unverified"].includes(status)) return null;
-
-  const evidence = message.taskAssessment?.evidence;
-  const artifacts = uniqueStrings(evidence?.artifacts ?? []);
-  const changedFiles = uniqueStrings(evidence?.files_changed ?? []);
-  const verification = uniqueStrings(evidence?.verification ?? []);
-  const verified = verification.length > 0 && status === "completed";
-  const title = stringArg(args, "title") || "本地产物";
-  const kind = stringArg(args, "kind");
-  const launcherPath = stringArg(args, "launcher_path")
-    || artifacts.find(isDesktopLauncherPathForDelivery)
-    || changedFiles.find(isDesktopLauncherPathForDelivery)
-    || "";
-
-  if (intent === "local_html_artifact" || intent === "local_markdown_artifact") {
-    const path = stringArg(args, "path")
-      || artifacts.find((item) => isDeliveryArtifactPath(item))
-      || changedFiles.find((item) => isDeliveryArtifactPath(item))
-      || "";
-    const previewPath = artifacts.find((item) => isImagePath(item) && item !== path);
-    const kindLabel = deliveryKindLabel(stringArg(args, "kind"), path);
-    const createdTitle = title || titleFromPath(path);
-    return {
-      tone: "created",
-      title: createdTitle,
-      kind,
-      headline: `${kindLabel}已生成`,
-      detail: verified ? "已保存到本机，并做过基础检查。" : "已保存到本机，还需要再做一次检查。",
-      primaryPath: path,
-      previewPath,
-      artifactPath: path,
-      launcherPath,
-      changedPaths: [],
-      verified,
-      canOpen: Boolean(path),
-      canInstall: isInstallableDelivery(path, kind),
-      canRemove: Boolean(path || launcherPath),
-    };
-  }
-
-  if (intent === "open_recent_artifact") {
-    const path = stringArg(args, "target_path") || stringArg(args, "path");
-    const label = deliveryKindLabel(stringArg(args, "target_kind"), path);
-    return {
-      tone: "opened",
-      title,
-      kind: stringArg(args, "target_kind") || kind,
-      headline: `已打开${label}`,
-      detail: "如果窗口没有弹到最前面，可以再点一次打开。",
-      primaryPath: path,
-      artifactPath: stringArg(args, "path") || path,
-      launcherPath,
-      changedPaths: [],
-      verified,
-      canOpen: Boolean(path),
-      canInstall: isInstallableDelivery(stringArg(args, "path") || path, kind),
-      canRemove: Boolean(path || launcherPath),
-    };
-  }
-
-  if (intent === "install_recent_artifact") {
-    const launcherPath = stringArg(args, "launcher_path");
-    const artifactPath = stringArg(args, "path");
-    return {
-      tone: "installed",
-      title,
-      kind,
-      headline: "桌面入口已安装",
-      detail: "以后可以从桌面入口直接启动这个产物。",
-      primaryPath: launcherPath,
-      artifactPath,
-      launcherPath,
-      changedPaths: [],
-      verified,
-      canOpen: Boolean(launcherPath || artifactPath),
-      canInstall: false,
-      canRemove: Boolean(launcherPath || artifactPath),
-    };
-  }
-
-  if (intent === "remove_recent_artifact") {
-    const targets = stringArrayArg(args.delete_targets);
-    return {
-      tone: "removed",
-      title,
-      kind,
-      headline: "已清理本地产物",
-      detail: targets.length > 0 ? `已清理 ${targets.length} 项相关文件。` : "相关文件已经清理。",
-      changedPaths: targets,
-      verified,
-      canOpen: false,
-      canInstall: false,
-      canRemove: false,
-    };
-  }
-
-  return null;
+  return buildTaskDeliveryFromRun(message);
 }
 
 export function buildDeliveryActionPrompt(delivery: TaskDelivery, action: TaskDeliveryAction): string {
@@ -349,15 +243,17 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
   const kind = deliveryKindFromTaskRunArtifact(primary.kind, primary.path);
   const label = deliveryKindLabel(kind, primary.path);
   const title = titleFromPath(primary.path);
+  const actionIds = taskRunActionIds(run.next_actions);
   const detail =
-    run.verification?.summary
+    run.presentation?.detail
+    || run.verification?.summary
     || (verified ? "已保存到本机，并做过基础检查。" : "已保存到本机，还需要再做一次检查。");
 
   return {
     tone: "created",
     title,
     kind,
-    headline: `${label}已生成`,
+    headline: run.presentation?.headline || `${label}已生成`,
     detail,
     primaryPath: primary.path,
     previewPath,
@@ -365,10 +261,14 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
     launcherPath: launcher?.path || "",
     changedPaths: [],
     verified,
-    canOpen: Boolean(primary.actions?.includes("open") || primary.path),
-    canInstall: Boolean(primary.actions?.includes("install") || isInstallableDelivery(primary.path, kind)),
-    canRemove: Boolean(primary.actions?.includes("remove") || primary.path || launcher?.path),
+    canOpen: actionIds.has("open"),
+    canInstall: actionIds.has("install"),
+    canRemove: actionIds.has("remove"),
   };
+}
+
+function taskRunActionIds(actions: Array<Record<string, string>> | undefined): Set<string> {
+  return new Set((actions ?? []).map((action) => String(action.id || "").trim()).filter(Boolean));
 }
 
 function deliveryKindFromTaskRunArtifact(kind: string, path: string): string {
@@ -376,59 +276,6 @@ function deliveryKindFromTaskRunArtifact(kind: string, path: string): string {
   if (path.toLowerCase().endsWith(".html") || path.toLowerCase().endsWith(".htm")) return "html";
   if (path.toLowerCase().endsWith(".md") || path.toLowerCase().endsWith(".markdown")) return "markdown";
   return kind || "generic";
-}
-
-function buildLegacyTaskDelivery(message: ChatMessage): TaskDelivery | null {
-  const text = message.text || "";
-  if (!looksLikeLegacyLocalDelivery(text)) return null;
-  const paths = extractAbsoluteDeliveryPaths(text);
-  const artifactPath = paths.find((path) =>
-    isDeliveryArtifactPath(path)
-    && !isImagePath(path)
-    && !isDesktopLauncherPathForDelivery(path)
-  ) || "";
-  if (!artifactPath) return null;
-
-  const previewPath = paths.find((path) => isImagePath(path)) || "";
-  const launcherPath = paths.find((path) => isDesktopLauncherPathForDelivery(path)) || "";
-  const title = legacyDeliveryTitle(artifactPath, text);
-  const kind = legacyDeliveryKind(title, artifactPath);
-  const verified = legacyDeliveryVerified(text);
-  const kindLabel = deliveryKindLabel(kind, artifactPath);
-  return {
-    tone: "created",
-    title,
-    kind,
-    headline: `${kindLabel}已生成`,
-    detail: verified ? "已保存到本机，并做过基础检查。" : "已保存到本机，还需要再做一次检查。",
-    primaryPath: artifactPath,
-    previewPath,
-    artifactPath,
-    launcherPath,
-    changedPaths: [],
-    verified,
-    canOpen: true,
-    canInstall: isInstallableDelivery(artifactPath, kind),
-    canRemove: true,
-  };
-}
-
-function isLocalDeliveryIntent(intent: string): boolean {
-  return intent === "local_html_artifact"
-    || intent === "local_markdown_artifact"
-    || intent === "open_recent_artifact"
-    || intent === "install_recent_artifact"
-    || intent === "remove_recent_artifact";
-}
-
-function stringArg(args: Record<string, unknown>, key: string): string {
-  const value = args[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function stringArrayArg(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return uniqueStrings(value.map((item) => String(item || "")));
 }
 
 function isDeliveryArtifactPath(path: string): boolean {
@@ -443,89 +290,6 @@ function isDeliveryArtifactPath(path: string): boolean {
 function isDesktopLauncherPathForDelivery(path: string): boolean {
   const lower = path.replace(/\\/g, "/").toLowerCase();
   return lower.endsWith(".command") || lower.endsWith(".app") || lower.includes(".app/");
-}
-
-function looksLikeLegacyLocalDelivery(text: string): boolean {
-  const compact = text.replace(/\s+/g, "");
-  return (
-    /(?:\/Users|\/tmp|~\/)[^`"'，。；;\n]+?\.(?:html?|md|markdown)/i.test(text)
-    && (
-      compact.includes("本地产物做好")
-      || compact.includes("已经生成到本机")
-      || compact.includes("做好了")
-      || compact.includes("写好了")
-      || compact.includes("保存位置")
-      || compact.includes("验证")
-      || compact.includes("文件检查")
-    )
-  );
-}
-
-function extractAbsoluteDeliveryPaths(text: string): string[] {
-  const matches = text.matchAll(/(?:\/Users|\/tmp|~\/)[^`"'，。；;\n]+?\.(?:html?|md|markdown|png|jpe?g|webp|gif|command)/gi);
-  return uniqueStrings(
-    Array.from(matches, (match) =>
-      match[0]
-        .trim()
-        .replace(/[)）\].,，。；;:：]+$/g, ""),
-    ),
-  );
-}
-
-function legacyDeliveryTitle(path: string, text: string): string {
-  const locationMatch = text.match(/保存位置[:：]\s*(?:桌面|本机)?[「“"]([^」”"]+)[」”"]/);
-  const quotedLocation = cleanLegacyTitleCandidate(locationMatch?.[1]);
-  if (quotedLocation) return quotedLocation;
-  const plainLocation = cleanLegacyTitleCandidate(
-    text.match(/保存位置[:：]\s*(?!\/Users|\/tmp|~\/)([^\n。；;,，]+)/)?.[1],
-  );
-  if (plainLocation) return plainLocation;
-  const madeTitle = cleanLegacyTitleCandidate(
-    text.match(/([^\n。；;,，]{2,40}?)(?:已经)?(?:做好了|写好了|生成了)/)?.[1],
-  );
-  if (madeTitle) return madeTitle;
-  return titleFromPath(path);
-}
-
-function cleanLegacyTitleCandidate(value: string | undefined): string {
-  const candidate = (value || "")
-    .trim()
-    .replace(/^(?:我已经|已经|这个|一个|本地|桌面)+/, "")
-    .replace(/(?:的)?(?:产物|文件|页面|入口)$/, "")
-    .trim();
-  if (!candidate || candidate.includes("/") || candidate.length > 40) return "";
-  return candidate;
-}
-
-function legacyDeliveryKind(title: string, path: string): string {
-  const compact = `${title} ${path}`.toLowerCase();
-  if (compact.includes("贪吃蛇") || compact.includes("snake")) return "snake";
-  if (compact.includes("番茄") || compact.includes("pomodoro")) return "timer";
-  if (compact.includes("计时") || compact.includes("倒计时") || compact.includes("秒表")) return "timer";
-  if (compact.includes("待办") || compact.includes("todo") || compact.includes("checklist")) return "todo";
-  if (compact.includes("计算器") || compact.includes("calculator")) return "calculator";
-  if (compact.includes("便签") || compact.includes("记事") || compact.includes("note")) return "notes";
-  if (path.toLowerCase().endsWith(".md") || path.toLowerCase().endsWith(".markdown")) return "markdown";
-  return "generic";
-}
-
-function legacyDeliveryVerified(text: string): boolean {
-  const compact = text.replace(/\s+/g, "");
-  return compact.includes("验证：ok")
-    || compact.includes("文件检查：通过")
-    || compact.includes("浏览器渲染：通过")
-    || compact.includes("浏览器预览：通过")
-    || compact.includes("基础检查")
-    || compact.includes("验证：通过");
-}
-
-function isInstallableDelivery(path: string, kind: string): boolean {
-  const lower = path.toLowerCase();
-  const lowerKind = kind.toLowerCase();
-  if (!path || isDesktopLauncherPathForDelivery(path)) return false;
-  return lower.endsWith(".html")
-    || lower.endsWith(".htm")
-    || ["snake", "timer", "game", "todo", "calculator", "notes"].includes(lowerKind);
 }
 
 function deliveryKindLabel(kind: string, path: string): string {
@@ -557,29 +321,4 @@ function deliveryActionObjective(delivery: TaskDelivery, action: TaskDeliveryAct
   if (action === "verify") return "补一次检查，确认这个本地产物真的可用。";
   if (delivery.tone === "installed" && delivery.launcherPath) return "打开这个桌面入口。";
   return "打开这个本地产物。";
-}
-
-function normalizeTaskStatus(status: string, text: string): string {
-  const compact = `${status} ${text}`.toLowerCase();
-  if (status === "completed") return "completed";
-  if (status === "completed_unverified") return "completed_unverified";
-  if (status === "incomplete") return "incomplete";
-  if (status === "stalled") return "stalled";
-  if (status === "blocked") return "blocked";
-  if (status === "failed") return "failed";
-  if (compact.includes("blocked") || compact.includes("阻塞") || compact.includes("失败")) return "blocked";
-  if (compact.includes("unverified") || compact.includes("待检查")) return "completed_unverified";
-  return status || "unknown";
-}
-
-function uniqueStrings(values: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const value of values) {
-    const item = String(value || "").trim();
-    if (!item || seen.has(item)) continue;
-    seen.add(item);
-    out.push(item);
-  }
-  return out;
 }
