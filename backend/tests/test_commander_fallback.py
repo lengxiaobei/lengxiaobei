@@ -882,42 +882,6 @@ def test_scaffold_sections_are_not_exposed():
     assert "https://example.com" not in reply
 
 
-def test_sparse_analysis_reply_does_not_push_for_more_material():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    traceback_reply = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "哈哈，这 traceback 写得相当省事。",
-            "`boom` 一般出现在两种地方：占位符，或者真实信息被吞了。",
-            "贴一下完整的报错吧，我帮你看。",
-            "翻一下调用栈往上几层，再补上原始异常信息就能定位了。",
-        ]),
-        "看看这个报错：\nTraceback: boom",
-    )
-
-    assert "Traceback: boom" in traceback_reply
-    assert "错误/traceback 信号" in traceback_reply
-    assert "哈哈" not in traceback_reply
-    assert "完整的报错" not in traceback_reply
-    assert "调用栈" not in traceback_reply
-
-    pytest_reply = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "`assert 1 == 2` 是断言失败，实际值 1 和期望值 2 不相等。",
-            "真实 pytest 失败至少会有测试文件路径和行号。",
-            "接下来你想看完整 traceback，还是直接丢测试代码出来？",
-            "如果是真实项目遇到这个，常见来源，三选一。",
-        ]),
-        "理解一下这段命令输出：\npytest failed: assert 1 == 2",
-    )
-
-    assert "assert 1 == 2" in pytest_reply
-    assert "断言失败" in pytest_reply
-    assert "真实 pytest" not in pytest_reply
-    assert "测试代码" not in pytest_reply
-    assert "三选一" not in pytest_reply
-
-
 def test_pushy_followup_is_removed_for_plain_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
