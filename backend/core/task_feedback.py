@@ -125,7 +125,17 @@ def compact_general_task_reply(
     evidence = getattr(assessment, "evidence", None)
     evidence_lines = general_task_evidence_lines(evidence)
     user_reply = (reply or "").strip()
+    objective = (
+        str((plan.args or {}).get("original_objective") or "").strip()
+        or str((plan.args or {}).get("objective") or "").strip()
+        or str((plan.args or {}).get("task") or "").strip()
+        or str(getattr(contract, "objective", "") or "").strip()
+        or "这轮任务"
+    )
+    brief_answer_requested = _brief_answer_requested(objective)
     if plan.intent == "general_task" and _is_user_facing_general_task_reply(user_reply):
+        if brief_answer_requested:
+            return user_reply
         lines = [user_reply]
         if evidence_lines and "处理记录：" not in user_reply:
             lines.append("")
@@ -137,15 +147,10 @@ def compact_general_task_reply(
             lines.append(next_action)
         return "\n".join(lines).strip()
 
-    objective = (
-        str((plan.args or {}).get("original_objective") or "").strip()
-        or str((plan.args or {}).get("objective") or "").strip()
-        or str((plan.args or {}).get("task") or "").strip()
-        or str(getattr(contract, "objective", "") or "").strip()
-        or "这轮任务"
-    )
     source_file_answer = _source_file_answer_from_evidence(objective, evidence)
     if plan.intent == "general_task" and source_file_answer:
+        if brief_answer_requested:
+            return source_file_answer
         lines = [source_file_answer]
         if evidence_lines:
             lines.append("")
@@ -189,6 +194,18 @@ def compact_general_task_reply(
         lines.append("")
         lines.append(next_action)
     return "\n".join(lines).strip() or reply
+
+
+def _brief_answer_requested(objective: str) -> bool:
+    text = objective or ""
+    lowered = text.lower()
+    compact = "".join(lowered.split())
+    return any(marker in compact for marker in (
+        "只给", "只要", "只输出", "一句理由", "一句话", "别展开", "不要展开",
+        "不用解释", "不要解释",
+    )) or any(marker in lowered for marker in (
+        "just give", "only give", "one sentence", "no explanation",
+    ))
 
 
 def _general_task_next_action(status: str) -> str:
