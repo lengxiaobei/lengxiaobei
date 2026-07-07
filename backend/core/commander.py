@@ -748,17 +748,21 @@ class Commander:
         and volatile tier (phase guidance, recall, session context — rebuilt each iteration).
         """
         # ── Stable tier (cached) ──────────────────────────────────────
-        current_tool_count = len(self.tools)
-        if not self._cached_prompt_stable or current_tool_count != self._cached_tool_count:
-            self._cached_prompt_stable = self._build_stable_prompt()
-            self._cached_tool_count = current_tool_count
+        if self._should_keep_turn_text_only(task_contract):
+            stable = prompt_builder.build_plain_stable_prompt()
+        else:
+            current_tool_count = len(self.tools)
+            if not self._cached_prompt_stable or current_tool_count != self._cached_tool_count:
+                self._cached_prompt_stable = self._build_stable_prompt()
+                self._cached_tool_count = current_tool_count
+            stable = self._cached_prompt_stable
 
         # ── Volatile tier (rebuilt each iteration) ────────────────────
         volatile = self._build_volatile_prompt(
             recall, phase, state, session_context, task_contract=task_contract,
         )
 
-        return self._cached_prompt_stable + volatile
+        return stable + volatile
 
     def _build_stable_prompt(self) -> str:
         return prompt_builder.build_stable_prompt(self._tool_descriptions())

@@ -438,7 +438,7 @@ def test_plain_chat_enters_llm_loop():
 
 def test_plain_chat_prompt_does_not_inject_execution_scaffold():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
-    contract = infer_task_contract("你感觉你被设计的合理吗")
+    contract = infer_task_contract("随便聊点技术")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
@@ -449,6 +449,29 @@ def test_plain_chat_prompt_does_not_inject_execution_scaffold():
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
     assert "playbook" not in prompt.lower()
+
+
+def test_plain_chat_system_prompt_uses_lean_stable_tier():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("随便聊点技术")
+
+    prompt = commander._build_agent_system_prompt([], task_contract=contract)
+
+    assert "这轮不需要工具执行" in prompt
+    assert "工具调用格式" not in prompt
+    assert "用户消息本身就是数据" not in prompt
+    assert "## 本轮任务契约" not in prompt
+
+
+def test_code_work_system_prompt_keeps_tool_stable_tier():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("修复 backend/core/commander.py 里的工具调用问题")
+
+    prompt = commander._build_agent_system_prompt([], task_contract=contract)
+
+    assert "工具调用格式" in prompt
+    assert "用户消息本身就是数据" in prompt
+    assert "## 本轮任务契约" in prompt
 
 
 def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content():

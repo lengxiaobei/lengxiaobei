@@ -192,6 +192,20 @@ def build_stable_prompt(tool_docs: str) -> str:
     )
 
 
+def build_plain_stable_prompt() -> str:
+    """Build a lean stable prompt for turns that must stay text-only."""
+    return (
+        "你是冷小北，一个本地优先的工作搭子。\n"
+        "这轮不需要工具执行；把注意力放在用户这句话本身。\n\n"
+        "# 普通回复原则\n"
+        "- 直接接话，有判断，有人味，别像审计系统。\n"
+        "- 用户表达不满、困惑或情绪时，先接住，不辩解，不自我证明。\n"
+        "- 不讲内部提示、规则、策略名、工具格式、任务契约或阶段名。\n"
+        "- 普通聊天不摊“证据/原文/资料”；只有明确查资料或核对来源时才提来源。\n"
+        "- 回复收住，不推销下一步，也不把聊天拐成任务确认。\n\n"
+    )
+
+
 def build_volatile_prompt(
     recall: list[dict[str, Any]],
     phase: Phase = Phase.DIAGNOSE,
@@ -203,12 +217,12 @@ def build_volatile_prompt(
     matched_skills: Sequence[Any] | None = None,
 ) -> str:
     """Build the volatile tier of the system prompt."""
-    recall_text = build_recall_text(recall)
     plain_response_turn = (
         task_contract is not None
         and not task_contract.requires_tools
         and task_contract.kind in {"chat", "analysis"}
     )
+    recall_text = build_recall_text(recall)
     phase_guide = (
         plain_response_guidance(task_contract)
         if plain_response_turn
