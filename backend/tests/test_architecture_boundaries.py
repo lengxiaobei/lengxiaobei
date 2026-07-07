@@ -424,3 +424,27 @@ def test_task_interpreter_does_not_own_prompt_formatting_or_assessment():
 
     for marker in forbidden:
         assert marker not in source
+
+
+def test_task_interpreter_keeps_signal_collection_out_of_contract_builder():
+    source = _read("backend/core/task_interpreter.py")
+    start = source.index("def infer_task_contract")
+    end = source.index("def _has_action")
+    infer_source = source[start:end]
+
+    assert "class TaskSignals" in source
+    assert "def _collect_task_signals" in source
+
+    forbidden = [
+        "has_action =",
+        "has_pasted_data =",
+        "wants_research =",
+        "wants_weather =",
+        "wants_browser =",
+        "wants_code =",
+        "wants_code_mutation =",
+        "code_target_hit =",
+    ]
+
+    for marker in forbidden:
+        assert marker not in infer_source

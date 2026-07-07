@@ -122,13 +122,17 @@ in the product tree.
   `backend/core/task_contract.py` now keeps only the contract dataclass, prompt
   formatting, and a compatibility wrapper. Static wording markers have one
   owner while they are being replaced by capability-family interpretation.
+- Added a `TaskSignals` boundary inside `backend/core/task_interpreter.py`.
+  Signal extraction now happens in `_collect_task_signals()`, while
+  `infer_task_contract()` only turns those signals into the contract. This
+  prevents the main interpreter path from regrowing ad hoc `wants_*` variables.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.4k lines.
+- Total tracked source/docs/scripts: about 49.5k lines.
 - Production backend code: about 24.9k lines.
 - `backend/tests`: about 15.1k lines.
 - `frontend/src`: about 8.4k lines.
@@ -145,8 +149,9 @@ Largest current files:
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/task_contract.py`: about 0.07k lines after moving
   interpretation and result assessment out.
-- `backend/core/task_interpreter.py`: about 0.61k lines. This is now the
-  explicit owner for static wording debt.
+- `backend/core/task_interpreter.py`: about 0.66k lines. This is now the
+  explicit owner for static wording debt, with signal collection separated from
+  contract assembly.
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
@@ -211,7 +216,9 @@ Delete or isolate code that only exists as:
    fix the objective/planner boundary. Result assessment now belongs to
    `backend/core/task_assessment.py`; do not put evidence parsing or completion
    status logic back into `task_contract.py`. Do not put interpretation markers
-   back into `task_contract.py` either.
+   back into `task_contract.py` either. New interpreter signals must go through
+   `_collect_task_signals()` instead of adding local `wants_*` variables inside
+   `infer_task_contract()`.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

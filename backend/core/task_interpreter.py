@@ -8,6 +8,7 @@ capability-family rules.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import re
 
 from backend.core.task_contract import TaskContract
@@ -123,6 +124,79 @@ _DELETE_ARTIFACT_MARKERS = (
     "删除", "删掉", "删了", "移除", "卸载", "清理掉", "不要了",
     "delete", "remove", "uninstall", "clean up",
 )
+
+
+@dataclass(frozen=True)
+class TaskSignals:
+    """Capability-family signals extracted from the user message."""
+
+    raw: str
+    objective: str
+    has_action: bool
+    has_pasted_data: bool
+    wants_research: bool
+    wants_weather: bool
+    wants_browser: bool
+    wants_memory_search: bool
+    wants_system_status: bool
+    wants_failure_reflection: bool
+    wants_artifact: bool
+    wants_delete_artifact: bool
+    wants_local_file: bool
+    wants_explicit_local_read: bool
+    wants_project_check: bool
+    wants_code: bool
+    wants_code_mutation: bool
+
+
+def _collect_task_signals(text: str) -> TaskSignals:
+    raw = text or ""
+    compact = re.sub(r"\s+", "", raw.lower())
+    lowered = raw.lower()
+    wants_delete_artifact = any(
+        marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS
+    )
+    wants_explicit_local_read = _asks_to_read_local_file(raw)
+    wants_project_check = _asks_for_project_check(raw)
+    code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
+    has_action = _has_action(raw)
+    wants_code = code_target_hit and (
+        has_action
+        or _asks_to_mutate_code(raw)
+        or wants_explicit_local_read
+        or wants_project_check
+        or _asks_to_locate_reply_source(raw)
+    )
+    wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
+    if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
+        wants_code = False
+        wants_code_mutation = False
+
+    return TaskSignals(
+        raw=raw,
+        objective=raw.strip()[:240] or "用户请求",
+        has_action=has_action,
+        has_pasted_data=_has_pasted_data(raw),
+        wants_research=_wants_tool_backed_research(raw),
+        wants_weather=_wants_weather(raw),
+        wants_browser=any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS),
+        wants_memory_search=any(
+            marker in compact or marker in lowered for marker in _MEMORY_SEARCH_MARKERS
+        ),
+        wants_system_status=any(
+            marker in compact or marker in lowered for marker in _SYSTEM_STATUS_MARKERS
+        ),
+        wants_failure_reflection=_asks_for_failure_reflection(raw),
+        wants_artifact=any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS),
+        wants_delete_artifact=wants_delete_artifact,
+        wants_local_file=any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS),
+        wants_explicit_local_read=wants_explicit_local_read,
+        wants_project_check=wants_project_check,
+        wants_code=wants_code,
+        wants_code_mutation=wants_code_mutation,
+    )
+
+
 def infer_task_contract(text: str) -> TaskContract:
     """Infer a general execution contract from user text.
 
@@ -131,14 +205,12 @@ def infer_task_contract(text: str) -> TaskContract:
     become "code/local work with an artifact and verification".
     """
 
-    raw = text or ""
-    compact = re.sub(r"\s+", "", raw.lower())
-    lowered = raw.lower()
-    objective = raw.strip()[:240] or "用户请求"
+    signals = _collect_task_signals(text)
+    raw = signals.raw
 
     if _looks_like_capability_question(raw):
         return TaskContract(
-            objective=objective,
+            objective=signals.objective,
             kind="chat",
             capabilities=["conversation", "capability_boundary"],
             requires_tools=False,
@@ -152,7 +224,7 @@ def infer_task_contract(text: str) -> TaskContract:
 
     if _looks_like_reference_agent_request(raw):
         return TaskContract(
-            objective=objective,
+            objective=signals.objective,
             kind="chat",
             capabilities=["conversation", "reference_agent_boundary"],
             requires_tools=False,
@@ -166,7 +238,7 @@ def infer_task_contract(text: str) -> TaskContract:
 
     if _looks_like_git_status_or_commit_advice(raw):
         return TaskContract(
-            objective=objective,
+            objective=signals.objective,
             kind="local_work",
             capabilities=["git_status"],
             requires_tools=True,
@@ -178,45 +250,19 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is asking for repository status or commit-scope advice",
         )
 
-    has_action = _has_action(raw)
-    has_pasted_data = _has_pasted_data(raw)
-    wants_research = _wants_tool_backed_research(raw)
-    wants_weather = _wants_weather(raw)
-    wants_browser = any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS)
-    wants_memory_search = any(marker in compact or marker in lowered for marker in _MEMORY_SEARCH_MARKERS)
-    wants_system_status = any(marker in compact or marker in lowered for marker in _SYSTEM_STATUS_MARKERS)
-    wants_failure_reflection = _asks_for_failure_reflection(raw)
-    wants_artifact = any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS)
-    wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
-    wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
-    wants_explicit_local_read = _asks_to_read_local_file(raw)
-    wants_project_check = _asks_for_project_check(raw)
-    code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
-    wants_code = code_target_hit and (
-        has_action
-        or _asks_to_mutate_code(raw)
-        or _asks_to_read_local_file(raw)
-        or wants_project_check
-        or _asks_to_locate_reply_source(raw)
-    )
-    wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
-    if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
-        wants_code = False
-        wants_code_mutation = False
-
     if (
         _looks_like_assistant_feedback(raw)
         and not _asks_to_locate_reply_source(raw)
-        and not wants_research
-        and not wants_weather
-        and not wants_browser
-        and not wants_memory_search
-        and not wants_system_status
-        and not wants_explicit_local_read
+        and not signals.wants_research
+        and not signals.wants_weather
+        and not signals.wants_browser
+        and not signals.wants_memory_search
+        and not signals.wants_system_status
+        and not signals.wants_explicit_local_read
         and not _LOCAL_FILE_PATH_RE.search(raw)
     ):
         return TaskContract(
-            objective=objective,
+            objective=signals.objective,
             kind="chat",
             capabilities=["conversation"],
             requires_tools=False,
@@ -239,9 +285,9 @@ def infer_task_contract(text: str) -> TaskContract:
     # Pasted logs/code/content can often be answered directly.  This
     # prevents "the user gave me the data, I still searched the repo"
     # loops.  Explicit edit/run/open requests below can still override.
-    if has_pasted_data and not _asks_to_mutate_or_open(raw):
+    if signals.has_pasted_data and not _asks_to_mutate_or_open(raw):
         return TaskContract(
-            objective=objective,
+            objective=signals.objective,
             kind="analysis",
             capabilities=["analyze_provided_context"],
             requires_tools=False,
@@ -253,7 +299,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user supplied analyzable data in the message",
         )
 
-    if wants_research:
+    if signals.wants_research:
         kind = "research"
         capabilities.append("web_research")
         preferred_tools.extend(["web_search", "web_fetch", "browser_fetch_text"])
@@ -265,7 +311,7 @@ def infer_task_contract(text: str) -> TaskContract:
         verification_required = True
         reason = "current or external information requires tool-backed research"
 
-    if wants_weather:
+    if signals.wants_weather:
         kind = "local_work" if kind == "chat" else kind
         capabilities.append("weather_lookup")
         preferred_tools.append("shell_readonly")
@@ -273,7 +319,7 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "weather requires current tool-backed lookup"
 
-    if wants_browser:
+    if signals.wants_browser:
         kind = "browser_work" if kind == "chat" else kind
         capabilities.append("browser_work")
         preferred_tools.extend(["browser_search", "browser_open", "browser_fetch_text"])
@@ -281,7 +327,7 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "user requested visible browser interaction"
 
-    if wants_memory_search:
+    if signals.wants_memory_search:
         kind = "local_work" if kind == "chat" else kind
         capabilities.append("memory_search")
         preferred_tools.append("memory_search")
@@ -289,7 +335,7 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "user requested memory lookup"
 
-    if wants_system_status:
+    if signals.wants_system_status:
         kind = "local_work" if kind == "chat" else kind
         capabilities.append("system_status")
         preferred_tools.extend(["system_status", "shell_readonly"])
@@ -297,7 +343,7 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "user requested system status"
 
-    if wants_failure_reflection:
+    if signals.wants_failure_reflection:
         kind = "local_work" if kind == "chat" else kind
         capabilities.append("failure_reflection")
         preferred_tools.extend(["memory_search", "shell_readonly"])
@@ -305,10 +351,10 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "user requested reflection on recent failure"
 
-    if wants_code and not wants_explicit_local_read:
+    if signals.wants_code and not signals.wants_explicit_local_read:
         kind = "code_work"
         capabilities.append("code_work")
-        if wants_project_check:
+        if signals.wants_project_check:
             preferred_tools.extend(["shell_exec", "shell_readonly"])
             checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
         else:
@@ -317,32 +363,32 @@ def infer_task_contract(text: str) -> TaskContract:
                 "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
             ])
             checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
-        if wants_code_mutation:
+        if signals.wants_code_mutation:
             checks.append("代码修改必须产生真实源码文件变更")
         requires_tools = True
         verification_required = True
         reason = "code/project work requires local tools and verification"
 
-    if wants_artifact or wants_local_file or wants_explicit_local_read:
+    if signals.wants_artifact or signals.wants_local_file or signals.wants_explicit_local_read:
         if kind == "chat":
             kind = "local_work"
         capabilities.append("local_work")
         preferred_tools.extend(["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"])
-        if wants_artifact:
+        if signals.wants_artifact:
             checks.append("产物必须落到真实路径")
             if kind == "code_work":
                 checks.append("回复中给出产物路径和验证方式")
                 verification_required = True
             else:
                 checks.append("回复中用用户能懂的话说明产物放在哪里")
-        elif wants_explicit_local_read:
+        elif signals.wants_explicit_local_read:
             checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
         else:
             checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
         requires_tools = True
         reason = "user expects local file or artifact work"
 
-    if has_action and kind == "chat" and not _looks_like_temporal_small_talk(raw):
+    if signals.has_action and kind == "chat" and not _looks_like_temporal_small_talk(raw):
         kind = "local_work"
         capabilities.append("local_work")
         preferred_tools.extend(["filesystem_read", "shell_readonly", "web_search"])
@@ -355,13 +401,15 @@ def infer_task_contract(text: str) -> TaskContract:
         checks.append("直接回答用户问题")
 
     return TaskContract(
-        objective=objective,
+        objective=signals.objective,
         kind=kind,
         capabilities=_dedupe(capabilities),
         requires_tools=requires_tools,
-        artifact_expected=(wants_artifact or wants_code_mutation) and not wants_delete_artifact,
+        artifact_expected=(
+            signals.wants_artifact or signals.wants_code_mutation
+        ) and not signals.wants_delete_artifact,
         verification_required=verification_required,
-        browser_expected=wants_browser,
+        browser_expected=signals.wants_browser,
         acceptance_checks=_dedupe(checks),
         preferred_tools=_dedupe(preferred_tools),
         reason=reason,
