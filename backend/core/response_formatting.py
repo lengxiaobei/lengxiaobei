@@ -49,8 +49,8 @@ def fallback_reply_from_tool_observations(
         return ""
     if reason is None:
         reason = (
-            "这轮工具已经执行，但模型没有把结果收成一句可交付的结论。"
-            "我先把能确认的结果直接列出来："
+            "这轮已经执行过，但没拿到模型总结。"
+            "我先把能确认的结果直接给你："
         )
     lines = [reason, ""]
     for item in observations[-5:]:
@@ -62,15 +62,24 @@ def fallback_reply_from_tool_observations(
             elif "stdout" in result or "stderr" in result:
                 stdout = str(result.get("stdout") or "").strip()
                 stderr = str(result.get("stderr") or "").strip()
-                returncode = result.get("returncode")
                 output = stdout or stderr or "无输出"
-                summary = f"returncode={returncode}，{output[:240]}"
+                summary = output[:240]
             else:
                 summary = json.dumps(result, ensure_ascii=False, default=str)[:240]
         else:
             summary = str(result)[:240]
-        lines.append(f"- {tool}: {summary}")
+        lines.append(f"- {observation_label(tool)}：{summary}")
     return "\n".join(lines)
+
+
+def observation_label(tool: str) -> str:
+    if tool.startswith("shell_"):
+        return "命令输出"
+    if tool.startswith("filesystem_") or tool in {"list_files", "code_search"}:
+        return "文件结果"
+    if tool.startswith("browser") or tool.startswith("web_"):
+        return "网页结果"
+    return "执行结果"
 
 
 def final_reply_from_observations_or_diagnostic(

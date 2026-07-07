@@ -128,7 +128,9 @@ def test_fallback_includes_reason_when_provided():
         reason="本轮已调用 13 次工具，超出上限 12。以下是基于工具结果的最简摘要：",
     )
     assert "本轮已调用 13 次工具" in out
-    assert "list_files" in out
+    assert "文件结果" in out
+    assert "a.py" in out
+    assert "list_files" not in out
     # Should NOT contain the old misleading "诊断工具" phrasing.
     assert "诊断工具" not in out
 
@@ -142,10 +144,11 @@ def test_fallback_default_reason_is_honest():
     assert out
     # Default path explains the situation instead of pretending the
     # model was being helpful.
-    assert "模型没有把结果收成一句可交付的结论" in out
+    assert "没拿到模型总结" in out
     assert "继续追问" not in out
     assert "换个更具体的问法" not in out
-    assert "filesystem_read" in out
+    assert "文件结果" in out
+    assert "filesystem_read" not in out
 
 
 def test_fallback_empty_observations_returns_empty_string():
@@ -165,7 +168,9 @@ def test_fallback_handles_shell_result_shape():
         },
     ]
     out = cmdr._fallback_reply_from_tool_observations(obs, reason="原因：测试")
-    assert "returncode=0" in out
+    assert "命令输出" in out
+    assert "returncode=0" not in out
+    assert "shell_readonly" not in out
     assert "a.py" in out
 
 
