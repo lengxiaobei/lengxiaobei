@@ -370,6 +370,8 @@ def test_plain_chat_prompt_does_not_inject_execution_scaffold():
 
     assert "## 回复方式" in prompt
     assert "普通对话" in prompt
+    assert "回答完就停" in prompt
+    assert "如果你想/要不要" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
     assert "playbook" not in prompt.lower()
