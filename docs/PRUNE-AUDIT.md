@@ -130,6 +130,10 @@ in the product tree.
   `_has_any_marker()`, `_has_compact_marker()`, and `_has_lowered_marker()`.
   Raw `any(marker in ...)` and whitespace compaction are now guarded so new
   wording rules do not copy/paste their own matcher.
+- Collapsed simple marker-backed task signals into the declarative
+  `SignalMarkerRule` table in `backend/core/task_interpreter.py`; weather,
+  browser, memory, status, artifact, delete, and local-file signals no longer
+  add direct marker checks inside `_collect_task_signals()`.
 - Centralized `TaskContract` construction in `backend/core/task_interpreter.py`
   through `_contract()`. Interpreter branches now state capability intent
   instead of repeating the full product contract shape.
@@ -163,10 +167,11 @@ Largest current files:
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/task_contract.py`: about 0.07k lines after moving
   interpretation and result assessment out.
-- `backend/core/task_interpreter.py`: about 0.74k lines. This is now the
+- `backend/core/task_interpreter.py`: about 0.77k lines. This is now the
   explicit owner for static wording debt, with signal collection separated from
-  contract assembly, marker matching centralized, and contract construction
-  centralized through `TaskContractDraft`, `CapabilityRule`, and `_contract()`.
+  contract assembly, marker-backed signal extraction and marker matching
+  centralized, and contract construction centralized through
+  `SignalMarkerRule`, `TaskContractDraft`, `CapabilityRule`, and `_contract()`.
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
@@ -234,10 +239,11 @@ Delete or isolate code that only exists as:
    back into `task_contract.py` either. New interpreter signals must go through
    `_collect_task_signals()` instead of adding local `wants_*` variables inside
    `infer_task_contract()`, and marker checks must use the centralized matcher
-   helpers. New branches must use `_contract()` instead of hand-writing full
-   `TaskContract(...)` blocks. Simple capability families must go through the
-   `CapabilityRule` table; execution-path state must flow through
-   `TaskContractDraft` instead of scattered local variables.
+   helpers. Simple marker-backed signals must go through the
+   `SignalMarkerRule` table. New branches must use `_contract()` instead of
+   hand-writing full `TaskContract(...)` blocks. Simple capability families
+   must go through the `CapabilityRule` table; execution-path state must flow
+   through `TaskContractDraft` instead of scattered local variables.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

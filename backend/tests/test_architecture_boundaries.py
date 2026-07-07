@@ -461,6 +461,31 @@ def test_task_interpreter_centralizes_marker_matching_helpers():
     assert source.count('re.sub(r"\\s+"') == 1
 
 
+def test_task_interpreter_centralizes_simple_signal_markers():
+    source = _read("backend/core/task_interpreter.py")
+    start = source.index("def _collect_task_signals")
+    end = source.index("def infer_task_contract")
+    collect_source = source[start:end]
+
+    assert "class SignalMarkerRule" in source
+    assert "_SIGNAL_MARKER_RULES" in source
+    assert "def _collect_marker_signals" in source
+    assert "marker_signals = _collect_marker_signals(raw)" in collect_source
+
+    forbidden = [
+        "_has_any_marker(raw, _WEATHER_MARKERS)",
+        "_has_any_marker(raw, _BROWSER_MARKERS)",
+        "_has_any_marker(raw, _MEMORY_SEARCH_MARKERS)",
+        "_has_any_marker(raw, _SYSTEM_STATUS_MARKERS)",
+        "_has_any_marker(raw, _ARTIFACT_MARKERS)",
+        "_has_any_marker(raw, _DELETE_ARTIFACT_MARKERS)",
+        "_has_any_marker(raw, _LOCAL_FILE_MARKERS)",
+    ]
+
+    for marker in forbidden:
+        assert marker not in collect_source
+
+
 def test_task_interpreter_centralizes_task_contract_construction():
     source = _read("backend/core/task_interpreter.py")
 

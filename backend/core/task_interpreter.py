@@ -148,6 +148,28 @@ def _has_lowered_marker(text: str, markers: tuple[str, ...]) -> bool:
 
 
 @dataclass(frozen=True)
+class SignalMarkerRule:
+    """Declarative marker source for simple task signals."""
+
+    signal: str
+    markers: tuple[str, ...]
+
+    def matches(self, text: str) -> bool:
+        return _has_any_marker(text, self.markers)
+
+
+_SIGNAL_MARKER_RULES = (
+    SignalMarkerRule("wants_weather", _WEATHER_MARKERS),
+    SignalMarkerRule("wants_browser", _BROWSER_MARKERS),
+    SignalMarkerRule("wants_memory_search", _MEMORY_SEARCH_MARKERS),
+    SignalMarkerRule("wants_system_status", _SYSTEM_STATUS_MARKERS),
+    SignalMarkerRule("wants_artifact", _ARTIFACT_MARKERS),
+    SignalMarkerRule("wants_delete_artifact", _DELETE_ARTIFACT_MARKERS),
+    SignalMarkerRule("wants_local_file", _LOCAL_FILE_MARKERS),
+)
+
+
+@dataclass(frozen=True)
 class TaskSignals:
     """Capability-family signals extracted from the user message."""
 
@@ -401,9 +423,14 @@ def _apply_conversation(draft: TaskContractDraft) -> None:
     draft.add_capability("conversation", checks=["直接回答用户问题"])
 
 
+def _collect_marker_signals(text: str) -> dict[str, bool]:
+    return {rule.signal: rule.matches(text) for rule in _SIGNAL_MARKER_RULES}
+
+
 def _collect_task_signals(text: str) -> TaskSignals:
     raw = text or ""
-    wants_delete_artifact = _has_any_marker(raw, _DELETE_ARTIFACT_MARKERS)
+    marker_signals = _collect_marker_signals(raw)
+    wants_delete_artifact = marker_signals["wants_delete_artifact"]
     wants_explicit_local_read = _asks_to_read_local_file(raw)
     wants_project_check = _asks_for_project_check(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
@@ -426,14 +453,14 @@ def _collect_task_signals(text: str) -> TaskSignals:
         has_action=has_action,
         has_pasted_data=_has_pasted_data(raw),
         wants_research=_wants_tool_backed_research(raw),
-        wants_weather=_wants_weather(raw),
-        wants_browser=_has_any_marker(raw, _BROWSER_MARKERS),
-        wants_memory_search=_has_any_marker(raw, _MEMORY_SEARCH_MARKERS),
-        wants_system_status=_has_any_marker(raw, _SYSTEM_STATUS_MARKERS),
+        wants_weather=marker_signals["wants_weather"],
+        wants_browser=marker_signals["wants_browser"],
+        wants_memory_search=marker_signals["wants_memory_search"],
+        wants_system_status=marker_signals["wants_system_status"],
         wants_failure_reflection=_asks_for_failure_reflection(raw),
-        wants_artifact=_has_any_marker(raw, _ARTIFACT_MARKERS),
+        wants_artifact=marker_signals["wants_artifact"],
         wants_delete_artifact=wants_delete_artifact,
-        wants_local_file=_has_any_marker(raw, _LOCAL_FILE_MARKERS),
+        wants_local_file=marker_signals["wants_local_file"],
         wants_explicit_local_read=wants_explicit_local_read,
         wants_project_check=wants_project_check,
         wants_code=wants_code,
@@ -625,17 +652,13 @@ def _wants_tool_backed_research(text: str) -> bool:
     return has_time and has_external_fact
 
 
-def _wants_weather(text: str) -> bool:
-    return _has_any_marker(text, _WEATHER_MARKERS)
-
-
 def _looks_like_temporal_small_talk(text: str) -> bool:
     has_time = _has_any_marker(text, _CURRENT_TIME_MARKERS)
     has_soft_question = _has_any_marker(text, (
         "怎么样", "如何", "状态怎么样", "还好吗", "咋样", "how are", "how is it going",
     ))
     has_concrete_target = (
-        _wants_weather(text)
+        _collect_marker_signals(text)["wants_weather"]
         or _wants_tool_backed_research(text)
         or _has_project_code_target(text)
         or bool(_LOCAL_FILE_PATH_RE.search(text or ""))
