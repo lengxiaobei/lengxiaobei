@@ -35,17 +35,25 @@ def public_turn_result(
     should stay plain, while foreground work can still expose structured task
     metadata when Commander intentionally made it public.
     """
+    hide_task_surface = _is_inline_answer_result(result)
     return {
         "text": result.get("text") or default_text,
         "plan": result.get("plan"),
-        "task_contract": result.get("task_contract"),
-        "task_assessment": result.get("task_assessment"),
-        "task_run": result.get("task_run"),
-        "tool_calls": public_tool_calls(result.get("tool_calls") or []),
+        "task_contract": None if hide_task_surface else result.get("task_contract"),
+        "task_assessment": None if hide_task_surface else result.get("task_assessment"),
+        "task_run": None if hide_task_surface else result.get("task_run"),
+        "tool_calls": [] if hide_task_surface else public_tool_calls(result.get("tool_calls") or []),
         "iterations": result.get("iterations", 0),
         "elapsed_ms": result.get("elapsed_ms", 0),
         "run_id": result.get("run_id", ""),
     }
+
+
+def _is_inline_answer_result(result: dict[str, Any]) -> bool:
+    plan = result.get("plan")
+    if not isinstance(plan, dict):
+        return False
+    return str(plan.get("intent") or "") == "fast_research"
 
 
 def public_tool_calls(tool_calls: Any) -> list[dict[str, Any]]:

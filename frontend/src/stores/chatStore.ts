@@ -361,14 +361,12 @@ function finalizeToolCalls(
   streamingTools: StreamingTool[] | undefined,
 ): ToolCall[] | undefined {
   const streamed = streamingTools || [];
-  const fromPayload = payloadToolCalls || [];
-  if (!fromPayload.length && !streamed.length) return undefined;
-
-  if (!fromPayload.length) {
+  if (!payloadToolCalls) {
+    if (!streamed.length) return undefined;
     return streamed.map((tool) => streamingToolToCall(tool));
   }
 
-  return fromPayload.map((call, index) => {
+  return payloadToolCalls.map((call, index) => {
     if (call.result) return call;
     const streamedTool = streamed[index] || streamed.find((tool) => tool.name === call.name);
     return streamedTool
@@ -645,13 +643,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           },
           done: (p) => {
             const finalText = (p.text as string) || finalTextFromStream || EMPTY_ASSISTANT_REPLY;
+            const hasTaskContract = Object.prototype.hasOwnProperty.call(p, "task_contract");
+            const hasTaskAssessment = Object.prototype.hasOwnProperty.call(p, "task_assessment");
+            const hasTaskRun = Object.prototype.hasOwnProperty.call(p, "task_run");
             patchDraft((m) => ({
               ...m,
               text: finalText,
               plan: (p.plan as ChatMessage["plan"]) ?? m.plan,
-              taskContract: (p.task_contract as TaskContract | undefined) ?? m.streaming?.taskContract ?? m.taskContract,
-              taskAssessment: (p.task_assessment as TaskAssessment | undefined) ?? m.streaming?.taskAssessment ?? m.taskAssessment,
-              taskRun: (p.task_run as TaskRun | undefined) ?? m.streaming?.taskRun ?? m.taskRun,
+              taskContract: hasTaskContract ? ((p.task_contract as TaskContract | null | undefined) || undefined) : m.streaming?.taskContract ?? m.taskContract,
+              taskAssessment: hasTaskAssessment ? ((p.task_assessment as TaskAssessment | null | undefined) || undefined) : m.streaming?.taskAssessment ?? m.taskAssessment,
+              taskRun: hasTaskRun ? ((p.task_run as TaskRun | null | undefined) || undefined) : m.streaming?.taskRun ?? m.taskRun,
               toolCalls: finalizeToolCalls(p.tool_calls as ToolCall[] | undefined, m.streaming?.tools),
               iterations: (p.iterations as number | undefined) ?? m.streaming?.iteration ?? m.iterations,
               elapsedMs: (p.elapsed_ms as number | undefined) ?? m.elapsedMs,
@@ -720,9 +721,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             ...m,
             text: res?.text || EMPTY_ASSISTANT_REPLY,
             plan: res?.plan,
-            taskContract: res?.task_contract,
-            taskAssessment: res?.task_assessment,
-            taskRun: res?.task_run,
+            taskContract: (res?.task_contract as TaskContract | null | undefined) || undefined,
+            taskAssessment: (res?.task_assessment as TaskAssessment | null | undefined) || undefined,
+            taskRun: (res?.task_run as TaskRun | null | undefined) || undefined,
             toolCalls: res?.tool_calls,
             iterations: res?.iterations,
             elapsedMs: res?.elapsed_ms,

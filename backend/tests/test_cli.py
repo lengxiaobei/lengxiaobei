@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 from typing import Any
 
 from backend import cli
@@ -66,6 +67,18 @@ def test_read_message_uses_pipe_when_no_args() -> None:
     args = cli.build_parser().parse_args([])
 
     assert cli.read_message(args, _Stdin("从管道来的任务\n")) == "从管道来的任务"
+
+
+def test_configure_cli_logging_is_quiet_by_default() -> None:
+    root = logging.getLogger()
+    previous = root.level
+    try:
+        cli.configure_cli_logging(verbose=False)
+        assert root.level == logging.WARNING
+        cli.configure_cli_logging(verbose=True)
+        assert root.level == logging.INFO
+    finally:
+        root.setLevel(previous)
 
 
 def test_format_text_result_is_plain_by_default() -> None:

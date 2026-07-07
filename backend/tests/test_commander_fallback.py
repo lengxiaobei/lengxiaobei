@@ -610,6 +610,14 @@ def test_bounded_plan_executor_registry_is_explicit():
     assert "general_task" not in intents
 
 
+def test_fast_research_does_not_stream_task_metadata():
+    plan = TaskPlan("fast_research", None, {}, "用户要最新资讯摘要")
+    contract = infer_task_contract("查一下今天最新 AI 资讯")
+
+    assert contract.requires_tools is True
+    assert Commander._should_stream_task_metadata(plan, contract) is False
+
+
 def test_direct_turn_registry_is_explicit():
     intents = direct_turn_intents()
 

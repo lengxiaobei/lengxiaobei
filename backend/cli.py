@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -33,6 +34,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Print the structured result as JSON.",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print backend diagnostic logs to stderr.",
     )
     parser.add_argument(
         "--show-plan",
@@ -70,6 +76,10 @@ def read_message(args: argparse.Namespace, stdin: TextIO = sys.stdin) -> str:
     if not stdin.isatty():
         return stdin.read().strip()
     return ""
+
+
+def configure_cli_logging(*, verbose: bool = False) -> None:
+    logging.getLogger().setLevel(logging.INFO if verbose else logging.WARNING)
 
 
 def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> str:
@@ -132,6 +142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     message = read_message(args)
     if not message:
         parser.error("message required via arguments or stdin")
+    configure_cli_logging(verbose=args.verbose)
 
     result = asyncio.run(
         run_once(

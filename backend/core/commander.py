@@ -262,7 +262,7 @@ class Commander:
         reflection = await self._post_interaction_reflect(
             text, reply, plan, all_observations, extracted_facts,
         )
-        if expose_task_metadata:
+        if expose_task_metadata and stream_task_metadata:
             emit_stream_event("turn.assessment", task_assessment.as_dict())
             emit_stream_event("turn.task_run", task_run.to_public_dict())
         if stream_task_metadata:
@@ -296,6 +296,8 @@ class Commander:
     def _should_stream_task_metadata(plan: TaskPlan, contract: TaskContract) -> bool:
         """Only foreground work should get task progress in the chat UI."""
         if plan.intent in DETERMINISTIC_INTENTS:
+            return False
+        if plan.intent == "fast_research":
             return False
         return bool(plan.intent != "chat" and contract.requires_tools)
 

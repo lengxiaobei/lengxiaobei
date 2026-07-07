@@ -98,6 +98,34 @@ class _StructuredCommander:
         }
 
 
+def _fast_research_result(text: str, session_id: str | None = None):
+    return {
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
+        "task_contract": {"kind": "research", "objective": text},
+        "task_assessment": {"status": "completed", "evidence": {"web_queries": ["https://example.com/feed.xml"]}},
+        "task_run": {
+            "id": "run-research",
+            "session_id": session_id or "",
+            "kind": "research",
+            "status": "completed",
+            "evidence": {"web_queries": ["https://example.com/feed.xml"]},
+        },
+        "tool_calls": [
+            {"name": "web_fetch", "args": {"url": "https://example.com/feed.xml"}, "result": "<rss>raw</rss>"},
+        ],
+        "iterations": 0,
+        "elapsed_ms": 3.0,
+        "run_id": "run-research",
+        "skill_hits": [],
+    }
+
+
+class _FastResearchCommander:
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+        return _fast_research_result(text, session_id)
+
+
 class _BlockedCommander:
     async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
         return {
@@ -171,6 +199,26 @@ def test_assistant_metadata_compacts_raw_tool_payloads():
     assert meta["tool_calls"][0]["args"]["url"] == "https://example.com/feed.xml"
     assert len(meta["tool_calls"][0]["result"]["preview"]) <= 240
     assert "raw feed item " * 20 not in str(meta)
+
+
+def test_assistant_metadata_hides_fast_research_task_surface():
+    meta = _assistant_message_metadata({
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
+        "task_contract": {"kind": "research"},
+        "task_assessment": {"status": "completed"},
+        "task_run": {"kind": "research", "status": "completed"},
+        "tool_calls": [
+            {"name": "web_fetch", "args": {"url": "https://example.com/feed.xml"}, "result": "<rss>raw</rss>"},
+        ],
+    }, parent_user_id="u-1")
+
+    assert meta["parent_user_id"] == "u-1"
+    assert meta["plan"]["intent"] == "fast_research"
+    assert meta["task_contract"] is None
+    assert meta["task_assessment"] is None
+    assert meta["task_run"] is None
+    assert meta["tool_calls"] == []
 
 
 class _Runtime:
@@ -276,6 +324,30 @@ def test_conversation_route_persists_structured_assistant_metadata():
     assert meta["task_run"]["user_result"] == "读完了"
     assert meta["tool_calls"][0]["name"] == "filesystem_read"
     assert meta["run_id"] == "run-structured"
+
+
+def test_conversation_route_keeps_fast_research_as_plain_answer():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.commander = _FastResearchCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="查一下今天最新 AI 资讯", channel="web"), rt=rt)
+    )
+
+    public = result["result"]
+    assert public["text"].startswith("挑这 5 条")
+    assert public["plan"]["intent"] == "fast_research"
+    assert public["task_contract"] is None
+    assert public["task_assessment"] is None
+    assert public["task_run"] is None
+    assert public["tool_calls"] == []
+    assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
+    meta = assistant["metadata"]
+    assert meta["task_contract"] is None
+    assert meta["task_assessment"] is None
+    assert meta["task_run"] is None
+    assert meta["tool_calls"] == []
 
 
 def test_conversation_route_auto_journals_blocked_task_run(tmp_path):

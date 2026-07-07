@@ -129,6 +129,29 @@ class _EventCommander:
         return self.result
 
 
+def _fast_research_result() -> dict[str, Any]:
+    return {
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "plan": {"intent": "fast_research", "tool": None, "args": {}, "reason": "test"},
+        "task_contract": {"kind": "research"},
+        "task_assessment": {"status": "completed", "evidence": {"web_queries": ["https://example.com/feed.xml"]}},
+        "task_run": {
+            "id": "run-research",
+            "session_id": "sess-stream-test",
+            "kind": "research",
+            "status": "completed",
+            "evidence": {"web_queries": ["https://example.com/feed.xml"]},
+        },
+        "tool_calls": [
+            {"name": "web_fetch", "args": {"url": "https://example.com/feed.xml"}, "result": "<rss>raw</rss>"},
+        ],
+        "iterations": 0,
+        "elapsed_ms": 3.0,
+        "run_id": "run-research",
+        "skill_hits": [],
+    }
+
+
 # ── SSE frame parser (test-local; production uses client.ts) ─────
 
 
@@ -313,6 +336,38 @@ def test_stream_endpoint_persists_structured_assistant_metadata():
     assert meta["task_assessment"]["evidence"]["files_read"] == ["backend/core/commander.py"]
     assert meta["tool_calls"][0]["name"] == "filesystem_read"
     assert meta["run_id"] == "run-stream-structured"
+
+
+def test_stream_endpoint_hides_fast_research_task_surface():
+    rt = _FakeRuntime()
+    rt.commander = _EventCommander(
+        events=[
+            ("turn.tool", {"name": "web_fetch", "ok": True}),
+            ("turn.text", {"text": "挑这 5 条值得关注的 AI 资讯。"}),
+        ],
+        result=_fast_research_result(),
+    )
+    request = _StubRequest()
+
+    resp = asyncio.run(
+        stream_message(ConversationInput(message="查一下今天最新 AI 资讯", channel="web"),
+                       request=request, rt=rt)
+    )
+    raw = asyncio.run(_drain_stream(resp))
+    events = _parse_sse_bytes(raw)
+    done_payload = next(p for n, p in events if n == "done")
+    assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
+    meta = assistant["metadata"]
+
+    assert done_payload["plan"]["intent"] == "fast_research"
+    assert done_payload["task_contract"] is None
+    assert done_payload["task_assessment"] is None
+    assert done_payload["task_run"] is None
+    assert done_payload["tool_calls"] == []
+    assert meta["task_contract"] is None
+    assert meta["task_assessment"] is None
+    assert meta["task_run"] is None
+    assert meta["tool_calls"] == []
 
 
 def test_stream_endpoint_cancels_on_client_disconnect():

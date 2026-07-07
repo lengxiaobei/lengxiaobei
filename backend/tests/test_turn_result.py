@@ -47,6 +47,31 @@ def test_public_turn_result_preserves_foreground_task_metadata() -> None:
     assert task_metadata_is_hidden(result) is False
 
 
+def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
+    result = public_turn_result({
+        "text": "挑这 5 条值得关注的 AI 资讯。",
+        "plan": {"intent": "fast_research", "tool": None},
+        "task_contract": {"kind": "research"},
+        "task_assessment": {"status": "completed"},
+        "task_run": {"kind": "research", "status": "completed"},
+        "tool_calls": [
+            {
+                "name": "web_fetch",
+                "args": {"url": "https://example.com/feed.xml"},
+                "result": {"ok": True, "result": "<rss>raw feed</rss>"},
+            },
+        ],
+    })
+
+    assert result["text"].startswith("挑这 5 条")
+    assert result["plan"]["intent"] == "fast_research"
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
+    assert result["tool_calls"] == []
+    assert task_metadata_is_hidden(result) is True
+
+
 def test_public_turn_result_compacts_raw_tool_payloads() -> None:
     raw_feed = "<rss>" + ("raw article body " * 100) + "</rss>"
     raw_html = "<html>" + ("local artifact source " * 100) + "</html>"
