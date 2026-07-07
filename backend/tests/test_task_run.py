@@ -298,6 +298,90 @@ def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assert "raw_tool_payload" not in str(data)
 
 
+def test_task_run_keeps_local_artifact_followup_targets_public():
+    assessment = {
+        "status": "completed",
+        "productive": True,
+        "reason": "completed",
+        "evidence": {
+            "tools_used": ["shell_exec"],
+            "files_read": [],
+            "files_changed": [],
+            "commands_run": ["open /tmp/lxb/snake/index.html"],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": ["open /tmp/lxb/snake/index.html"],
+            "failures": [],
+        },
+    }
+
+    opened = task_run_from_assessment(
+        run_id="turn-open-1",
+        session_id="session-1",
+        objective="打开刚才那个",
+        kind="local_work",
+        plan_steps=["打开本地产物"],
+        assessment=assessment,
+        user_result="已打开。",
+        plan_intent="open_recent_artifact",
+        plan_args={
+            "path": "/tmp/lxb/snake/index.html",
+            "target_path": "/tmp/lxb/snake/index.html",
+            "launcher_path": "/tmp/lxb/贪吃蛇小游戏 启动.command",
+        },
+    ).to_public_dict()
+
+    installed = task_run_from_assessment(
+        run_id="turn-install-1",
+        session_id="session-1",
+        objective="装到桌面",
+        kind="local_work",
+        plan_steps=["生成桌面入口"],
+        assessment={**assessment, "evidence": {**assessment["evidence"], "artifacts": []}},
+        user_result="桌面入口装好了。",
+        plan_intent="install_recent_artifact",
+        plan_args={
+            "path": "/tmp/lxb/snake/index.html",
+            "launcher_path": "/tmp/lxb/贪吃蛇小游戏 启动.command",
+        },
+    ).to_public_dict()
+
+    removed = task_run_from_assessment(
+        run_id="turn-remove-1",
+        session_id="session-1",
+        objective="删掉刚才那个工具",
+        kind="local_work",
+        plan_steps=["删除本地产物"],
+        assessment=assessment,
+        user_result="删好了。",
+        plan_intent="remove_recent_artifact",
+        plan_args={
+            "path": "/tmp/lxb/snake/index.html",
+            "launcher_path": "/tmp/lxb/贪吃蛇小游戏 启动.command",
+            "delete_targets": [
+                "/tmp/lxb/snake/index.html",
+                "/tmp/lxb/贪吃蛇小游戏 启动.command",
+            ],
+        },
+    ).to_public_dict()
+
+    assert opened["presentation"]["delivery_tone"] == "opened"
+    assert opened["presentation"]["headline"] == "本地页面已打开"
+    assert opened["artifacts"][0]["path"] == "/tmp/lxb/snake/index.html"
+    assert {action["id"] for action in opened["next_actions"]} >= {"open", "install", "remove"}
+
+    assert installed["presentation"]["delivery_tone"] == "installed"
+    assert installed["presentation"]["headline"] == "桌面入口已安装"
+    assert [item["kind"] for item in installed["artifacts"]] == ["html", "launcher"]
+    assert any(action["id"] == "open" for action in installed["next_actions"])
+
+    assert removed["presentation"]["delivery_tone"] == "removed"
+    assert removed["presentation"]["headline"] == "本地产物已删除"
+    assert removed["artifacts"][0]["path"] == "/tmp/lxb/snake/index.html"
+    assert removed["next_actions"] == []
+
+
 def test_task_run_uses_shared_execution_kind_mapping():
     assessment = {
         "status": "completed",

@@ -76,6 +76,7 @@ export type TaskRun = {
     evidence_summary: string[];
     artifact_summary: string[];
     primary_action: Record<string, string> | null;
+    delivery_tone?: string;
   };
 };
 

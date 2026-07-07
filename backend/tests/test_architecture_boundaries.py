@@ -31,9 +31,47 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
 
     forbidden = [
         "test_sparse_analysis_reply_stays_on_provided_material",
+        "test_bounded_sparse_analysis_does_not_enter_llm_loop",
+        "test_provided_context_analysis_closes_without_tools_or_llm",
         "现在想从哪",
         "手头没有具体场景",
     ]
 
     for marker in forbidden:
         assert marker not in source
+
+
+def test_bounded_executor_does_not_host_reply_patch_fallbacks():
+    source = _read("backend/core/bounded_execution.py")
+
+    forbidden = [
+        "sparse_analysis_reply",
+        "bounded-sparse-analysis",
+        "Traceback: boom",
+        "仅凭这一行能确认失败点",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_pasted_context_analysis_stays_out_of_deterministic_routes():
+    sources = "\n".join([
+        _read("backend/core/direct_turns.py"),
+        _read("backend/core/intent_router.py"),
+        _read("backend/core/llm_loop_text.py"),
+        _read("backend/tests/test_unified_loop.py"),
+    ])
+
+    forbidden = [
+        "provided_context_analysis",
+        "provided-context-analysis",
+        "analyze_provided_context(",
+        "_pushes_analysis_material_back_to_user",
+        "_analysis_material_warning",
+        "_analysis_material_final_reply",
+        "test_pasted_analysis_retries_when_model_asks_for_more_material",
+    ]
+
+    for marker in forbidden:
+        assert marker not in sources

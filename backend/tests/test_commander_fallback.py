@@ -620,6 +620,8 @@ def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content()
     assert "嘲讽材料太少" in prompt
     assert "玩梗" in prompt
     assert "猜一串无依据" in prompt
+    assert "不要给“定位建议/下一步建议”" in prompt
+    assert "不要让用户把完整 traceback" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
@@ -693,30 +695,6 @@ def test_bounded_deterministic_intent_does_not_need_commander_object():
 
     assert result is not None
     assert "Web 网关进程" in result.reply
-    assert result.tool_calls == []
-    assert result.tool_observations == []
-
-
-def test_bounded_sparse_analysis_does_not_enter_llm_loop():
-    plan = TaskPlan("chat", None, {}, "用户消息已包含可分析内容")
-
-    async def unused_execute_tool(name, args):
-        raise AssertionError("sparse analysis should not call tools")
-
-    async def unused_llm_loop(*args, **kwargs):
-        raise AssertionError("sparse analysis should not enter LLM loop")
-
-    result = asyncio.run(run_bounded_plan(
-        text="看看这个报错：\nTraceback: boom",
-        plan=plan,
-        session_context="",
-        execute_tool=unused_execute_tool,
-        run_llm_loop=unused_llm_loop,
-    ))
-
-    assert result is not None
-    assert "Traceback: boom" in result.reply
-    assert "完整" not in result.reply
     assert result.tool_calls == []
     assert result.tool_observations == []
 

@@ -75,6 +75,7 @@ class TaskPresentation:
     evidence_summary: list[str] = field(default_factory=list)
     artifact_summary: list[str] = field(default_factory=list)
     primary_action: dict[str, str] | None = None
+    delivery_tone: str = ""
 
 
 @dataclass(frozen=True)
@@ -143,7 +144,12 @@ def task_run_from_assessment(
     do next.
     """
 
-    evidence = _evidence_dict(_field(assessment, "evidence", {}))
+    args = plan_args or {}
+    evidence = _augment_evidence_with_plan_artifacts(
+        _evidence_dict(_field(assessment, "evidence", {})),
+        plan_intent=plan_intent,
+        plan_args=args,
+    )
     status_raw = str(_field(assessment, "status", "") or "").strip()
     productive = bool(_field(assessment, "productive", False))
     failures = evidence.get("failures", [])
@@ -165,7 +171,6 @@ def task_run_from_assessment(
         failures=failures,
         checks=verification_checks,
     )
-    args = plan_args or {}
     merged_internal = {
         "plan_intent": plan_intent,
         "plan_args": _serialize(args),
@@ -189,6 +194,7 @@ def task_run_from_assessment(
             status=run_status,
             failures=failures,
             verification_checks=verification_checks,
+            plan_intent=plan_intent,
         ),
         user_result=user_result,
         internal=merged_internal,
@@ -212,6 +218,7 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
         evidence_summary=evidence_summary,
         artifact_summary=artifact_summary,
         primary_action=primary_action,
+        delivery_tone=_presentation_delivery_tone(run),
     )
 
 
@@ -304,6 +311,51 @@ def _task_artifacts(evidence: dict[str, list[str]]) -> list[TaskArtifact]:
             )
         )
     return artifacts
+
+
+def _augment_evidence_with_plan_artifacts(
+    evidence: dict[str, list[str]],
+    *,
+    plan_intent: str,
+    plan_args: dict[str, Any],
+) -> dict[str, list[str]]:
+    if not plan_intent.endswith("_artifact") and "recent_artifact" not in plan_intent:
+        return evidence
+    artifacts = _dedupe([
+        *_artifact_paths_from_plan_args(plan_intent, plan_args),
+        *evidence.get("artifacts", []),
+    ])
+    return {
+        **evidence,
+        "artifacts": artifacts,
+    }
+
+
+def _artifact_paths_from_plan_args(plan_intent: str, plan_args: dict[str, Any]) -> list[str]:
+    candidates: list[Any] = []
+    if plan_intent == "open_recent_artifact":
+        candidates.extend([
+            plan_args.get("target_path"),
+            plan_args.get("path"),
+            plan_args.get("launcher_path"),
+        ])
+    elif plan_intent == "install_recent_artifact":
+        candidates.extend([
+            plan_args.get("path"),
+            plan_args.get("launcher_path"),
+        ])
+    elif plan_intent == "remove_recent_artifact":
+        candidates.extend(plan_args.get("delete_targets") or [])
+        candidates.extend([
+            plan_args.get("path"),
+            plan_args.get("launcher_path"),
+        ])
+    elif plan_intent in {"local_html_artifact", "local_markdown_artifact"}:
+        candidates.extend([
+            plan_args.get("path"),
+            plan_args.get("launcher_path"),
+        ])
+    return _dedupe(str(item).strip() for item in candidates if str(item or "").strip())
 
 
 def _artifact_kind(path: str) -> str:
@@ -418,8 +470,11 @@ def _task_next_actions(
     status: TaskRunStatus,
     failures: list[str],
     verification_checks: list[str],
+    plan_intent: str,
 ) -> list[dict[str, str]]:
     if status == "answered":
+        return []
+    if plan_intent == "remove_recent_artifact" and status == "completed":
         return []
     primary = next((item for item in artifacts if item.kind not in {"image", "launcher"}), None)
     launcher = next((item for item in artifacts if item.kind == "launcher"), None)
@@ -487,6 +542,13 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
         return "已回答"
     if run.kind == "local_artifact":
         label = _primary_artifact_label(run.artifacts)
+        delivery_tone = _presentation_delivery_tone(run)
+        if delivery_tone == "opened":
+            return f"{label}已打开" if tone == "ok" else f"{label}没打开"
+        if delivery_tone == "installed":
+            return "桌面入口已安装" if tone == "ok" else "桌面入口没装好"
+        if delivery_tone == "removed":
+            return "本地产物已删除" if tone == "ok" else "本地产物没删干净"
         if tone == "ok":
             return f"{label}已完成"
         if tone == "warn":
@@ -574,6 +636,19 @@ def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
             if action.get("id") == preferred:
                 return dict(action)
     return dict(actions[0]) if actions else None
+
+
+def _presentation_delivery_tone(run: TaskRun) -> str:
+    if run.kind != "local_artifact":
+        return ""
+    plan_intent = str((run.internal or {}).get("plan_intent") or "")
+    if plan_intent == "open_recent_artifact":
+        return "opened"
+    if plan_intent == "install_recent_artifact":
+        return "installed"
+    if plan_intent == "remove_recent_artifact":
+        return "removed"
+    return "created"
 
 
 def _primary_artifact_label(artifacts: list[TaskArtifact]) -> str:

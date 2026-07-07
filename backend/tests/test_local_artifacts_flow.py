@@ -498,6 +498,10 @@ def test_recent_artifact_install_writes_launcher_and_chmods():
         "/tmp/lxb/贪吃蛇小游戏 启动.command"
     ]
     assert result["task_assessment"]["evidence"]["verification"] == [verify_args["command"]]
+    assert result["task_run"]["artifacts"][0]["path"] == "/tmp/lxb/snake/index.html"
+    assert result["task_run"]["artifacts"][1]["path"] == "/tmp/lxb/贪吃蛇小游戏 启动.command"
+    assert result["task_run"]["presentation"]["delivery_tone"] == "installed"
+    assert result["task_run"]["presentation"]["headline"] == "桌面入口已安装"
 
 
 def test_recent_artifact_open_runs_shell_open():
@@ -523,6 +527,10 @@ def test_recent_artifact_open_runs_shell_open():
     assert result["task_assessment"]["status"] == "completed"
     assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
     assert dispatcher.calls[0][1]["command"] == "open /tmp/lxb/snake/index.html"
+    assert result["task_run"]["kind"] == "local_artifact"
+    assert result["task_run"]["artifacts"][0]["path"] == "/tmp/lxb/snake/index.html"
+    assert result["task_run"]["presentation"]["delivery_tone"] == "opened"
+    assert result["task_run"]["presentation"]["headline"] == "本地页面已打开"
     assert "已打开「贪吃蛇小游戏」" in result["text"]
 
 
@@ -619,6 +627,9 @@ def test_recent_artifact_remove_deletes_targets():
         "/tmp/lxb/snake/index.html",
         "/tmp/lxb/贪吃蛇小游戏 启动.command",
     ]
+    assert result["task_run"]["presentation"]["delivery_tone"] == "removed"
+    assert result["task_run"]["presentation"]["headline"] == "本地产物已删除"
+    assert result["task_run"]["next_actions"] == []
 
 
 def test_recent_html_artifact_revision_reuses_previous_path():

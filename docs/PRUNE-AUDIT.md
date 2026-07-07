@@ -74,6 +74,10 @@ in the product tree.
   presentation ownership, not to an expanding sanitizer phrase table.
 - Added a small architecture-boundary test so this sanitizer patch family cannot
   be reintroduced as another wording-specific fallback.
+- Extended the local-artifact `TaskRun` contract so create/open/install/remove
+  follow-ups keep their user-visible target paths, next actions, and delivery
+  state on the product contract instead of relying on frontend inference or raw
+  task assessments.
 
 ## Current Size
 

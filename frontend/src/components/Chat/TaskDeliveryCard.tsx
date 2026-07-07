@@ -244,13 +244,14 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
   const label = deliveryKindLabel(kind, primary.path);
   const title = titleFromPath(primary.path);
   const actionIds = taskRunActionIds(run.next_actions);
+  const tone = taskDeliveryTone(run.presentation?.delivery_tone);
   const detail =
     run.presentation?.detail
     || run.verification?.summary
     || (verified ? "已保存到本机，并做过基础检查。" : "已保存到本机，还需要再做一次检查。");
 
   return {
-    tone: "created",
+    tone,
     title,
     kind,
     headline: run.presentation?.headline || `${label}已生成`,
@@ -265,6 +266,11 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
     canInstall: actionIds.has("install"),
     canRemove: actionIds.has("remove"),
   };
+}
+
+function taskDeliveryTone(value: string | undefined): TaskDelivery["tone"] {
+  if (value === "opened" || value === "installed" || value === "removed") return value;
+  return "created";
 }
 
 function taskRunActionIds(actions: Array<Record<string, string>> | undefined): Set<string> {
