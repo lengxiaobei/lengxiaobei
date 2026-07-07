@@ -464,10 +464,10 @@ Three read-only subagents were used to avoid single-threaded blind spots.
   E2E skill backups under ignored runtime paths.  Do not delete databases,
   active worktrees, `backend/skills/*`, or formal regression tests simply to
   reduce the line count.
-- Frontend audit: product navigation is only Chat and Memory, but Memory still
-  exposes internal words such as curator, User Profile, system prompt, score,
-  cosine, embedding, bm25, session_id, channel, and raw JSON.  Chat still needs
-  a safer fallback label layer for unknown backend terms.
+- Frontend audit: product navigation is only Chat and Memory. Memory page
+  user-facing labels now avoid curator/profile/channel jargon; remaining raw
+  retrieval fields stay inside typed state and are not rendered directly.
+  Chat still needs a safer fallback label layer for unknown backend terms.
 
 ### `frontend/src/components/Chat/MessageList.tsx`
 
@@ -643,9 +643,9 @@ Expected complexity reduction:
 - Done: foreground chat/code-improvement planning now caps target files by
   surface family, following the Claude Code-style discipline of narrow
   context plus runnable verification instead of broad cross-stack prompts.
-- Next: address Memory page internal-language leakage, then split bounded
-  plan execution glue; do not add new user-facing features until Commander is
-  a thinner orchestration shell and the visible product path is non-technical.
+- Next: split bounded plan execution glue; do not add new user-facing features
+  until Commander is a thinner orchestration shell and the visible product path
+  is non-technical.
 - Each extraction must preserve existing tests.
 
 Expected complexity reduction:

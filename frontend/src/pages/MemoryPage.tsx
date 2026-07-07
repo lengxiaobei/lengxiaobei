@@ -5,7 +5,7 @@ import { apiJson } from "../api/client";
 import { useSystemStore } from "../stores/systemStore";
 import { useChatStore } from "../stores/chatStore";
 
-type CuratorStats = {
+type MemoryCareStats = {
   status: string;
   total_nodes?: number;
   active_nodes?: number;
@@ -14,7 +14,7 @@ type CuratorStats = {
   last_run_at?: number;
 };
 
-type CuratorReport = {
+type MemoryCareReport = {
   status: string;
   elapsed_ms?: number;
   steps?: Record<string, { status?: string; merged?: number; groups_compressed?: number; archived?: number; deleted?: number; [k: string]: unknown }>;
@@ -25,43 +25,43 @@ export function MemoryPage() {
   const [content, setContent] = useState("");
   const service = "manual";
   const { items, tree, treeTotal, treeLoaded, treeHasMore, loading, syncStatus, error, search, loadTree, loadMore, add, importText, updateNode, deleteNode } = useMemoryStore();
-  const [curatorStats, setCuratorStats] = useState<CuratorStats | null>(null);
-  const [curatorReport, setCuratorReport] = useState<CuratorReport | null>(null);
-  const [curatorRunning, setCuratorRunning] = useState(false);
+  const [memoryCareStats, setMemoryCareStats] = useState<MemoryCareStats | null>(null);
+  const [memoryCareReport, setMemoryCareReport] = useState<MemoryCareReport | null>(null);
+  const [memoryCareRunning, setMemoryCareRunning] = useState(false);
 
   useEffect(() => {
     loadTree().catch(() => undefined);
   }, [loadTree]);
 
-  const refreshCuratorStats = useCallback(async () => {
+  const refreshMemoryCareStats = useCallback(async () => {
     const apiBase = useSystemStore.getState().apiBase;
     try {
-      const data = await apiJson<CuratorStats>("/api/memory/curator/stats", undefined, apiBase);
-      setCuratorStats(data);
+      const data = await apiJson<MemoryCareStats>("/api/memory/curator/stats", undefined, apiBase);
+      setMemoryCareStats(data);
     } catch {
       // Memory cleanup is optional in lightweight local runs.
     }
   }, []);
 
   useEffect(() => {
-    refreshCuratorStats().catch(() => undefined);
-  }, [refreshCuratorStats]);
+    refreshMemoryCareStats().catch(() => undefined);
+  }, [refreshMemoryCareStats]);
 
-  async function runCurator() {
-    setCuratorRunning(true);
+  async function runMemoryCare() {
+    setMemoryCareRunning(true);
     try {
       const apiBase = useSystemStore.getState().apiBase;
-      const report = await apiJson<CuratorReport>("/api/memory/curator/run", {
+      const report = await apiJson<MemoryCareReport>("/api/memory/curator/run", {
         method: "POST",
         body: JSON.stringify({})
       }, apiBase);
-      setCuratorReport(report);
-      await refreshCuratorStats();
+      setMemoryCareReport(report);
+      await refreshMemoryCareStats();
       await loadTree();
     } catch (err) {
-      setCuratorReport({ status: "error" });
+      setMemoryCareReport({ status: "error" });
     }
-    setCuratorRunning(false);
+    setMemoryCareRunning(false);
   }
 
   async function onSubmit(event: FormEvent) {
@@ -85,7 +85,7 @@ export function MemoryPage() {
         <h1>记忆</h1>
         <p>冷小北会长期参考的内容：搜索、记录、导入资料都在这里完成。</p>
       </header>
-      <UserProfilePanel />
+      <PersonalMemoryPanel />
       <ConversationSearchPanel />
       <div className="split">
         <section>
@@ -125,25 +125,25 @@ export function MemoryPage() {
         </section>
         <section>
           <h2><Sparkles size={16} /> 记忆整理</h2>
-          {curatorStats && curatorStats.status === "ok" ? (
+          {memoryCareStats && memoryCareStats.status === "ok" ? (
             <div className="panel" style={{ marginBottom: 12 }}>
               <div className="flex-between" style={{ marginBottom: 8 }}>
                 <span><Activity size={14} /> 记忆整理状态</span>
-                <button className="btn-sm" onClick={refreshCuratorStats}>刷新</button>
+                <button className="btn-sm" onClick={refreshMemoryCareStats}>刷新</button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
-                <div>可用记录：<strong>{curatorStats.active_nodes ?? 0}</strong></div>
-                <div>已收起：<strong>{curatorStats.archived_nodes ?? 0}</strong></div>
-                <div>总记录：<strong>{curatorStats.total_nodes ?? 0}</strong></div>
+                <div>常用记录：<strong>{memoryCareStats.active_nodes ?? 0}</strong></div>
+                <div>暂存记录：<strong>{memoryCareStats.archived_nodes ?? 0}</strong></div>
+                <div>全部记录：<strong>{memoryCareStats.total_nodes ?? 0}</strong></div>
                 <div>上次整理：
-                  <strong>{curatorStats.last_run_at ? new Date(curatorStats.last_run_at * 1000).toLocaleString() : "从未"}</strong>
+                  <strong>{memoryCareStats.last_run_at ? new Date(memoryCareStats.last_run_at * 1000).toLocaleString() : "从未"}</strong>
                 </div>
               </div>
-              {curatorStats.by_type && curatorStats.by_type.length > 0 && (
+              {memoryCareStats.by_type && memoryCareStats.by_type.length > 0 && (
                 <details style={{ marginTop: 8, fontSize: 12 }}>
                   <summary>记录分类</summary>
                   <div className="list" style={{ marginTop: 4 }}>
-                    {curatorStats.by_type.map((t) => (
+                    {memoryCareStats.by_type.map((t) => (
                       <div key={t.type} className="flex-between" style={{ padding: "2px 0" }}>
                         <span>{formatMemoryKind(t.type)}</span><span className="badge">{t.c}</span>
                       </div>
@@ -154,24 +154,24 @@ export function MemoryPage() {
             </div>
           ) : null}
           <button
-            onClick={runCurator}
-            disabled={curatorRunning}
+            onClick={runMemoryCare}
+            disabled={memoryCareRunning}
             style={{ width: "100%" }}
             title="合并重复内容，收起较少使用的记录"
           >
-            <Sparkles size={14} /> {curatorRunning ? "整理中…" : "立即整理记忆"}
+            <Sparkles size={14} /> {memoryCareRunning ? "整理中…" : "立即整理记忆"}
           </button>
-          {curatorReport && curatorReport.status !== "unavailable" && (
+          {memoryCareReport && memoryCareReport.status !== "unavailable" && (
             <div className="panel" style={{ marginTop: 12 }}>
               <strong><Archive size={14} /> 本次整理结果</strong>
               <div style={{ fontSize: 12, marginTop: 6, display: "grid", gap: 4 }}>
-                {formatCuratorReport(curatorReport).map((line) => (
+                {formatMemoryCareReport(memoryCareReport).map((line) => (
                   <div key={line}>{line}</div>
                 ))}
               </div>
             </div>
           )}
-          {curatorReport?.status === "unavailable" && (
+          {memoryCareReport?.status === "unavailable" && (
             <div className="monitor-error" style={{ marginTop: 8 }}>记忆整理服务暂不可用</div>
           )}
         </section>
@@ -245,7 +245,7 @@ function formatMemoryKind(value: string | undefined): string {
     knowledge: "知识",
     manual: "手动记录",
     memory: "记忆",
-    profile: "画像",
+    profile: "个人偏好",
     task: "任务",
     tool: "工具记录",
     document: "文档",
@@ -262,7 +262,7 @@ function formatMatchLabel(score: number): string {
 function formatSourceLabel(path: string | undefined): string {
   if (!path) return "来源：长期记忆";
   if (path.includes("conversation")) return "来源：历史对话";
-  if (path.includes("profile")) return "来源：个人画像";
+  if (path.includes("profile")) return "来源：个人偏好";
   if (path.includes("import") || path.includes("sync")) return "来源：导入资料";
   if (path.includes("manual")) return "来源：手动记录";
   return "来源：长期记忆";
@@ -283,7 +283,7 @@ function formatSyncStatus(status: unknown): string {
   return message ? `导入未完成：${friendlyError(message)}` : "导入请求已处理。";
 }
 
-function formatCuratorReport(report: CuratorReport): string[] {
+function formatMemoryCareReport(report: MemoryCareReport): string[] {
   if (report.status === "error") {
     return ["这次整理没有完成，请稍后重试。"];
   }
@@ -315,9 +315,9 @@ function formatConversationRole(role: string): string {
 
 function formatChannel(channel: string): string {
   const labels: Record<string, string> = {
-    web: "网页对话",
+    web: "对话",
     desktop: "桌面",
-    api: "接口调用",
+    api: "其他入口",
   };
   return labels[channel] || "历史对话";
 }
@@ -334,7 +334,7 @@ type ProfileSnapshot = {
   injected_preview: string;
 };
 
-function UserProfilePanel() {
+function PersonalMemoryPanel() {
   const [snap, setSnap] = useState<ProfileSnapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<ProfileTier, string>>({ user: "", memory: "" });
   const [busyTier, setBusyTier] = useState<ProfileTier | null>(null);
