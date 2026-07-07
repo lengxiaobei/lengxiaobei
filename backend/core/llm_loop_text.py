@@ -51,17 +51,17 @@ def handle_text_only_reply(
         )
         return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
-    if (
-        state.round_num == 1
-        and not state.tool_observations
-        and looks_like_unfulfilled_intent(stripped_reply)
-        and state.round_num < max_tool_rounds
-        and not getattr(state, "_unfulfilled_intent_warned", False)
-    ):
-        state.conversation.append({"role": "assistant", "content": llm_response})
-        state._unfulfilled_intent_warned = True
-        state.conversation.append({"role": "user", "content": _unfulfilled_intent_warning()})
-        return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
+    if not state.tool_observations and looks_like_unfulfilled_intent(stripped_reply):
+        if (
+            state.round_num < max_tool_rounds
+            and not getattr(state, "_unfulfilled_intent_warned", False)
+        ):
+            state.conversation.append({"role": "assistant", "content": llm_response})
+            state._unfulfilled_intent_warned = True
+            state.conversation.append({"role": "user", "content": _unfulfilled_intent_warning()})
+            return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
+        state.final_reply = _unfulfilled_intent_final_reply()
+        return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
     if state.tool_observations:
         if (
@@ -105,6 +105,14 @@ def _unfulfilled_intent_warning() -> str:
         "(b) 不用工具,直接给最终答案。\n\n"
         "如果不知道该调哪个,先 `filesystem_read` "
         "`docs/` 下的架构、计划或复盘文档。"
+    )
+
+
+def _unfulfilled_intent_final_reply() -> str:
+    return (
+        "我刚才只是在说要做，但没有实际调用工具；这不能算完成。\n\n"
+        "这次先停在这里，不假装已经处理。请把要查、要读、要改的目标说成一个明确动作，"
+        "我会直接执行。"
     )
 
 

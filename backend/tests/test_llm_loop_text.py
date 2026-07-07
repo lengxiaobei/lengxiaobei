@@ -70,6 +70,25 @@ def test_text_only_unfulfilled_intent_gets_reprompt():
     assert "同一个回复里没有调用任何工具" in state.conversation[-1]["content"]
 
 
+def test_repeated_text_only_unfulfilled_intent_stops_without_leaking_promise():
+    state = RunState(round_num=2)
+    state._unfulfilled_intent_warned = True
+
+    decision = handle_text_only_reply(
+        llm_response="抱歉，我现在重新查，按格式补完整。",
+        state=state,
+        task_contract=None,
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda text: "重新查" in text,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert decision.action == "break"
+    assert "没有实际调用工具" in state.final_reply
+    assert "我现在重新查" not in state.final_reply
+
+
 def test_text_only_deferred_tool_offer_after_observations_gets_reprompt():
     state = RunState(round_num=2)
     state.tool_observations.append({"tool": "web_search", "args": {}, "result": {"ok": True}})

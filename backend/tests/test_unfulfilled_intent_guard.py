@@ -74,6 +74,18 @@ def test_detects_english_i_will_run():
     ) is True
 
 
+def test_detects_apology_then_empty_search_promise():
+    assert Commander._looks_like_unfulfilled_intent(
+        "抱歉，前面几轮回复没读懂你要什么——你要的是原文 + 讲清影响对吧，我这就去查，按这个格式重新整理。"
+    ) is True
+
+
+def test_detects_multiline_empty_research_promise():
+    assert Commander._looks_like_unfulfilled_intent(
+        "你说得对，我刚才答偏了。\n\n我现在重新查，按“原文摘要 + 影响”格式给你5条。"
+    ) is True
+
+
 # ── Negative cases (must NOT trigger) ─────────────────────────
 
 
@@ -99,6 +111,12 @@ def test_does_not_match_completion():
     """A finished sentence, even with 'let me' inside, is fine."""
     assert Commander._looks_like_unfulfilled_intent(
         "让我看看...答案是 42。"
+    ) is False
+
+
+def test_does_not_match_completed_research_sentence():
+    assert Commander._looks_like_unfulfilled_intent(
+        "我已经查完，结论是这 5 条最值得看。"
     ) is False
 
 

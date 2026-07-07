@@ -145,13 +145,7 @@ function MessageBubble({
   const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
-  const hasPlan = !!message.plan && message.plan.intent !== "chat";
-  const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
-  const showPlanBadge = hasPlan
-    && !hasTaskRun
-    && !isCompactTaskReply(message.plan?.intent)
-    && !isStaticReplyIntent(message.plan?.intent);
   const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
   const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
@@ -260,7 +254,6 @@ function MessageBubble({
           <>
             <AssistantMetaBadges
               message={message}
-              showPlanBadge={showPlanBadge}
               showMetaStats={showMetaStats}
               suppressTaskStatus={hasUserFacingGeneralTaskReply || inlineAnswerIntent}
             />
@@ -529,10 +522,6 @@ function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
   if (compact.startsWith("这轮已经动手，但还没形成可用结论")) return false;
   if (compact.startsWith("已执行，待检查") && !/[`/][^`，。；\s]+/.test(text)) return false;
   return true;
-}
-
-function isStaticReplyIntent(intent?: string): boolean {
-  return intent === "gateway_restart";
 }
 
 function isInlineAnswerIntent(intent?: string): boolean {

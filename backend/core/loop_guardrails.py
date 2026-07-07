@@ -20,8 +20,9 @@ from backend.core.tool_guardrails import ToolCallGuardrailConfig
 
 
 UNFULFILLED_INTENT_RE = re.compile(
-    r"(?:让\s*我|我\s*来|我\s*先|我\s*想|我\s*要)"
-    r"\s*(?:搜索|查|找|搜|看看|查查|检索|检查|查看|确认|验证|计算|跑|执行|读|看|打开|获取|抓|拉|读取|调|调用)"
+    r"(?:让\s*我|我\s*(?:来|先|想|要|这就|现在|马上|继续|接着|会))"
+    r"\s*(?:去|来|重新|再)?\s*"
+    r"(?:搜索|查|找|搜|看看|查查|检索|检查|查看|确认|验证|计算|跑|执行|读|看|打开|获取|抓|拉|读取|调|调用)"
     r"|"
     r"\b(?:let\s+me|i'?ll|i\s+will)\s+"
     r"(?:check|search|look|find|read|run|fetch|verify)\b",
@@ -53,11 +54,34 @@ def looks_like_unfulfilled_intent(text: str) -> bool:
     """True when text announces a tool/action step but never completes it."""
     if not text:
         return False
-    if not UNFULFILLED_INTENT_RE.search(text):
-        return False
-    if any(marker in text for marker in ("。", "?", "!", "\n\n")):
-        return False
-    return True
+    for segment in _intent_segments(text):
+        if not UNFULFILLED_INTENT_RE.search(segment):
+            continue
+        if _segment_contains_answer(segment):
+            continue
+        return True
+    return False
+
+
+def _intent_segments(text: str) -> list[str]:
+    """Split assistant text into small clauses so apologies do not hide promises."""
+    normalized = re.sub(r"\s+", " ", text or "").strip()
+    if not normalized:
+        return []
+    return [
+        segment.strip(" ：:，,；;")
+        for segment in re.split(r"[。！？!?；;\n]+", normalized)
+        if segment.strip(" ：:，,；;")
+    ]
+
+
+def _segment_contains_answer(segment: str) -> bool:
+    """Heuristic for clauses that already contain the promised answer."""
+    compact = re.sub(r"\s+", "", segment or "")
+    return any(marker in compact for marker in (
+        "答案是", "结论是", "结果是", "原因是", "我查到", "我找到",
+        "已经查", "已经看", "已经读", "已经跑", "查完", "看完", "读完",
+    ))
 
 
 def looks_like_deferred_tool_offer(text: str) -> bool:

@@ -1110,19 +1110,6 @@ section h2 {
   gap: 4px;
 }
 
-.plan-badge {
-  align-items: center;
-  background: rgba(47, 252, 255, 0.1);
-  border: 1px solid rgba(47, 252, 255, 0.25);
-  border-radius: 999px;
-  color: var(--accent-cyan);
-  display: inline-flex;
-  font-size: 11px;
-  gap: 4px;
-  padding: 2px 8px;
-  font-weight: 600;
-}
-
 .task-badge {
   align-items: center;
   border: 1px solid rgba(255, 255, 255, 0.16);
