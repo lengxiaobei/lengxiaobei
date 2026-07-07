@@ -347,13 +347,32 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
-    assert "这轮已经动手，但还没形成可用结论：继续改造吧" in result["text"]
-    assert "做过的事：" in result["text"]
+    assert "已完成一次定位：继续改造吧" in result["text"]
+    assert "实际动作：" in result["text"]
     assert "执行细节：" not in result["text"]
-    assert "运行：pwd" in result["text"]
+    assert "运行了 1 项本地命令" in result["text"]
+    assert "运行：pwd" not in result["text"]
     assert "处理完了：" not in result["text"]
     assert "## 执行日志" not in result["text"]
     assert "内部过程说明" not in result["text"]
+
+
+def test_general_task_reply_keeps_raw_commands_only_when_record_requested():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return '<tool name="shell_readonly">\n{"command": "pwd"}\n</tool>'
+        return "## 执行日志\n\n内部过程说明。"
+
+    cmd = _make_commander(llm_completer=fake_llm)
+
+    result = asyncio.run(cmd.handle_message("继续改造吧，带上执行记录"))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert "执行细节：" in result["text"]
+    assert "运行：pwd" in result["text"]
 
 
 def test_task_progress_labels_keep_explicit_user_facing_boundary():

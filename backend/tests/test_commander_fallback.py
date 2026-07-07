@@ -1050,6 +1050,27 @@ def test_next_step_is_preserved_for_real_work_reply():
 
     assert "下一步我可以继续改这块" in reply
 
+    question_offer = commander._sanitize_assistant_reply(
+        "结论已经出来：问题在 commander.py 的核心循环。\n\n"
+        "---\n\n"
+        "下一步我可以给你列一份净减清单。要我现在列吗？还是你想先自己看？",
+        "不是哪个文件太大就拆哪个，是先搞清楚为什么过去 20 次抽取没让 commander.py 变小",
+    )
+
+    assert "问题在 commander.py" in question_offer
+    assert "要我现在列吗" not in question_offer
+    assert "你想先自己看" not in question_offer
+
+    direct_offer = commander._sanitize_assistant_reply(
+        "结论已经出来：要动协调面，不要再抽 helper。\n\n"
+        "要不要我直接出 A+B 的净减清单（要改什么文件、每步减多少），你点头我再动手？",
+        "不是哪个文件太大就拆哪个，是先搞清楚为什么过去 20 次抽取没让 commander.py 变小",
+    )
+
+    assert "要动协调面" in direct_offer
+    assert "要不要我" not in direct_offer
+    assert "你点头" not in direct_offer
+
 
 def test_memory_search_summary_does_not_expose_embeddings():
     reply = summarize_tool_result(

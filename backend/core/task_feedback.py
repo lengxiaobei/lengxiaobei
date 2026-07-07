@@ -177,7 +177,7 @@ def compact_general_task_reply(
         }.get(status, "检查已处理")
     else:
         title = {
-            "completed": "这轮已经动手，但还没形成可用结论",
+            "completed": "已完成一次定位",
             "completed_unverified": "已执行，待检查",
             "incomplete": "这轮没做完整",
             "blocked": "这轮卡住了",
@@ -186,9 +186,16 @@ def compact_general_task_reply(
 
     lines = [f"{title}：{objective}"]
     if evidence_lines:
-        lines.append("")
-        lines.append("执行细节：" if record_requested else "做过的事：")
-        lines.extend(evidence_lines)
+        if record_requested or plan.intent != GENERAL_TASK_INTENT:
+            lines.append("")
+            lines.append("执行细节：" if record_requested else "做过的事：")
+            lines.extend(evidence_lines)
+        else:
+            summary_lines = general_task_evidence_summary_lines(evidence)
+            if summary_lines:
+                lines.append("")
+                lines.append("实际动作：")
+                lines.extend(summary_lines)
 
     next_action = _general_task_next_action(status)
     if next_action:
@@ -320,6 +327,39 @@ def general_task_evidence_lines(evidence: Any) -> list[str]:
     return rows
 
 
+def general_task_evidence_summary_lines(evidence: Any) -> list[str]:
+    """Format evidence as counts instead of raw command/tool logs."""
+    if evidence is None:
+        return []
+    rows: list[str] = []
+    changed_count = _count_unique([
+        *(getattr(evidence, "files_changed", []) or []),
+        *(getattr(evidence, "artifacts", []) or []),
+    ])
+    read_count = _count_unique(getattr(evidence, "files_read", []) or [])
+    command_count = _count_unique(getattr(evidence, "commands_run", []) or [])
+    browser_count = _count_unique(getattr(evidence, "browser_actions", []) or [])
+    web_count = _count_unique(getattr(evidence, "web_queries", []) or [])
+    check_count = _count_unique(getattr(evidence, "verification", []) or [])
+    failure_count = _count_unique(getattr(evidence, "failures", []) or [])
+
+    if changed_count:
+        rows.append(f"- 处理了 {changed_count} 个文件")
+    if read_count:
+        rows.append(f"- 读取了 {read_count} 个文件")
+    if command_count:
+        rows.append(f"- 运行了 {command_count} 项本地命令")
+    if browser_count:
+        rows.append(f"- 完成了 {browser_count} 次浏览器操作")
+    elif web_count:
+        rows.append(f"- 完成了 {web_count} 次查询")
+    if check_count:
+        rows.append(f"- 完成了 {check_count} 项检查")
+    if failure_count:
+        rows.append(f"- 发现了 {failure_count} 个问题")
+    return rows
+
+
 def short_list(values: list[Any], *, limit: int = 3, width: int = 96) -> list[str]:
     """Return a short de-duplicated list with width caps."""
     result: list[str] = []
@@ -334,3 +374,12 @@ def short_list(values: list[Any], *, limit: int = 3, width: int = 96) -> list[st
         if len(result) >= limit:
             break
     return result
+
+
+def _count_unique(values: list[Any]) -> int:
+    seen: set[str] = set()
+    for value in values:
+        text = str(value or "").strip()
+        if text:
+            seen.add(text)
+    return len(seen)

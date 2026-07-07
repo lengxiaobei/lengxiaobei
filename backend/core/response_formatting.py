@@ -299,6 +299,7 @@ def sanitize_assistant_reply(
     stripped = re.sub(r"<function=[^>]+>.*?</function>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = re.sub(r"<parameter=[^>]+>.*?</parameter>", "", stripped, flags=re.DOTALL | re.IGNORECASE)
     stripped = strip_scaffold_sections(stripped)
+    stripped = strip_offer_question_tail(stripped)
     stripped = strip_pushy_chat_followup(stripped, user_text)
     stripped = strip_plain_chat_question_tail(stripped, user_text)
     stripped = strip_defensive_no_task_pushback(stripped, user_text)
@@ -361,6 +362,14 @@ _PUSHY_CHAT_FOLLOWUP_RE = re.compile(
 _PLAIN_CHAT_QUESTION_TAIL_RE = re.compile(
     r"\s*(?:你|这个|这点|这些|那你|所以你|现在你)[^。\n]{0,120}[？?]\s*$"
 )
+_OFFER_QUESTION_TAIL_RE = re.compile(
+    r"(?:\n\s*)+(?:---\s*)?"
+    r"(?:"
+    r"(?:下一步我可以|我可以)[^\n]{0,400}(?:要不要(?:我)?|要我(?:现在)?|需要我|是否需要我|还是你想)[^\n]{0,240}[？?]"
+    r"|(?:要不要(?:我)?|要我(?:现在)?|需要我|是否需要我)[^\n]{0,240}[？?]"
+    r"|⚠️[^\n]{0,360}(?:点头|你说一个数)[^\n]*"
+    r")\s*$"
+)
 _LOCAL_STATE_MARKERS_RE = re.compile(
     r"(?:未提交|当前分支|工作区|git\s*(?:status|diff)?|diff|commit|"
     r"TaskEvidencePanel|EvidencePanel|frontend/|backend/|\.tsx\b|\.py\b)",
@@ -391,6 +400,15 @@ def strip_pushy_chat_followup(text: str, user_text: str) -> str:
         return text
     cleaned = _PUSHY_CHAT_FOLLOWUP_RE.sub("", text).rstrip()
     cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
+    return cleaned or text
+
+
+def strip_offer_question_tail(text: str) -> str:
+    """Remove trailing offer questions while preserving declarative next steps."""
+    if not text.strip():
+        return text
+    cleaned = _OFFER_QUESTION_TAIL_RE.sub("", text).rstrip()
+    cleaned = re.sub(r"(?:\n\s*)+---\s*$", "", cleaned).rstrip()
     return cleaned or text
 
 
