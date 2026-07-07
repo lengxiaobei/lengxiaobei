@@ -303,6 +303,17 @@ def test_public_turn_result_does_not_infer_inline_answers_from_plan():
     assert 'result.get("plan")' not in source
     assert "_is_inline_answer_result" not in source
     assert 'result.get("inline_answer")' in source
+    assert '"iterations":' not in source
+    assert '"elapsed_ms":' not in source
+
+
+def test_frontend_message_state_does_not_store_internal_turn_metrics():
+    source = _read("frontend/src/stores/chatStore.ts")
+
+    assert "iterations?: number" not in source
+    assert "elapsedMs?: number" not in source
+    assert "meta.iterations" not in source
+    assert "meta.elapsed_ms" not in source
 
 
 def test_chat_streaming_surface_hides_tool_detail_panel():

@@ -26,6 +26,4 @@ def public_turn_result(
     return {
         "text": result.get("text") or default_text,
         "task_run": None if hide_task_surface else result.get("task_run"),
-        "iterations": result.get("iterations", 0),
-        "elapsed_ms": result.get("elapsed_ms", 0),
     }

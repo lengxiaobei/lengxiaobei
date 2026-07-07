@@ -77,7 +77,8 @@ def test_websocket_response_uses_public_turn_result(monkeypatch, tmp_path):
     assert response["type"] == "chat.response"
     payload = response["payload"]
     assert payload["text"] == "收到：你好"
-    assert payload["iterations"] == 1
+    assert "iterations" not in payload
+    assert "elapsed_ms" not in payload
     assert "tool_calls" not in payload
     assert "plan" not in payload
     assert "run_id" not in payload

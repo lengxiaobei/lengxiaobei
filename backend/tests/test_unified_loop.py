@@ -365,4 +365,6 @@ def test_handle_message_non_debug_result_hides_run_id():
     assert "run_id" not in result
     assert "plan" not in result
     assert "tool_calls" not in result
-    assert {"text", "task_run", "iterations", "elapsed_ms", "inline_answer"}.issubset(result.keys())
+    assert "iterations" not in result
+    assert "elapsed_ms" not in result
+    assert {"text", "task_run", "inline_answer"}.issubset(result.keys())

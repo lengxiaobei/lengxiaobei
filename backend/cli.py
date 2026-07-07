@@ -93,7 +93,7 @@ def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> st
             "",
             f"plan: {intent or 'unknown'}{f' -> {tool}' if tool else ''}",
             f"actions: {_task_run_action_count(result)}",
-            f"iterations: {public.get('iterations', 0)}",
+            f"iterations: {result.get('iterations', 0)}",
         ])
     return "\n".join(lines).strip() + "\n"
 

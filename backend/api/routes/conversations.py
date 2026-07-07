@@ -105,8 +105,6 @@ def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> 
         "client_id": _new_assistant_client_id(),
         "parent_user_id": parent_user_id,
         "task_run": public.get("task_run"),
-        "iterations": public.get("iterations"),
-        "elapsed_ms": public.get("elapsed_ms"),
     }
 
 

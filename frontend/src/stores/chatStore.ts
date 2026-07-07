@@ -93,8 +93,6 @@ export type ChatMessage = {
   createdAt: number;
   /** User-facing task result; ordinary UI should prefer this over debug fields. */
   taskRun?: TaskRun;
-  iterations?: number;
-  elapsedMs?: number;
   /**
    * Present ONLY while a turn is streaming.  Cleared on the `done` event.
    * The ChatPage renders these fields progressively; once streaming is
@@ -192,8 +190,6 @@ type ConversationResponse = {
   result: {
     text: string;
     task_run?: TaskRun;
-    iterations?: number;
-    elapsed_ms?: number;
   };
 };
 
@@ -292,8 +288,6 @@ function normalizeLoadedMessage(message: ChatMessage): ChatMessage {
     text: message.text,
     createdAt: message.createdAt,
     taskRun: message.taskRun,
-    iterations: message.iterations,
-    elapsedMs: message.elapsedMs,
   };
 }
 
@@ -340,8 +334,6 @@ function messageFromHistory(sessionId: string, message: HistoryMessage, index: n
     // a synthetic id only for rows that pre-date it.
     id: message.client_id || `hist-${sessionId}-${index}`,
     taskRun: meta.task_run as TaskRun | undefined,
-    iterations: typeof meta.iterations === "number" ? meta.iterations : undefined,
-    elapsedMs: typeof meta.elapsed_ms === "number" ? meta.elapsed_ms : undefined,
   });
 }
 
@@ -501,8 +493,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...m,
               text: finalText,
               taskRun: hasTaskRun ? ((p.task_run as TaskRun | null | undefined) || undefined) : m.streaming?.taskRun ?? m.taskRun,
-              iterations: (p.iterations as number | undefined) ?? m.iterations,
-              elapsedMs: (p.elapsed_ms as number | undefined) ?? m.elapsedMs,
               streaming: undefined,
             }));
             // Persist the final shape — and clear the draft from local
@@ -568,8 +558,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             ...m,
             text: res?.text || EMPTY_ASSISTANT_REPLY,
             taskRun: (res?.task_run as TaskRun | null | undefined) || undefined,
-            iterations: res?.iterations,
-            elapsedMs: res?.elapsed_ms,
             streaming: undefined,
           }));
           saveMessagesForSession(get().messages, sessionIdForTurn);

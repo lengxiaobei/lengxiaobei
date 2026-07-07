@@ -297,8 +297,6 @@ class Commander:
         result = {
             "text": reply,
             "task_run": public_task_run,
-            "iterations": iterations,
-            "elapsed_ms": elapsed_ms,
             "inline_answer": self._should_inline_task_surface(plan, assessment_contract),
         }
         if include_debug:
@@ -311,6 +309,8 @@ class Commander:
                 "tool_calls": public_tool_calls,
                 "reflection": reflection,
                 "run_id": run_id,
+                "iterations": iterations,
+                "elapsed_ms": elapsed_ms,
             })
         return result
 

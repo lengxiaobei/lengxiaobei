@@ -247,7 +247,8 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     # drop-in for the one-shot POST shape
     done_payload = next(p for n, p in events if n == "done")
     assert done_payload["text"] == "the answer"
-    assert done_payload["iterations"] == 1
+    assert "iterations" not in done_payload
+    assert "elapsed_ms" not in done_payload
     assert "run_id" not in done_payload
     assert "skill_hits" not in done_payload
     assert "plan" not in done_payload

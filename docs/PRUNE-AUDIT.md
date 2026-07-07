@@ -98,6 +98,9 @@ in the product tree.
   explicit `inline_answer` field.
 - Moved top-level `run_id` out of normal non-debug Commander results. Product
   adapters use `TaskRun.id`; trace run ids stay on the explicit debug path.
+- Removed `iterations` and `elapsed_ms` from public turn results, session
+  metadata, and frontend message state. LLM loop metrics stay on the explicit
+  debug path instead of becoming user-facing product data.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
