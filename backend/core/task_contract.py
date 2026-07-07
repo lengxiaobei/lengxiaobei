@@ -203,6 +203,20 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is referencing another agent, not a bounded local task",
         )
 
+    if _looks_like_emotional_frustration(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "emotional_frustration"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["接住用户的烦躁/无语，不追问原因或索要材料"],
+            preferred_tools=[],
+            reason="user is expressing frustration, not requesting execution",
+        )
+
     if _looks_like_self_design_opinion(raw):
         return TaskContract(
             objective=objective,
@@ -662,6 +676,18 @@ def _looks_like_reference_agent_request(text: str) -> bool:
     if _LOCAL_FILE_PATH_RE.search(text or ""):
         return False
     return True
+
+
+def _looks_like_emotional_frustration(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    emotion = any(marker in compact or marker in lowered for marker in (
+        "我很无语", "很无语", "无语了", "我很烦", "很烦", "烦死",
+        "烦躁", "崩溃", "气死", "服了", "受不了", "心累",
+        "frustrated", "annoyed",
+    ))
+    asks_for_action = _has_action(text) or _asks_to_mutate_or_open(text)
+    return emotion and not asks_for_action
 
 
 def _has_project_code_target(text: str) -> bool:

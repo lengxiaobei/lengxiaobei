@@ -113,6 +113,19 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
             "“方便深挖”或内部设计动机；没有真实改代码前，不要承诺“以后默认摊开/收起”"
             "这类 UI 行为。不要反问，不要把话题拐成任务确认。"
         )
+    if "emotional_frustration" in capabilities:
+        return (
+            "## 回复方式\n\n"
+            "用户只是在表达烦躁、无语或心累。先接住，不追问“烦什么/哪里无语”，"
+            "不索要材料，不转成任务确认。回复一到两句，像人在旁边听见了，停住。"
+        )
+    if "reply_review" in capabilities:
+        return (
+            "## 回复方式\n\n"
+            "用户在评价回复质量。先承认这类回复可能没对上点，并给一个方向性判断；"
+            "如果没有具体原文，只能简短说明“逐句判断需要原文”，但不要只回“哪句/贴出来”，"
+            "不要像客服索取材料，不要反问收尾。"
+        )
     if "agent_expectation_feedback" in capabilities:
         return (
             "## 回复方式\n\n"

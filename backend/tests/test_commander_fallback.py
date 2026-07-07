@@ -491,6 +491,34 @@ def test_reply_packaging_complaint_prompt_rejects_defensive_evidence_talk():
     assert "## 本轮任务契约" not in prompt
 
 
+def test_emotional_frustration_prompt_does_not_probe_user():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("我很无语，你知道吗")
+
+    prompt = commander._build_volatile_prompt([], task_contract=contract)
+
+    assert "先接住" in prompt
+    assert "不追问" in prompt
+    assert "不索要材料" in prompt
+    assert "烦什么" in prompt
+    assert "哪里无语" in prompt
+    assert "## 当前阶段" not in prompt
+
+
+def test_reply_review_prompt_does_not_only_ask_for_material():
+    commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
+    contract = infer_task_contract("回复全都驴唇不对马嘴")
+
+    prompt = commander._build_volatile_prompt([], task_contract=contract)
+
+    assert "先承认" in prompt
+    assert "方向性判断" in prompt
+    assert "不要只回" in prompt
+    assert "哪句/贴出来" in prompt
+    assert "不要反问收尾" in prompt
+    assert "## 当前阶段" not in prompt
+
+
 def test_self_design_opinion_prompt_keeps_product_review_short():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("你感觉你被设计的合理吗")
@@ -811,6 +839,22 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "你现在手上有活儿吗" not in reply
     assert "接着干" not in reply
 
+    emotion_probe = commander._sanitize_assistant_reply(
+        "知道。\n\n这次又是哪儿让你无语了？",
+        "我很无语，你知道吗",
+    )
+
+    assert emotion_probe == "知道。"
+    assert "哪儿让你无语" not in emotion_probe
+
+    frustration_probe = commander._sanitize_assistant_reply(
+        "嗯，先缓一下。\n\n烦啥呢？说说看。",
+        "我很烦",
+    )
+
+    assert frustration_probe == "嗯，先缓一下。"
+    assert "烦啥" not in frustration_probe
+
     direct_pitch = commander._sanitize_assistant_reply(
         "行，知道毛病了。\n\n接下来的回复我照这个改：闲聊接一句就收。\n\n你现在有啥要处理的，直接丢过来。",
         "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
@@ -851,6 +895,15 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
 
     assert "整体一半合理一半不合理" in question_tail
     assert "你问这个是" not in question_tail
+
+    calibration_tail = commander._sanitize_assistant_reply(
+        "行，是我的问题。\n\n整个接话方式就让你不爽。\n\n你想要什么样的，往后直说，我照着调。",
+        "这回复真的很弱智",
+    )
+
+    assert "接话方式" in calibration_tail
+    assert "你想要什么样的" not in calibration_tail
+    assert "照着调" not in calibration_tail
 
 
 def test_next_step_is_preserved_for_real_work_reply():

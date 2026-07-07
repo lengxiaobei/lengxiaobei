@@ -228,6 +228,18 @@ def test_agent_expectation_feedback_stays_chat():
         assert plan.intent == "chat", text
 
 
+def test_emotional_frustration_stays_plain_chat():
+    cmd = _make_commander()
+    for text in ("我很无语，你知道吗", "我很烦", "真的服了"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert "emotional_frustration" in contract.capabilities, text
+        assert plan.intent == "chat", text
+
+
 def test_reply_packaging_complaint_stays_chat():
     cmd = _make_commander()
     samples = (
