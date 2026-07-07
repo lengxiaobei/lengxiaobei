@@ -181,7 +181,6 @@ docker compose up -d
 | `context.py` | 会话上下文管理和短期记忆 | - |
 | `runtime_factory.py` | 组装 SQLite、Memory、Tools、SKILL.md、Commander 等运行时依赖 | - |
 | `llm/router.py` | 多 provider 模型路由、健康检查和切换 | - |
-| `llm/ollama.py` | 本地 fallback 与兼容旧入口 | - |
 
 ### `backend/memory/` - 记忆系统
 

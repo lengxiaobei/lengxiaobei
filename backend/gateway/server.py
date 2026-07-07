@@ -3,7 +3,7 @@
 参考来源：
 - OpenClaw：Gateway 统一 HTTP/WebSocket/外部渠道入口，再交给 Commander/Dispatcher。
 - OpenHuman：Gateway 启动时挂载长期记忆树、向量检索、图谱和同步管理器。
-- Hermes：Gateway 挂载 reflector 和 SKILL.md playbook library，形成可追踪执行边界。
+- Hermes：Gateway 挂载 SKILL.md playbook library 和 trace 记录，形成可追踪执行边界。
 """
 
 from __future__ import annotations
