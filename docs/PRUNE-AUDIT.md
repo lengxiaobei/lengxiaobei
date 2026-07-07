@@ -72,6 +72,9 @@ in the product tree.
 - Removed the frontend streaming tool-detail panel and its dead CSS. The
   in-flight chat surface now shows product progress and completed-step counts,
   not per-tool labels or tool status cards.
+- Redacted `turn.tool` SSE payloads to a boolean completed-step signal and
+  changed chat streaming state to store only `completedSteps`, not tool names,
+  arguments, timings, or result previews.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

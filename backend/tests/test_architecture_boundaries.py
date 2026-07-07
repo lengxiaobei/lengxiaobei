@@ -264,6 +264,8 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
 
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
+    store = _read("frontend/src/stores/chatStore.ts")
+    route = _read("backend/api/routes/conversations.py")
     styles = _read("frontend/src/styles.css")
 
     forbidden_source = [
@@ -280,11 +282,22 @@ def test_chat_streaming_surface_hides_tool_detail_panel():
         ".tool-call-card",
         ".tool-chunk",
     ]
+    forbidden_store = [
+        "export type StreamingTool",
+        "args_preview",
+        "result_preview",
+        "streaming?.tools",
+        "tools: []",
+    ]
 
     for marker in forbidden_source:
         assert marker not in source
+    for marker in forbidden_store:
+        assert marker not in store
     for marker in forbidden_styles:
         assert marker not in styles
+    assert 'if event_type == "turn.tool"' in route
+    assert 'return {"ok": payload.get("ok") is not False}' in route
 
 
 def test_commander_streams_progress_and_task_run_not_raw_task_metadata():

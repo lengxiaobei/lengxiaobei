@@ -125,6 +125,13 @@ def _turn_list(value: Any) -> list[str]:
     return [str(item) for item in value if str(item).strip()]
 
 
+def _public_stream_event_payload(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Return the frontend-safe payload for an in-flight SSE event."""
+    if event_type == "turn.tool":
+        return {"ok": payload.get("ok") is not False}
+    return payload
+
+
 def _auto_failure_source(result: dict[str, Any]) -> str:
     task_run = _turn_mapping(result.get("task_run"))
     assessment = _turn_mapping(result.get("task_assessment"))
@@ -479,7 +486,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
 
       event: start    — turn begun, includes matched SKILL.md names
       event: iter     — entering round N (every LLM call)
-      event: tool     — a tool call resolved; payload has name + preview
+      event: tool     — one backend step completed; payload is redacted
       event: text     — final assistant text settled
       event: done     — full result mirrors the JSON POST endpoint
 
@@ -591,9 +598,10 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                     break
                 etype, ev_payload = item
                 short = etype.split(".", 1)[-1] if "." in etype else etype
+                public_payload = _public_stream_event_payload(etype, ev_payload)
                 yield (
                     f"event: {short}\n"
-                    f"data: {json.dumps(ev_payload, ensure_ascii=False)}\n\n"
+                    f"data: {json.dumps(public_payload, ensure_ascii=False)}\n\n"
                 ).encode("utf-8")
         finally:
             # Always let the task wind down so exceptions are drained.  Result

@@ -26,15 +26,6 @@ export function formatChatConnectionFailure(error: unknown, fallback = "请求�
   return `这次没拿到完整结果。${detail} 可以直接重试；连续失败时，把目标缩成一个更小的动作再执行。`;
 }
 
-/** A live tool call streamed from `/api/conversations/stream`. */
-export type StreamingTool = {
-  name: string;
-  args_preview?: string;
-  ok: boolean;
-  elapsed_ms?: number;
-  result_preview?: string;
-};
-
 export type TaskRunArtifact = {
   path: string;
   kind: string;
@@ -95,8 +86,8 @@ export type StreamingState = {
   iteration?: number;
   /** Product-facing task result, emitted once the turn has a verified outcome. */
   taskRun?: TaskRun;
-  /** Tools executed so far, in arrival order. */
-  tools: StreamingTool[];
+  /** Product-facing count of completed backend steps; raw tool details stay server-side. */
+  completedSteps: number;
 };
 
 export type ChatMessage = {
@@ -429,7 +420,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       role: "assistant",
       text: "",
       createdAt: Date.now(),
-      streaming: { tools: [] },
+      streaming: { completedSteps: 0 },
     };
     const baseMessages = [...get().messages, userMsg, draft];
     set({ sending: true, messages: baseMessages });
@@ -466,13 +457,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           start: (p) =>
             patchDraft((m) => ({
               ...m,
-              streaming: { ...(m.streaming || { tools: [] }), phase: "start" },
+              streaming: { ...(m.streaming || { completedSteps: 0 }), phase: "start" },
             })),
           progress: (p) =>
             patchDraft((m) => ({
               ...m,
               streaming: {
-                ...(m.streaming || { tools: [] }),
+                ...(m.streaming || { completedSteps: 0 }),
                 progress: {
                   stage: (p.stage as string) || undefined,
                   status: (p.status as string) || undefined,
@@ -486,28 +477,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             patchDraft((m) => ({
               ...m,
               streaming: {
-                ...(m.streaming || { tools: [] }),
+                ...(m.streaming || { completedSteps: 0 }),
                 phase: (p.phase as string) || m.streaming?.phase,
                 iteration: (p.round as number) ?? m.streaming?.iteration,
               },
             })),
-          tool: (p) =>
+          tool: () =>
             patchDraft((m) => {
-              const cur = m.streaming || { tools: [] };
+              const cur = m.streaming || { completedSteps: 0 };
               return {
                 ...m,
                 streaming: {
                   ...cur,
-                  tools: [
-                    ...cur.tools,
-                    {
-                      name: (p.name as string) || "?",
-                      args_preview: (p.args_preview as string) || "",
-                      ok: p.ok !== false,
-                      elapsed_ms: typeof p.elapsed_ms === "number" ? p.elapsed_ms : undefined,
-                      result_preview: (p.result_preview as string) || "",
-                    },
-                  ],
+                  completedSteps: (cur.completedSteps || 0) + 1,
                 },
               };
             }),
@@ -515,7 +497,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             patchDraft((m) => ({
               ...m,
               streaming: {
-                ...(m.streaming || { tools: [] }),
+                ...(m.streaming || { completedSteps: 0 }),
                 taskRun: p as TaskRun,
               },
             })),

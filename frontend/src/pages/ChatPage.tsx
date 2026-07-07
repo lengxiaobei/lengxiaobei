@@ -109,7 +109,7 @@ export function ChatPage() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
     // New content arrived → reset the "scrolled away" flag.
     setScrolledAway(false);
-  }, [messages, sending, draft?.streaming?.tools?.length, draft?.text]);
+  }, [messages, sending, draft?.streaming?.completedSteps, draft?.text]);
 
   // Track scroll position so we know whether to show the "↓" button.
   useEffect(() => {
@@ -425,11 +425,11 @@ export function ChatPage() {
 
 function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; elapsed: number; onCancel: () => void }) {
   const streaming = message.streaming;
-  const tools = streaming?.tools || [];
-  const hasTools = tools.length > 0;
+  const completedSteps = streaming?.completedSteps || 0;
+  const hasCompletedSteps = completedSteps > 0;
   const taskProgress = streaming?.progress;
   const hasText = !!message.text;
-  const showProgressStrip = Boolean(taskProgress) || hasTools;
+  const showProgressStrip = Boolean(taskProgress) || hasCompletedSteps;
   // Phase -> user label. Falls back to elapsed-time hints when the
   // backend has not emitted a progress event yet.
   const phaseLabel = (() => {
@@ -439,10 +439,10 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
     if (streaming?.phase === "EXECUTE") return "正在动手处理";
     if (streaming?.phase === "VERIFY") return "正在检查结果";
     if (streaming?.phase === "REFLECT") return "正在整理结果";
-    // A tool result is authoritative progress. The initial `start` event may
+    // A completed backend step is authoritative progress. The initial `start` event may
     // remain in state until the next iteration event, so never let it make an
     // actively working turn look stuck at "正在启动".
-    if (hasTools) return "正在继续处理";
+    if (hasCompletedSteps) return "正在继续处理";
     if (streaming?.phase === "start") return "正在准备";
     if (elapsed < 3) return "正在处理";
     if (elapsed < 12) return "还在处理";
@@ -473,7 +473,7 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
       {showProgressStrip && (
       <TaskProgressStrip
         progress={taskProgress}
-        toolCount={tools.length}
+        completedSteps={completedSteps}
       />
       )}
       {!showProgressStrip && (
@@ -481,7 +481,7 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
           <Bot size={16} />
           <span>
             {phaseLabel}
-            {!hasText && !hasTools && (
+            {!hasText && !hasCompletedSteps && (
               <span style={{ opacity: 0.6 }}> · 正在等待第一步结果</span>
             )}
           </span>
@@ -498,12 +498,12 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
 
 function TaskProgressStrip({
   progress,
-  toolCount,
+  completedSteps,
 }: {
   progress?: NonNullable<ChatMessage["streaming"]>["progress"];
-  toolCount: number;
+  completedSteps: number;
 }) {
-  const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : "正在准备执行");
+  const mainLabel = progress?.label || (completedSteps > 0 ? "正在继续处理" : "正在准备执行");
   const sideLabel = streamProgressDetail(progress?.detail || "");
   return (
     <div className="task-progress-strip" title="正在处理">
@@ -513,7 +513,7 @@ function TaskProgressStrip({
         <span>{mainLabel}</span>
       </div>
       <div className="task-progress-side">
-        {toolCount > 0 && <span>已完成 {toolCount} 步</span>}
+        {completedSteps > 0 && <span>已完成 {completedSteps} 步</span>}
         {sideLabel && <span>{sideLabel}</span>}
       </div>
     </div>

@@ -232,11 +232,9 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     assert start_payload["text"] == "北京今天天气怎么样"
     assert "matched_skills" not in start_payload
 
-    # tool payload surfaces the key fields
+    # tool payload is redacted to a product-safe completed-step signal.
     tool_payload = next(p for n, p in events if n == "tool")
-    assert tool_payload["name"] == "web_fetch"
-    assert tool_payload["ok"] is True
-    assert tool_payload["elapsed_ms"] == 42.0
+    assert tool_payload == {"ok": True}
 
     # text payload is the final reply
     text_payload = next(p for n, p in events if n == "text")

@@ -137,6 +137,7 @@ Responsibility:
 
 - execute the plan through files, shell, browser, web, memory, or code tools;
 - stream plain progress labels;
+- stream tool completion only as a step count signal;
 - stream completed work through `TaskRun`, not raw contract or assessment
   payloads;
 - collect structured evidence while hiding raw implementation detail from the
