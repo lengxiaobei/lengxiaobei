@@ -78,9 +78,8 @@ class PatchResult:
 class TestResult:
     """Outcome of ``run_test`` — classified for the runner.
 
-    ``bound_to`` carries the MicroTask id the runner intended to
-    verify so ``impact.py`` can refuse to mark unrelated greens as
-    productive.
+    ``bound_to`` carries the MicroTask id the runner intended to verify,
+    so the runner can avoid treating unrelated green tests as productive.
     """
 
     status: TestStatus

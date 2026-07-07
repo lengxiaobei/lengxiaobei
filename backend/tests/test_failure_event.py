@@ -66,6 +66,16 @@ def test_classify_failure_event_detects_model_unavailable():
     assert "test_llm_router" in verification_for_failure_class(classification.failure_class)
 
 
+def test_autonomy_stalled_verification_uses_existing_v2_tests():
+    command = verification_for_failure_class("autonomy_stalled")
+
+    assert "test_task_runner.py" in command
+    assert "test_task_source.py" in command
+    assert "test_autonomy_v2_api.py" in command
+    assert "test_autonomy_engine.py" not in command
+    assert "test_autonomy_impact.py" not in command
+
+
 def test_failure_task_helpers_parse_class_and_resolution_status():
     message = "no_tool_call:backend/core/commander.py\nfailure_ids=fail_1,fail_2\nlinked_failure_count=2"
     assert failure_class_from_task_error(message) == "no_tool_call"

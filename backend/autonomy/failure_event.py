@@ -242,7 +242,7 @@ def verification_for_failure_class(failure_class: str) -> str:
     if failure_class == "memory_miss":
         return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_memory_phase1.py backend/tests/test_memory_routes_helpers.py -q"
     if failure_class == "autonomy_stalled":
-        return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_autonomy_engine.py backend/tests/test_autonomy_impact.py -q"
+        return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_task_runner.py backend/tests/test_task_source.py backend/tests/test_autonomy_v2_api.py -q"
     if failure_class == "ui_misleading":
         return "npm run build"
     return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_commander_fallback.py -q"
