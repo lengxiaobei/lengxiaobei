@@ -4,6 +4,7 @@ from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
 from backend.core.llm.router import _local_fallback as router_local_fallback
+from backend.core.response_formatting import fallback_reply_from_conversation
 from backend.core.task_contract import infer_task_contract
 
 
@@ -464,9 +465,7 @@ def test_memory_search_summary_does_not_expose_embeddings():
 
 
 def test_no_llm_conversation_fallback_is_work_partner_tone():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._fallback_reply_from_conversation([
+    reply = fallback_reply_from_conversation([
         {"role": "user", "content": "帮我看项目状态"},
     ])
 
@@ -476,9 +475,7 @@ def test_no_llm_conversation_fallback_is_work_partner_tone():
 
 
 def test_no_llm_tool_result_fallback_does_not_fake_understanding():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._fallback_reply_from_conversation([
+    reply = fallback_reply_from_conversation([
         {"role": "user", "content": "查一下"},
         {"role": "tool", "content": "<tool_result name=\"x\">ok</tool_result>"},
     ])

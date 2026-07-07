@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from backend.core.agent_types import AgentConfig, RunState
 from backend.core.commander import Commander
+from backend.core import response_formatting as reply_formatter
 from backend.core.response_formatting import format_llm_failure_reply
 
 
@@ -202,7 +203,7 @@ def test_synthesizes_web_search_results_for_user():
         },
     ]
 
-    out = cmdr._synthesize_answer_from_tool_observations(obs)
+    out = reply_formatter.synthesize_answer_from_tool_observations(obs)
 
     assert "今天 AI 资讯" in out
     assert "OpenAI 发布新研究" in out
@@ -224,7 +225,7 @@ def test_guardrail_final_prefers_web_synthesis_over_diagnostics():
         },
     ]
 
-    out = cmdr._final_reply_from_observations_or_diagnostic(
+    out = reply_formatter.final_reply_from_observations_or_diagnostic(
         obs,
         "工具调用陷入重复：web_fetch(4次)",
     )

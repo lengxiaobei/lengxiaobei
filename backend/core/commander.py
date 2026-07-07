@@ -816,7 +816,7 @@ class Commander:
                 )
                 refused_names = sorted(refused_summary.keys())
                 if getattr(state, "_cumulative_warned", False):
-                    state.final_reply = self._final_reply_from_observations_or_diagnostic(
+                    state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                         state.tool_observations,
                         (
                             f"工具调用陷入重复：{overused_for_msg} 超过本轮上限 "
@@ -951,7 +951,7 @@ class Commander:
             # recency window in ``check_stuck`` can miss.
             if tool_guardrail.halt_decision is not None:
                 halt = tool_guardrail.halt_decision
-                state.final_reply = self._final_reply_from_observations_or_diagnostic(
+                state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                     state.tool_observations,
                     f"工具调用陷入重复（{halt.code}）：{halt.message}",
                 )
@@ -961,7 +961,7 @@ class Commander:
             stuck_msg = state.check_stuck()
             if stuck_msg:
                 if state.stuck_warning_issued:
-                    state.final_reply = self._final_reply_from_observations_or_diagnostic(
+                    state.final_reply = reply_formatter.final_reply_from_observations_or_diagnostic(
                         state.tool_observations,
                         f"工具调用陷入重复：{stuck_msg}",
                     )
@@ -1128,7 +1128,7 @@ class Commander:
     async def _call_llm(self, conversation: list[dict[str, str]], system: str) -> str:
         """Call the configured LLM. Raises LLMCallFailedError on infrastructure failure."""
         if self.llm_completer is None:
-            return self._fallback_reply_from_conversation(conversation)
+            return reply_formatter.fallback_reply_from_conversation(conversation)
         try:
             # Only pass history — prompt is derived from conversation[-1] by
             # _llm_complete when history is None, so passing both is redundant
@@ -1266,35 +1266,6 @@ class Commander:
     ) -> str:
         return reply_formatter.fallback_reply_from_tool_observations(observations, reason)
 
-    def _final_reply_from_observations_or_diagnostic(
-        self,
-        observations: list[dict[str, Any]],
-        diagnostic: str,
-    ) -> str:
-        return reply_formatter.final_reply_from_observations_or_diagnostic(
-            observations,
-            diagnostic,
-        )
-
-    def _synthesize_answer_from_tool_observations(
-        self,
-        observations: list[dict[str, Any]],
-    ) -> str:
-        return reply_formatter.synthesize_answer_from_tool_observations(observations)
-
-    def _extract_web_search_items(
-        self,
-        observations: list[dict[str, Any]],
-    ) -> list[dict[str, str]]:
-        return reply_formatter.extract_web_search_items(observations)
-
-    @staticmethod
-    def _unwrap_tool_payload(result: Any) -> Any:
-        return reply_formatter.unwrap_tool_payload(result)
-
-    def _fallback_reply_from_conversation(self, conversation: list[dict[str, str]]) -> str:
-        return reply_formatter.fallback_reply_from_conversation(conversation)
-
     def update_goals(self, user_text: str, assistant_text: str) -> bool:
         """Update active goals based on new conversation exchange."""
         norm = user_text.lower()
@@ -1398,7 +1369,6 @@ class Commander:
             is_gateway_restart_request=self._is_gateway_restart_request,
             gateway_restart_reply=deterministic_replies.gateway_restart_reply,
         )
-
 
 def _normalize(text: str) -> tuple[str, str]:
     """Return (lowercased, compact-without-whitespace-lowercased) for intent matching."""
