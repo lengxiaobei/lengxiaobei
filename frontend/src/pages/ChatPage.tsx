@@ -421,11 +421,9 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
   const tools = streaming?.tools || [];
   const [toolsOpen, setToolsOpen] = useState(false);
   const hasTools = tools.length > 0;
-  const taskContract = streaming?.taskContract;
-  const taskAssessment = streaming?.taskAssessment;
   const taskProgress = streaming?.progress;
   const hasText = !!message.text;
-  const showFallbackStatus = !taskContract;
+  const showProgressStrip = Boolean(taskProgress) || hasTools;
   // Phase -> user label. Falls back to elapsed-time hints when the
   // backend has not emitted a progress event yet.
   const phaseLabel = (() => {
@@ -466,10 +464,8 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
           <span>停止</span>
         </button>
       </div>
-      {taskContract && taskContract.kind !== "chat" && (
+      {showProgressStrip && (
       <TaskProgressStrip
-        contract={taskContract}
-        assessment={taskAssessment}
         progress={taskProgress}
         toolCount={tools.length}
       />
@@ -495,7 +491,7 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
           )}
         </div>
       )}
-      {showFallbackStatus && (
+      {!showProgressStrip && (
         <p style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0 0" }}>
           <Bot size={16} />
           <span>
@@ -516,17 +512,12 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
 }
 
 function TaskProgressStrip({
-  contract,
-  assessment,
   progress,
   toolCount,
 }: {
-  contract: NonNullable<ChatMessage["streaming"]>["taskContract"];
-  assessment?: NonNullable<ChatMessage["streaming"]>["taskAssessment"];
   progress?: NonNullable<ChatMessage["streaming"]>["progress"];
   toolCount: number;
 }) {
-  if (!contract || contract.kind === "chat") return null;
   const mainLabel = progress?.label || (toolCount > 0 ? "正在继续处理" : "正在准备执行");
   const sideLabel = streamProgressDetail(progress?.detail || "");
   return (
@@ -539,11 +530,6 @@ function TaskProgressStrip({
       <div className="task-progress-side">
         {toolCount > 0 && <span>已完成 {toolCount} 步</span>}
         {sideLabel && <span>{sideLabel}</span>}
-        {assessment && (
-          <span className={`task-progress-status stream-task-${streamTaskStatusTone(assessment.status)}`}>
-            {streamTaskStatusLabel(assessment.status)}
-          </span>
-        )}
       </div>
     </div>
   );
@@ -563,25 +549,6 @@ function streamProgressDetail(value: string): string {
   }
   const compact = raw.replace(/\s+/g, " ");
   return `目标 · ${compact.length > 46 ? `${compact.slice(0, 45)}…` : compact}`;
-}
-
-function streamTaskStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    completed: "已完成",
-    answered: "已回答",
-    completed_unverified: "待检查",
-    incomplete: "没做完整",
-    blocked: "卡住了",
-    stalled: "没动手",
-  };
-  return labels[status] || "处理中";
-}
-
-function streamTaskStatusTone(status: string): string {
-  if (status === "completed" || status === "answered") return "ok";
-  if (status === "completed_unverified") return "warn";
-  if (status === "stalled" || status === "blocked") return "error";
-  return "muted";
 }
 
 function StreamingToolBadge({ tool }: { tool: StreamingTool }) {
