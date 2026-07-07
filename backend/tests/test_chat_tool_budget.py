@@ -216,6 +216,8 @@ def test_synthesizes_web_search_results_for_user():
     assert "OpenAI 发布新研究" in out
     assert "多模态能力增强" in out
     assert "https://blog.google/ai" in out
+    assert "来源：" not in out
+    assert "正式判断" not in out
     assert "工具调用陷入重复" not in out
 
 

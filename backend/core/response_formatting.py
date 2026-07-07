@@ -102,9 +102,9 @@ def synthesize_answer_from_tool_observations(
     if web_items:
         query = first_web_query(observations)
         heading = (
-            f"我查到了关于「{query}」的几条可用结果，先给你整理成这样："
+            f"我查到了关于「{query}」的几条相关结果，先按重点列出来："
             if query else
-            "我查到了几条可用结果，先给你整理成这样："
+            "我查到了几条相关结果，先按重点列出来："
         )
         lines = [heading, ""]
         for index, item in enumerate(web_items[:5], 1):
@@ -112,9 +112,9 @@ def synthesize_answer_from_tool_observations(
             if item.get("snippet"):
                 lines.append(f"   {item['snippet']}")
             if item.get("url"):
-                lines.append(f"   来源：{item['url']}")
+                lines.append(f"   链接：{item['url']}")
         lines.append("")
-        lines.append("这些是基于搜索结果的快照；如果要做正式判断，下一步应该点开关键来源继续核对。")
+        lines.append("我先根据搜索结果整理出这些线索；要继续判断，我会打开最关键的页面核对细节。")
         return "\n".join(lines)
     return ""
 
