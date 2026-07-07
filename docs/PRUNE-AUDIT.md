@@ -452,6 +452,7 @@ Completed extractions:
 - `backend/core/tool_calling.py`
 - `backend/core/task_feedback.py`
 - `backend/core/intent_router.py`
+- `backend/core/bounded_execution.py`
 
 ### Parallel Audit Findings
 
@@ -643,9 +644,9 @@ Expected complexity reduction:
 - Done: foreground chat/code-improvement planning now caps target files by
   surface family, following the Claude Code-style discipline of narrow
   context plus runnable verification instead of broad cross-stack prompts.
-- Next: split bounded plan execution glue; do not add new user-facing features
-  until Commander is a thinner orchestration shell and the visible product path
-  is non-technical.
+- Next: continue thinning Commander around the LLM inner loop; do not add new
+  user-facing features until the visible product path is non-technical and the
+  orchestration shell is small enough to reason about.
 - Each extraction must preserve existing tests.
 
 Expected complexity reduction:

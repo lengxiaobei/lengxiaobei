@@ -31,12 +31,9 @@ from backend.core.code_tasks import (
     run_split_small_task,
     run_verify_previous_task,
 )
-from backend.core.direct_turns import DIRECT_TURN_INTENTS, run_direct_turn
+from backend.core.bounded_execution import run_bounded_plan
 from backend.core.desktop_docs import (
     run_desktop_doc_assessment,
-)
-from backend.core.fast_research import (
-    run_fast_research,
 )
 from backend.core.local_doc_shortcuts import (
     LOCAL_DOC_SHORTCUTS,
@@ -55,9 +52,6 @@ from backend.core.local_artifacts import (
     run_local_markdown_artifact,
     run_open_recent_artifact,
     run_remove_recent_artifact,
-)
-from backend.core.project_checks import (
-    run_project_check,
 )
 from backend.core import prompting as prompt_builder
 from backend.core import response_formatting as reply_formatter
@@ -201,85 +195,20 @@ class Commander:
         tool_obs: list[dict[str, Any]] = []
         if stream_task_metadata:
             self._emit_task_progress(plan, "executing")
-        if plan.intent in DETERMINISTIC_INTENTS:
-            # Narrow system-control intents get deterministic replies without LLM.
-            reply, observation = await self._deterministic_dispatch(plan, text, recall, session_context)
-            tool_calls = []
-            iterations = 0
-            run_id = ""
-        elif plan.intent in DIRECT_TURN_INTENTS:
-            direct = await run_direct_turn(
-                plan=plan,
-                user_text=text,
-                execute_tool=self._execute_tool,
-            )
-            reply = direct.reply
-            observation = direct.observation
-            tool_calls = direct.tool_calls
-            iterations = direct.iterations
-            run_id = direct.run_id
-        elif plan.intent == "desktop_doc_assessment":
-            reply, tool_calls, tool_obs = await self._run_desktop_doc_assessment(text, plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "local_html_artifact":
-            reply, tool_calls, tool_obs = await self._run_local_html_artifact(text, plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "local_markdown_artifact":
-            reply, tool_calls, tool_obs = await self._run_local_markdown_artifact(text, plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "open_recent_artifact":
-            reply, tool_calls, tool_obs = await self._run_open_recent_artifact(plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "install_recent_artifact":
-            reply, tool_calls, tool_obs = await self._run_install_recent_artifact(plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "remove_recent_artifact":
-            reply, tool_calls, tool_obs = await self._run_remove_recent_artifact(plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "project_check":
-            reply, tool_calls, tool_obs = await run_project_check(plan, self._execute_tool)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "code_engineer_task":
-            reply, tool_calls, tool_obs = await self._run_code_engineer_task(text, plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "split_small_task":
-            reply, tool_calls, tool_obs = await self._run_split_small_task(text, plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "verify_previous_task":
-            reply, tool_calls, tool_obs = await self._run_verify_previous_task(plan)
-            observation = None
-            iterations = 0
-            run_id = ""
-        elif plan.intent == "fast_research":
-            reply, tool_calls, tool_obs = await run_fast_research(
-                str(plan.args.get("query") or text),
-                execute_tool=self._execute_tool,
-                unwrap_tool_payload=self._unwrap_tool_payload,
-                extract_web_search_items=self._extract_web_search_items,
-                synthesize_answer=self._synthesize_answer_from_tool_observations,
-                fallback_reply=self._fallback_reply_from_tool_observations,
-            )
-            observation = None
-            iterations = 0
-            run_id = ""
+        bounded = await run_bounded_plan(
+            self,
+            text=text,
+            plan=plan,
+            recall=recall,
+            session_context=session_context,
+        )
+        if bounded is not None:
+            reply = bounded.reply
+            observation = bounded.observation
+            tool_calls = bounded.tool_calls
+            tool_obs = bounded.tool_observations
+            iterations = bounded.iterations
+            run_id = bounded.run_id
         else:
             # Everything else enters the multi-turn LLM loop — the model
             # decides what tools to use via the system prompt.
