@@ -1,6 +1,7 @@
 import asyncio
 
 from backend.core.dispatcher import Dispatcher
+from backend.memory.sqlite_backend import SQLiteBackend
 
 
 class _Logger:
@@ -41,3 +42,18 @@ def test_dispatcher_accepts_success_payloads():
     result = asyncio.run(dispatcher.dispatch("demo"))
 
     assert result["ok"] is True
+
+
+def test_dispatcher_keeps_recent_traces_in_memory_without_sqlite_tool_traces(tmp_path):
+    sqlite = SQLiteBackend(tmp_path / "agent.db")
+    dispatcher = Dispatcher(_Tools({"status": "completed"}), _Logger(), sqlite=sqlite)
+
+    result = asyncio.run(dispatcher.dispatch("demo", {"x": 1}))
+
+    assert result["ok"] is True
+    assert dispatcher.recent_traces(1)[0]["tool"] == "demo"
+    with sqlite.connect() as conn:
+        row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='tool_traces'"
+        ).fetchone()
+    assert row is None

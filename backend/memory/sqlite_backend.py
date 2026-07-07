@@ -403,17 +403,6 @@ class SQLiteBackend:
                 );
                 CREATE INDEX IF NOT EXISTS idx_failure_patterns_tool ON failure_patterns(tool);
                 CREATE INDEX IF NOT EXISTS idx_failure_patterns_resolved ON failure_patterns(resolved);
-                CREATE TABLE IF NOT EXISTS tool_traces (
-                    id TEXT PRIMARY KEY,
-                    tool TEXT NOT NULL,
-                    args TEXT NOT NULL,
-                    ok INTEGER NOT NULL,
-                    result TEXT,
-                    error TEXT,
-                    elapsed_ms REAL DEFAULT 0,
-                    created_at REAL NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_tool_traces_created ON tool_traces(created_at);
                 CREATE TABLE IF NOT EXISTS user_profile (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL,
@@ -1026,39 +1015,6 @@ class SQLiteBackend:
                 "UPDATE failure_patterns SET resolved=1, resolution=?, last_seen_at=? WHERE id=?",
                 (resolution, time.time(), pattern_id),
             )
-
-    def record_tool_trace(self, trace: dict[str, Any]) -> dict[str, Any]:
-        record = {
-            "id": uuid.uuid4().hex,
-            "tool": str(trace.get("tool") or ""),
-            "args": json.dumps(trace.get("args") or {}, ensure_ascii=False),
-            "ok": 1 if trace.get("ok") else 0,
-            "result": json.dumps(trace.get("result"), ensure_ascii=False, default=str),
-            "error": str(trace.get("error") or ""),
-            "elapsed_ms": float(trace.get("elapsed_ms") or 0),
-            "created_at": float(trace.get("created_at") or time.time()),
-        }
-        with self.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO tool_traces (id, tool, args, ok, result, error, elapsed_ms, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                tuple(record.values()),
-            )
-        return record
-
-    def list_tool_traces(self, limit: int = 50) -> list[dict[str, Any]]:
-        with self.connect() as conn:
-            rows = conn.execute("SELECT * FROM tool_traces ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
-        result = []
-        for row in rows:
-            item = dict(row)
-            item["args"] = self._loads(item.get("args"), {})
-            item["result"] = self._loads(item.get("result"), item.get("result"))
-            item["ok"] = bool(item.get("ok"))
-            result.append(item)
-        return result
 
     def get_user_profile(self, key: str) -> str | None:
         with self.connect() as conn:

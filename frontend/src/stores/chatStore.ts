@@ -16,6 +16,8 @@ export function formatChatConnectionFailure(error: unknown, fallback = "请求�
     detail = "当前对话入口不可用，可能需要刷新页面后重试。";
   } else if (error instanceof ApiError && error.status >= 500) {
     detail = "本地执行服务这轮没有稳定返回，我已经停止等待。";
+  } else if (/\b(?:api|http|status)?\s*5\d{2}\b|internal server error|bad gateway|service unavailable|gateway timeout/i.test(text)) {
+    detail = "本地执行服务这轮没有稳定返回，我已经停止等待。";
   } else if (/stream truncated|no done event|SSE response has no body|stream error/i.test(text)) {
     detail = "这次回复中途断开，我已经停止等待。";
   } else if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {

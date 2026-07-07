@@ -22,6 +22,10 @@ in the product tree.
 - Kept `backend/skills/*`, FailureEvent recording, and MicroTask library tests
   because they still protect current prompt matching, user failure feedback, or
   internal repair primitives.
+- Removed the duplicate global `tool_traces` SQLite path. Tool execution
+  evidence now belongs to run-scoped `agent_runs` / `agent_steps` /
+  `tool_calls`; `Dispatcher` keeps only a small in-process recent trace list for
+  immediate diagnostics.
 
 ## Current Size
 

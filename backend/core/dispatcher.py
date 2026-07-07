@@ -61,17 +61,13 @@ class Dispatcher:
         return observation.as_dict()
 
     def recent_traces(self, limit: int = 50) -> list[dict[str, Any]]:
-        if self.sqlite:
-            return self.sqlite.list_tool_traces(limit=limit)
         return list(reversed(self.trace[-limit:]))
 
     def _record(self, observation: ToolObservation, args: dict[str, Any]) -> None:
-        """保留最近执行轨迹，供 Hermes 风格反思器提炼技能。"""
+        """Keep lightweight in-process traces for immediate diagnostics."""
         trace = {"args": args, "created_at": time.time(), **observation.as_dict()}
         self.trace.append(trace)
         self.trace = self.trace[-200:]  # Keep last 200 traces
-        if self.sqlite:
-            self.sqlite.record_tool_trace(trace)
 
     @staticmethod
     def _result_ok(result: Any) -> bool:
