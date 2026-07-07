@@ -40,16 +40,19 @@ in the product tree.
   `backend/storage/failure_pattern_store.py` and
   `backend/storage/profile_store.py`, keeping existing `SQLiteBackend` methods
   as compatibility wrappers.
+- Split local artifact creation, install/open/remove, revision, and artifact
+  verification tests out of the catch-all `backend/tests/test_task_contract.py`
+  into `backend/tests/test_local_artifacts_flow.py`.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs: about 45.5k lines.
-- `backend`: about 35.9k lines.
-- `backend/tests`: about 12.6k lines.
-- Production backend code: about 23.3k lines.
+- Total tracked source/docs/scripts: about 45.4k lines.
+- `backend`: about 35.6k lines.
+- `backend/tests`: about 12.1k lines.
+- Production backend code: about 23.5k lines.
 - `frontend/src`: about 9.1k lines.
 - `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
   keeping only current boundary docs.
@@ -57,8 +60,9 @@ Measured from tracked source files, excluding dependencies, virtualenvs,
 Largest current files:
 
 - `frontend/src/styles.css`: about 2.6k lines.
-- `backend/tests/test_task_contract.py`: about 2.1k lines.
-- `backend/core/commander.py`: about 1.3k lines.
+- `backend/tests/test_task_contract.py`: about 1.1k lines after moving local
+  artifact flow tests out.
+- `backend/core/commander.py`: about 1.1k lines.
 - `backend/memory/sqlite_backend.py`: about 1.1k lines.
 - `frontend/src/pages/ChatPage.tsx`: about 1.1k lines.
 - `backend/core/local_artifacts.py`: about 1.0k lines.
@@ -90,10 +94,10 @@ Delete or isolate code that only exists as:
 
 1. `backend/tests/test_task_contract.py`
 
-   This is the biggest test smell. It mixes routing, task assessment, fast
-   research, browser action, local artifacts, recent-artifact operations,
-   project checks, and code-engineer tests. It should be split by ownership and
-   stale examples should be deleted, not expanded.
+   This remains a test smell, but the local-artifact flow has been extracted.
+   The remaining file still mixes routing, task assessment, browser action,
+   project checks, and code-engineer tests. Continue splitting by ownership and
+   delete stale examples instead of expanding it.
 
 2. `frontend/src/styles.css`
 

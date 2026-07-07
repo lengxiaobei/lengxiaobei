@@ -81,12 +81,13 @@ raw storage mechanics.
 
 The project is still too large. Biggest pressure points:
 
-- `backend/tests/test_task_contract.py` is a catch-all test file and should be
-  split or reduced.
+- `backend/tests/test_task_contract.py` is still a catch-all test file, though
+  the local-artifact flow now has its own test module.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.
-- `backend/autonomy/task_runner.py` should lose unreachable demo/review paths.
+- `backend/autonomy/task_runner.py` should stay internal-only; do not add demo,
+  review, or product UI paths back into it.
 - Long docs should stay concise and current.
 
 ## Verification Floor
