@@ -155,7 +155,7 @@ async def run_split_small_task(
 
 def format_code_engineer_reply(payload: Any) -> str:
     if not isinstance(payload, dict):
-        return "代码修改没有完成：code_engineer 返回了无法识别的结果。"
+        return "没改成：代码工具返回了无法识别的结果。"
 
     files_changed = [
         str(item) for item in (payload.get("files_changed") or [])
@@ -171,9 +171,8 @@ def format_code_engineer_reply(payload: Any) -> str:
             lines.append(f"- 检查：{verification_summary}")
         return "\n".join(lines)
 
-    reason = (
+    reason = human_code_engineer_failure_reason(
         str(payload.get("error") or payload.get("summary") or "").strip()
-        or "没有产生真实源码改动"
     )
     lines = [f"没改成：{reason}。"]
     if files_changed:
@@ -181,6 +180,21 @@ def format_code_engineer_reply(payload: Any) -> str:
     if verification_summary:
         lines.append(f"检查结果：{verification_summary}")
     return "\n".join(lines)
+
+
+def human_code_engineer_failure_reason(reason: str) -> str:
+    """Map internal code-engineer failures to user-facing Chinese."""
+    text = (reason or "").strip()
+    lowered = text.lower()
+    if not text:
+        return "没有产生真实源码改动"
+    if "no edit/write file changes" in lowered or "no real source files were changed" in lowered:
+        return "没有产生真实源码改动"
+    if "produced no edit" in lowered:
+        return "没有产生真实源码改动"
+    if "verification passed" in lowered and "no real source" in lowered:
+        return "检查跑过了，但没有真实源码变更"
+    return text
 
 
 def summarize_code_engineer_verification(verification: dict[str, Any]) -> str:

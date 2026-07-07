@@ -1064,3 +1064,6 @@ def test_code_engineer_task_blocks_when_no_real_code_change():
     assert result["task_assessment"]["evidence"]["artifacts"] == []
     assert result["task_assessment"]["evidence"]["failures"]
     assert "没改成" in result["text"]
+    assert "没有产生真实源码改动" in result["text"]
+    assert "code_engineer produced" not in result["text"]
+    assert "no edit/write" not in result["text"]
