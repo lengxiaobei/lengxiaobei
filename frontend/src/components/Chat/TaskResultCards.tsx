@@ -318,10 +318,10 @@ export function buildTaskWork(message: ChatMessage): TaskWork | null {
   const steps = evidence.tools_used?.length ?? 0;
   const objective = contract.objective || message.plan?.reason || "这轮任务";
   const headline = tone === "ok"
-    ? "任务处理完成"
+    ? "已完成"
     : tone === "warn"
-      ? "任务已执行，待确认"
-      : "任务没跑通";
+      ? "还差确认"
+      : "没跑通";
   const detailParts = [
     steps ? `${steps} 个动作` : "",
     filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
@@ -389,7 +389,9 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
       : "warn";
   const objective = run.objective || message.plan?.reason || "这轮任务";
   const headline = taskRunHeadline(run.kind, tone);
-  const summary = run.verification?.summary || run.failure?.summary || "";
+  const summary = run.verification?.status === "not_required"
+    ? ""
+    : (run.verification?.summary || run.failure?.summary || "");
   const detailParts = [
     filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
     commands.length ? `运行 ${commands.length} 条命令` : "",
@@ -434,9 +436,9 @@ function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
     if (tone === "warn") return "浏览器动作待确认";
     return "浏览器动作没跑通";
   }
-  if (tone === "ok") return "任务处理完成";
-  if (tone === "warn") return "任务已执行，待确认";
-  return "任务没跑通";
+  if (tone === "ok") return "已完成";
+  if (tone === "warn") return "还差确认";
+  return "没跑通";
 }
 
 function toolResultUrls(toolCalls?: ChatMessage["toolCalls"]): string[] {

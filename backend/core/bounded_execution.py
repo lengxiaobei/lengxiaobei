@@ -35,10 +35,6 @@ from backend.core.task_contract import infer_task_contract
 
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 RunLlmLoop = Callable[..., Awaitable[Any]]
-PlanExecutor = Callable[
-    [str, TaskPlan, ToolExecutor, RunLlmLoop],
-    Awaitable[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
-]
 
 
 @dataclass(frozen=True)
@@ -49,6 +45,16 @@ class BoundedExecutionResult:
     observation: Any | None = None
     iterations: int = 0
     run_id: str = ""
+
+
+PlanExecutorOutput = (
+    BoundedExecutionResult
+    | tuple[str, list[dict[str, Any]], list[dict[str, Any]]]
+)
+PlanExecutor = Callable[
+    [str, TaskPlan, ToolExecutor, RunLlmLoop],
+    Awaitable[PlanExecutorOutput],
+]
 
 
 async def run_bounded_plan(
@@ -86,7 +92,10 @@ async def run_bounded_plan(
     executor = _PLAN_EXECUTORS.get(plan.intent)
     if executor is None:
         return None
-    reply, tool_calls, tool_obs = await executor(text, plan, execute_tool, run_llm_loop)
+    executed = await executor(text, plan, execute_tool, run_llm_loop)
+    if isinstance(executed, BoundedExecutionResult):
+        return executed
+    reply, tool_calls, tool_obs = executed
 
     return BoundedExecutionResult(reply=reply, tool_calls=tool_calls, tool_observations=tool_obs)
 
@@ -226,7 +235,7 @@ async def _local_html_artifact_executor(
     plan: TaskPlan,
     execute_tool: ToolExecutor,
     run_llm_loop: RunLlmLoop,
-) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+) -> PlanExecutorOutput:
     if str(plan.args.get("kind") or "generic") != "generic":
         return await run_local_html_artifact(
             text,
@@ -246,14 +255,20 @@ async def _local_html_artifact_executor(
         "然后运行文件存在性或语法检查；如果可行，再做预览或打开。",
         "不要把需求降级成通用待办清单，不要只写说明文档。",
     ])
-    reply, tool_calls, _iterations, _run_id, observations = await run_llm_loop(
+    reply, tool_calls, iterations, run_id, observations = await run_llm_loop(
         prompt,
         [],
         "web",
         "",
         task_contract=infer_task_contract(text),
     )
-    return reply, tool_calls, observations
+    return BoundedExecutionResult(
+        reply=reply,
+        tool_calls=tool_calls,
+        tool_observations=observations,
+        iterations=iterations,
+        run_id=run_id,
+    )
 
 
 _PLAN_EXECUTORS: dict[str, PlanExecutor] = {

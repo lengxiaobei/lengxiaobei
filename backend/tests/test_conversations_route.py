@@ -52,7 +52,7 @@ class _StructuredCommander:
             "task_assessment": {
                 "status": "completed",
                 "productive": True,
-                "reason": "tool-backed work completed with available evidence",
+                "reason": "work completed",
                 "evidence": {
                     "tools_used": ["filesystem_read"],
                     "files_read": ["backend/core/commander.py"],

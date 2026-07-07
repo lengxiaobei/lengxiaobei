@@ -415,7 +415,7 @@ def assess_task_result(
         return TaskAssessment(
             status="completed",
             productive=True,
-            reason="tool-backed work completed with available evidence",
+            reason="work completed",
             evidence=evidence,
         )
 

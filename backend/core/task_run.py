@@ -379,7 +379,7 @@ def _task_verification(
         )
     return TaskVerification(
         status="not_required",
-        summary=assessment_reason or "这轮不需要额外检查。",
+        summary="这轮不需要额外检查。",
         checks=[],
     )
 
@@ -505,10 +505,10 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
             return "结果待确认"
         return "搜索没跑通"
     if tone == "ok":
-        return "任务处理完成"
+        return "已完成"
     if tone == "warn":
-        return "任务已执行，待确认"
-    return "任务没跑通"
+        return "还差确认"
+    return "没跑通"
 
 
 def _presentation_detail(run: TaskRun) -> str:
@@ -516,6 +516,8 @@ def _presentation_detail(run: TaskRun) -> str:
         return run.user_result[:120] if run.user_result else ""
     if run.failure:
         return run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。"
+    if run.verification and run.verification.status == "not_required" and run.user_result:
+        return run.user_result[:120]
     if run.verification:
         return run.verification.summary
     if run.user_result:

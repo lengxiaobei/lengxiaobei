@@ -540,6 +540,8 @@ def test_generic_local_html_artifact_enters_tool_loop_not_fake_template():
 
     assert result is not None
     assert result.reply == "已生成 2048 小游戏。"
+    assert result.iterations == 2
+    assert result.run_id == "run-2048"
     assert result.tool_calls[0]["name"] == "filesystem_write"
     assert "不属于内置模板" in seen["text"]
     assert "不要把需求降级成通用待办清单" in seen["text"]

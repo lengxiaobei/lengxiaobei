@@ -201,11 +201,49 @@ def test_answered_chat_run_stays_plain_for_frontend():
     assert "no external action" not in str(data)
 
 
+def test_completed_tool_run_presentation_hides_internal_assessment_reason():
+    assessment = {
+        "status": "completed",
+        "productive": True,
+        "reason": "work completed",
+        "evidence": {
+            "tools_used": ["filesystem_read"],
+            "files_read": ["backend/core/commander.py"],
+            "files_changed": [],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    run = task_run_from_assessment(
+        run_id="turn-read-1",
+        session_id="session-1",
+        objective="看下 backend/core/commander.py",
+        kind="local_work",
+        plan_steps=["读取明确路径或文件名，并把内容/摘要直接返回给用户"],
+        assessment=assessment,
+        user_result="读完了，commander.py 是主调度入口。",
+        plan_intent="local_file_read",
+    )
+
+    data = run.to_public_dict()
+
+    assert data["verification"]["status"] == "not_required"
+    assert data["verification"]["summary"] == "这轮不需要额外检查。"
+    assert data["presentation"]["detail"] == "读完了，commander.py 是主调度入口。"
+    assert "work completed" not in str(data["presentation"])
+    assert "tool-backed work completed" not in str(data["presentation"])
+
+
 def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assessment = {
         "status": "completed",
         "productive": True,
-        "reason": "tool-backed work completed with available evidence",
+        "reason": "work completed",
         "evidence": {
             "tools_used": ["filesystem_write", "shell_readonly", "browser_screenshot"],
             "files_read": [],
