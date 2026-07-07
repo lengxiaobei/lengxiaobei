@@ -26,12 +26,6 @@ export function formatChatConnectionFailure(error: unknown, fallback = "请求�
   return `这次没拿到完整结果。${detail} 可以直接重试；连续失败时，把目标缩成一个更小的动作再执行。`;
 }
 
-export type ToolCall = {
-  name: string;
-  args: Record<string, unknown>;
-  result?: Record<string, unknown>;
-};
-
 /** A live tool call streamed from `/api/conversations/stream`. */
 export type StreamingTool = {
   name: string;
@@ -39,38 +33,6 @@ export type StreamingTool = {
   ok: boolean;
   elapsed_ms?: number;
   result_preview?: string;
-};
-
-export type TaskContract = {
-  objective: string;
-  kind: string;
-  capabilities: string[];
-  requires_tools: boolean;
-  artifact_expected: boolean;
-  verification_required: boolean;
-  browser_expected: boolean;
-  acceptance_checks: string[];
-  preferred_tools: string[];
-  reason: string;
-};
-
-export type TaskEvidence = {
-  tools_used: string[];
-  files_read: string[];
-  files_changed: string[];
-  commands_run: string[];
-  web_queries: string[];
-  browser_actions: string[];
-  artifacts: string[];
-  verification: string[];
-  failures: string[];
-};
-
-export type TaskAssessment = {
-  status: string;
-  productive: boolean;
-  reason: string;
-  evidence: TaskEvidence;
 };
 
 export type TaskRunArtifact = {
@@ -130,10 +92,6 @@ export type StreamingState = {
   };
   /** Latest round counter from `turn.iteration`. */
   iteration?: number;
-  /** Inferred execution contract for this turn. */
-  taskContract?: TaskContract;
-  /** Evidence-based task outcome, if emitted before final done. */
-  taskAssessment?: TaskAssessment;
   /** Product-facing task result, emitted once the turn has a verified outcome. */
   taskRun?: TaskRun;
   /** Tools executed so far, in arrival order. */
@@ -145,25 +103,10 @@ export type ChatMessage = {
   role: "user" | "assistant";
   text: string;
   createdAt: number;
-  /** Structured plan from the backend commander. */
-  plan?: {
-    intent: string;
-    tool: string | null;
-    args: Record<string, unknown>;
-    reason: string;
-  };
-  /** Generalized execution contract inferred by the backend. */
-  taskContract?: TaskContract;
-  /** Evidence-based outcome assessment from actual tool observations. */
-  taskAssessment?: TaskAssessment;
   /** User-facing task result; ordinary UI should prefer this over debug fields. */
   taskRun?: TaskRun;
-  /** Tool calls the agent made (from agent loop). */
-  toolCalls?: ToolCall[];
   iterations?: number;
   elapsedMs?: number;
-  /** Trace run ID for linking to the trace page. */
-  runId?: string;
   /**
    * Present ONLY while a turn is streaming.  Cleared on the `done` event.
    * The ChatPage renders these fields progressively; once streaming is
@@ -260,14 +203,9 @@ type ConversationResponse = {
   status: string;
   result: {
     text: string;
-    plan?: ChatMessage["plan"];
-    task_contract?: TaskContract;
-    task_assessment?: TaskAssessment;
     task_run?: TaskRun;
-    tool_calls?: ToolCall[];
     iterations?: number;
     elapsed_ms?: number;
-    run_id?: string;
   };
 };
 
@@ -359,55 +297,16 @@ export function shouldHydrateActiveSession({
   );
 }
 
-function finalizeToolCalls(
-  payloadToolCalls: ToolCall[] | undefined,
-  streamingTools: StreamingTool[] | undefined,
-): ToolCall[] | undefined {
-  const streamed = streamingTools || [];
-  if (!payloadToolCalls) {
-    if (!streamed.length) return undefined;
-    return streamed.map((tool) => streamingToolToCall(tool));
-  }
-
-  return payloadToolCalls.map((call, index) => {
-    if (call.result) return call;
-    const streamedTool = streamed[index] || streamed.find((tool) => tool.name === call.name);
-    return streamedTool
-      ? {
-          ...call,
-          result: {
-            ok: streamedTool.ok,
-            preview: streamedTool.result_preview || "",
-            elapsed_ms: streamedTool.elapsed_ms,
-          },
-        }
-      : {
-          ...call,
-          result: { ok: true, preview: "已执行" },
-        };
-  });
-}
-
-function streamingToolToCall(tool: StreamingTool): ToolCall {
-  return {
-    name: tool.name,
-    args: tool.args_preview ? { preview: tool.args_preview } : {},
-    result: {
-      ok: tool.ok,
-      preview: tool.result_preview || "",
-      elapsed_ms: tool.elapsed_ms,
-    },
-  };
-}
-
 function normalizeLoadedMessage(message: ChatMessage): ChatMessage {
-  if (!message.toolCalls?.length || message.streaming) return message;
-  const toolCalls = message.toolCalls.map((call) => (
-    call.result
-      ? call
-      : { ...call, result: { ok: true, preview: "已执行" } }
-  ));
-  return { ...message, toolCalls };
+  return {
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    createdAt: message.createdAt,
+    taskRun: message.taskRun,
+    iterations: message.iterations,
+    elapsedMs: message.elapsedMs,
+  };
 }
 
 function latestAssistantAfter(messages: ChatMessage[], index: number): ChatMessage | null {
@@ -452,14 +351,9 @@ function messageFromHistory(sessionId: string, message: HistoryMessage, index: n
     // Prefer the backend's stable client_id when present. Fall back to
     // a synthetic id only for rows that pre-date it.
     id: message.client_id || `hist-${sessionId}-${index}`,
-    plan: meta.plan as ChatMessage["plan"] | undefined,
-    taskContract: meta.task_contract as TaskContract | undefined,
-    taskAssessment: meta.task_assessment as TaskAssessment | undefined,
     taskRun: meta.task_run as TaskRun | undefined,
-    toolCalls: Array.isArray(meta.tool_calls) ? meta.tool_calls as ToolCall[] : undefined,
     iterations: typeof meta.iterations === "number" ? meta.iterations : undefined,
     elapsedMs: typeof meta.elapsed_ms === "number" ? meta.elapsed_ms : undefined,
-    runId: typeof meta.run_id === "string" ? meta.run_id : undefined,
   });
 }
 
@@ -573,14 +467,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...m,
               streaming: { ...(m.streaming || { tools: [] }), phase: "start" },
             })),
-          contract: (p) =>
-            patchDraft((m) => ({
-              ...m,
-              streaming: {
-                ...(m.streaming || { tools: [] }),
-                taskContract: p as TaskContract,
-              },
-            })),
           progress: (p) =>
             patchDraft((m) => ({
               ...m,
@@ -624,14 +510,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
                 },
               };
             }),
-          assessment: (p) =>
-            patchDraft((m) => ({
-              ...m,
-              streaming: {
-                ...(m.streaming || { tools: [] }),
-                taskAssessment: p as TaskAssessment,
-              },
-            })),
           task_run: (p) =>
             patchDraft((m) => ({
               ...m,
@@ -649,20 +527,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           },
           done: (p) => {
             const finalText = (p.text as string) || finalTextFromStream || EMPTY_ASSISTANT_REPLY;
-            const hasTaskContract = Object.prototype.hasOwnProperty.call(p, "task_contract");
-            const hasTaskAssessment = Object.prototype.hasOwnProperty.call(p, "task_assessment");
             const hasTaskRun = Object.prototype.hasOwnProperty.call(p, "task_run");
             patchDraft((m) => ({
               ...m,
               text: finalText,
-              plan: (p.plan as ChatMessage["plan"]) ?? m.plan,
-              taskContract: hasTaskContract ? ((p.task_contract as TaskContract | null | undefined) || undefined) : m.streaming?.taskContract ?? m.taskContract,
-              taskAssessment: hasTaskAssessment ? ((p.task_assessment as TaskAssessment | null | undefined) || undefined) : m.streaming?.taskAssessment ?? m.taskAssessment,
               taskRun: hasTaskRun ? ((p.task_run as TaskRun | null | undefined) || undefined) : m.streaming?.taskRun ?? m.taskRun,
-              toolCalls: finalizeToolCalls(p.tool_calls as ToolCall[] | undefined, m.streaming?.tools),
               iterations: (p.iterations as number | undefined) ?? m.streaming?.iteration ?? m.iterations,
               elapsedMs: (p.elapsed_ms as number | undefined) ?? m.elapsedMs,
-              runId: (p.run_id as string | undefined) ?? m.runId,
               streaming: undefined,
             }));
             // Persist the final shape — and clear the draft from local
@@ -727,14 +598,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           patchDraft((m) => ({
             ...m,
             text: res?.text || EMPTY_ASSISTANT_REPLY,
-            plan: res?.plan,
-            taskContract: (res?.task_contract as TaskContract | null | undefined) || undefined,
-            taskAssessment: (res?.task_assessment as TaskAssessment | null | undefined) || undefined,
             taskRun: (res?.task_run as TaskRun | null | undefined) || undefined,
-            toolCalls: res?.tool_calls,
             iterations: res?.iterations,
             elapsedMs: res?.elapsed_ms,
-            runId: res?.run_id,
             streaming: undefined,
           }));
           saveMessagesForSession(get().messages, sessionIdForTurn);
