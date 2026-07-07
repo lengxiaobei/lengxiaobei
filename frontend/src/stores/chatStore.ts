@@ -78,7 +78,6 @@ export type StreamingState = {
   progress?: {
     stage?: string;
     status?: string;
-    intent?: string;
     label?: string;
     detail?: string;
   };
@@ -467,7 +466,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
                 progress: {
                   stage: (p.stage as string) || undefined,
                   status: (p.status as string) || undefined,
-                  intent: (p.intent as string) || undefined,
                   label: (p.label as string) || undefined,
                   detail: (p.detail as string) || undefined,
                 },

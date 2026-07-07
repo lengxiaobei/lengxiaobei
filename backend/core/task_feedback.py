@@ -68,7 +68,6 @@ def emit_task_progress(plan: Any, stage: str, *, status: str = "") -> None:
     emit_stream_event("turn.progress", {
         "stage": stage,
         "status": status,
-        "intent": plan.intent,
         "label": label,
         "detail": task_progress_detail(plan),
     })
@@ -106,7 +105,7 @@ def task_progress_detail(plan: Any) -> str:
         value = str(args.get(key) or "").strip()
         if value:
             return value[:120]
-    return (plan.reason or plan.intent or "处理中")[:120]
+    return (plan.reason or "处理中")[:120]
 
 
 def compact_general_task_reply(

@@ -317,6 +317,16 @@ def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
     assert "_should_stream_task_progress" in source
 
 
+def test_task_progress_events_do_not_expose_plan_intent():
+    source = _read("backend/core/task_feedback.py")
+    store = _read("frontend/src/stores/chatStore.ts")
+
+    assert '"intent": plan.intent' not in source
+    assert "plan.intent or" not in source
+    assert "intent?: string" not in store
+    assert "p.intent" not in store
+
+
 def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
     source = _read("backend/memory/sqlite_backend.py")
 

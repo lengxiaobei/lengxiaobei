@@ -75,6 +75,9 @@ in the product tree.
 - Redacted `turn.tool` SSE payloads to a boolean completed-step signal and
   changed chat streaming state to store only `completedSteps`, not tool names,
   arguments, timings, or result previews.
+- Removed plan intent from `turn.progress` payloads and frontend streaming
+  state. Progress events now carry only stage, status, label, and user-facing
+  detail.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

@@ -357,6 +357,7 @@ def test_direct_task_emits_user_visible_progress_events():
     assert result["task_assessment"]["status"] == "completed"
     assert [item["stage"] for item in progress] == ["planned", "executing", "verifying", "done"]
     assert progress[1]["label"] == "正在操作浏览器"
+    assert all("intent" not in item for item in progress)
     assert progress[-1]["label"] == "已完成"
     assert progress[-1]["status"] == "completed"
 
