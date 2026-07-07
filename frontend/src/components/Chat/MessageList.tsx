@@ -137,8 +137,7 @@ function MessageBubble({
   const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
-  const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
-  const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
+  const isLong = renderText.length > COLLAPSE_THRESHOLD;
   const delivery = message.role === "assistant" ? buildTaskDelivery(message) : null;
   const codeChange = message.role === "assistant" && !delivery ? buildTaskCodeChange(message) : null;
   const research = message.role === "assistant" && !delivery && !codeChange ? buildTaskResearch(message) : null;
@@ -488,19 +487,6 @@ function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
 
 function isInlineAnswerIntent(intent?: string): boolean {
   return intent === "fast_research";
-}
-
-function isCompactTaskReply(intent?: string): boolean {
-  return intent === "fast_research"
-    || intent === "project_check"
-    || intent === "local_html_artifact"
-    || intent === "local_markdown_artifact"
-    || intent === "code_engineer_task"
-    || intent === "split_small_task"
-    || intent === "verify_previous_task"
-    || intent === "open_recent_artifact"
-    || intent === "install_recent_artifact"
-    || intent === "remove_recent_artifact";
 }
 
 // ── Queued message row ────────────────────────────────────────────
