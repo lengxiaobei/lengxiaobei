@@ -715,12 +715,13 @@ def _tokenize(text: str) -> list[str]:
 def _score(msg_tokens: Iterable[str], skill: Skill) -> float:
     """Count token overlaps + small bonus for tag exact-match."""
     score = 0.0
+    haystack_tokens = set(_tokenize(skill.haystack))
     tag_set = {t.lower() for t in skill.tags}
     for tok in msg_tokens:
         if not tok or len(tok) < 2:
             continue
         lower = tok.lower()
-        if lower in skill.haystack:
+        if lower in haystack_tokens:
             score += 1.0
         if lower in tag_set:
             score += 0.5  # tags are intentional, slightly more authoritative

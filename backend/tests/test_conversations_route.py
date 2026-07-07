@@ -166,6 +166,7 @@ def test_assistant_metadata_compacts_raw_tool_payloads():
     }, parent_user_id="u-1")
 
     assert meta["parent_user_id"] == "u-1"
+    assert "skill_hits" not in meta
     assert meta["tool_calls"][0]["name"] == "web_fetch"
     assert meta["tool_calls"][0]["args"]["url"] == "https://example.com/feed.xml"
     assert len(meta["tool_calls"][0]["result"]["preview"]) <= 240

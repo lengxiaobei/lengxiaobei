@@ -135,3 +135,4 @@ def test_main_json_prints_structured_result(monkeypatch, capsys) -> None:
     assert payload["text"] == "收到：你好"
     assert payload["plan"]["intent"] == "chat"
     assert payload["tool_calls"] == []
+    assert "skill_hits" not in payload

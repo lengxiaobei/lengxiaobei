@@ -17,6 +17,7 @@ def test_public_turn_result_keeps_plain_chat_plain() -> None:
         "task_assessment": None,
         "task_run": None,
         "iterations": 1,
+        "skill_hits": ["weather"],
     })
 
     assert result["text"] == "在，我听着。"
@@ -25,6 +26,7 @@ def test_public_turn_result_keeps_plain_chat_plain() -> None:
     assert result["task_assessment"] is None
     assert result["task_run"] is None
     assert result["tool_calls"] == []
+    assert "skill_hits" not in result
     assert task_metadata_is_hidden(result) is True
 
 

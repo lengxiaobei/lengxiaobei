@@ -86,7 +86,6 @@ def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> 
         "iterations": public.get("iterations"),
         "elapsed_ms": public.get("elapsed_ms"),
         "run_id": public.get("run_id"),
-        "skill_hits": public.get("skill_hits") or [],
     }
 
 

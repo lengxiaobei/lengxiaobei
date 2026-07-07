@@ -265,7 +265,6 @@ type ConversationResponse = {
     iterations?: number;
     elapsed_ms?: number;
     run_id?: string;
-    skill_hits?: string[];
   };
 };
 

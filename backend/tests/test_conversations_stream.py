@@ -229,7 +229,7 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     assert done_payload["text"] == "the answer"
     assert done_payload["iterations"] == 1
     assert done_payload["run_id"] == "run-xyz"
-    assert done_payload["skill_hits"] == ["weather"]
+    assert "skill_hits" not in done_payload
     assert done_payload["plan"]["intent"] == "chat"
 
 

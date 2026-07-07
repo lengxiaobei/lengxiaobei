@@ -45,7 +45,6 @@ def public_turn_result(
         "iterations": result.get("iterations", 0),
         "elapsed_ms": result.get("elapsed_ms", 0),
         "run_id": result.get("run_id", ""),
-        "skill_hits": result.get("skill_hits") or [],
     }
 
 

@@ -161,6 +161,22 @@ def test_match_returns_empty_for_no_overlap(tmp_path):
     assert lib.match("帮我写一首诗") == []
 
 
+def test_match_does_not_substring_match_short_ascii_tokens(tmp_path):
+    fm = [
+        "---",
+        "name: weather",
+        "description: 查询天气 / weather lookup",
+        "tags: [weather, daily]",
+        "---",
+        "",
+    ]
+    (tmp_path / "weather").mkdir()
+    (tmp_path / "weather" / "SKILL.md").write_text("\n".join(fm) + "# w\n")
+    lib = SkillLibrary(tmp_path)
+
+    assert lib.match("帮我查今天最新的 AI 资讯") == []
+
+
 def test_match_respects_top_k(tmp_path):
     _write_skill(tmp_path, "a", tags=["common"])
     _write_skill(tmp_path, "b", tags=["common"])

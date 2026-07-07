@@ -77,6 +77,20 @@ def test_match_uses_real_keyword_first(tmp_path):
     assert hits[0].name == "weather"
 
 
+def test_ai_news_query_does_not_match_weather_skill(tmp_path):
+    real_root = (
+        __import__("pathlib").Path(__file__).parent.parent.parent
+        / "data" / "skills"
+    )
+    lib = SkillLibrary(real_root)
+    lib.reload()
+
+    hits = lib.match("帮我查今天最新的 AI 资讯，挑 5 条值得关注的")
+    names = [s.name for s in hits]
+
+    assert "weather" not in names
+
+
 def test_match_fallback_skipped_when_already_in_results(tmp_path):
     """If the user query happens to mention a tag from the fallback
     skill (e.g. 'plan this for me'), the fallback is matched normally
