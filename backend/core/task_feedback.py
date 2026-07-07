@@ -133,11 +133,12 @@ def compact_general_task_reply(
         or "这轮任务"
     )
     brief_answer_requested = _brief_answer_requested(objective)
+    record_requested = _processing_record_requested(objective)
     if plan.intent == "general_task" and _is_user_facing_general_task_reply(user_reply):
         if brief_answer_requested:
             return user_reply
         lines = [user_reply]
-        if evidence_lines and "处理记录：" not in user_reply:
+        if record_requested and evidence_lines and "处理记录：" not in user_reply:
             lines.append("")
             lines.append("处理记录：")
             lines.extend(evidence_lines)
@@ -152,7 +153,7 @@ def compact_general_task_reply(
         if brief_answer_requested:
             return source_file_answer
         lines = [source_file_answer]
-        if evidence_lines:
+        if record_requested and evidence_lines:
             lines.append("")
             lines.append("处理记录：")
             lines.extend(evidence_lines)
@@ -205,6 +206,20 @@ def _brief_answer_requested(objective: str) -> bool:
         "不用解释", "不要解释",
     )) or any(marker in lowered for marker in (
         "just give", "only give", "one sentence", "no explanation",
+    ))
+
+
+def _processing_record_requested(objective: str) -> bool:
+    text = objective or ""
+    lowered = text.lower()
+    compact = "".join(lowered.split())
+    return any(marker in compact for marker in (
+        "处理记录", "执行记录", "操作记录", "调用记录", "工具记录",
+        "展开记录", "列出记录", "带上记录", "保留记录",
+        "证据链", "执行细节", "调用细节", "详细过程",
+    )) or any(marker in lowered for marker in (
+        "show evidence", "include evidence", "show tool log", "include tool log",
+        "execution details", "detailed steps",
     ))
 
 

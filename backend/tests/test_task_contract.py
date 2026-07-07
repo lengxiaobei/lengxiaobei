@@ -476,6 +476,25 @@ def test_general_task_preserves_substantive_answer_after_tools():
     assert "backend/core/prompting.py" in result["text"]
     assert "下一步应该先把普通聊天" in result["text"]
     assert "处理完了：" not in result["text"]
+    assert "处理记录：" not in result["text"]
+    assert "运行：pwd" not in result["text"]
+
+
+def test_general_task_includes_processing_record_only_when_requested():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return '<tool name="shell_readonly">\n{"command": "pwd"}\n</tool>'
+        return "最可能的源头文件是 backend/core/prompting.py。普通聊天应该避开执行流程模板。"
+
+    cmd = _make_commander(llm_completer=fake_llm)
+
+    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件，带上处理记录"))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert "backend/core/prompting.py" in result["text"]
     assert "处理记录：" in result["text"]
     assert "运行：pwd" in result["text"]
 
