@@ -254,38 +254,8 @@ def _latest_local_artifact_context(history: list[dict[str, Any]]) -> dict[str, A
             continue
         meta = message.get("metadata") if isinstance(message.get("metadata"), dict) else {}
         task_run_context = _local_artifact_context_from_task_run(meta.get("task_run"))
-        plan = meta.get("plan") if isinstance(meta.get("plan"), dict) else {}
-        intent = str(plan.get("intent") or "")
-        args = plan.get("args") if isinstance(plan.get("args"), dict) else {}
         if task_run_context:
-            if args.get("title"):
-                task_run_context["title"] = str(args.get("title") or "").strip()
-            if args.get("kind"):
-                task_run_context["kind"] = str(args.get("kind") or "generic").strip()
-            task_run_context["open_after_create"] = bool(args.get("open_after_create"))
             return task_run_context
-        if intent not in {"local_html_artifact", "local_markdown_artifact", "install_recent_artifact"}:
-            continue
-        path = str(args.get("path") or "").strip()
-        if not path:
-            path = _artifact_path_from_tool_calls(meta.get("tool_calls"))
-        if not path or not path.lower().endswith((".html", ".htm", ".md", ".markdown")):
-            continue
-        title = str(args.get("title") or "").strip()
-        if not title:
-            parts = path.replace("\\", "/").split("/")
-            title = parts[-2] if len(parts) >= 2 else "冷小北小工具"
-        launcher_path = str(args.get("launcher_path") or "").strip()
-        if not launcher_path:
-            launcher_path = _launcher_path_from_tool_calls(meta.get("tool_calls"))
-        return {
-            "intent": intent if intent != "install_recent_artifact" else "local_html_artifact",
-            "title": title,
-            "kind": str(args.get("kind") or "generic"),
-            "path": path,
-            "launcher_path": launcher_path,
-            "open_after_create": bool(args.get("open_after_create")),
-        }
     return None
 
 
@@ -360,37 +330,6 @@ def _artifact_kind_from_path(path: str) -> str:
 def _is_launcher_path(path: str) -> bool:
     lower = path.replace("\\", "/").lower()
     return lower.endswith(".command") or lower.endswith(".app") or ".app/" in lower
-
-
-def _artifact_path_from_tool_calls(tool_calls: Any) -> str:
-    if not isinstance(tool_calls, list):
-        return ""
-    for call in tool_calls:
-        if not isinstance(call, dict):
-            continue
-        name = str(call.get("name") or "")
-        args = call.get("args") if isinstance(call.get("args"), dict) else {}
-        if name == "filesystem_write":
-            path = str(args.get("path") or "").strip()
-            if path:
-                return path
-    return ""
-
-
-def _launcher_path_from_tool_calls(tool_calls: Any) -> str:
-    if not isinstance(tool_calls, list):
-        return ""
-    for call in tool_calls:
-        if not isinstance(call, dict):
-            continue
-        name = str(call.get("name") or "")
-        args = call.get("args") if isinstance(call.get("args"), dict) else {}
-        if name != "filesystem_write":
-            continue
-        path = str(args.get("path") or "").strip()
-        if _is_launcher_path(path):
-            return path
-    return ""
 
 
 @router.post("")
