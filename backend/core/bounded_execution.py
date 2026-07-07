@@ -7,6 +7,7 @@ multi-turn LLM loop.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +31,9 @@ from backend.core.local_artifacts import (
 from backend.core.project_checks import run_project_check
 from backend.core import response_formatting as reply_formatter
 
+ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
+RunLlmLoop = Callable[..., Awaitable[Any]]
+
 
 @dataclass(frozen=True)
 class BoundedExecutionResult:
@@ -42,11 +46,12 @@ class BoundedExecutionResult:
 
 
 async def run_bounded_plan(
-    runner: Any,
     *,
     text: str,
     plan: TaskPlan,
     session_context: str,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
 ) -> BoundedExecutionResult | None:
     """Run a non-LLM-loop plan, or return ``None`` when the LLM loop should run."""
 
@@ -61,7 +66,7 @@ async def run_bounded_plan(
         direct = await run_direct_turn(
             plan=plan,
             user_text=text,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
         )
         return BoundedExecutionResult(
             reply=direct.reply,
@@ -78,60 +83,60 @@ async def run_bounded_plan(
         reply, tool_calls, tool_obs = await run_local_html_artifact(
             text,
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "local_markdown_artifact":
         reply, tool_calls, tool_obs = await run_local_markdown_artifact(
             text,
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "open_recent_artifact":
         reply, tool_calls, tool_obs = await run_open_recent_artifact(
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "install_recent_artifact":
         reply, tool_calls, tool_obs = await run_install_recent_artifact(
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "remove_recent_artifact":
         reply, tool_calls, tool_obs = await run_remove_recent_artifact(
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "project_check":
-        reply, tool_calls, tool_obs = await run_project_check(plan, runner._execute_tool)  # noqa: SLF001
+        reply, tool_calls, tool_obs = await run_project_check(plan, execute_tool)
     elif plan.intent == "code_engineer_task":
         reply, tool_calls, tool_obs = await run_code_engineer_task(
             text,
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
         )
     elif plan.intent == "split_small_task":
         reply, tool_calls, tool_obs = await run_split_small_task(
             text,
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
-            run_llm_loop=runner._run_llm_loop,  # noqa: SLF001
+            run_llm_loop=run_llm_loop,
         )
     elif plan.intent == "verify_previous_task":
         reply, tool_calls, tool_obs = await run_verify_previous_task(
             plan.args,
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
         )
     elif plan.intent == "fast_research":
         reply, tool_calls, tool_obs = await run_fast_research(
             str(plan.args.get("query") or text),
-            execute_tool=runner._execute_tool,  # noqa: SLF001
+            execute_tool=execute_tool,
             unwrap_tool_payload=reply_formatter.unwrap_tool_payload,
             extract_web_search_items=reply_formatter.extract_web_search_items,
             synthesize_answer=reply_formatter.synthesize_answer_from_tool_observations,

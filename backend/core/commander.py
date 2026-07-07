@@ -181,10 +181,11 @@ class Commander:
         if stream_task_metadata:
             task_feedback.emit_task_progress(plan, "executing")
         bounded = await run_bounded_plan(
-            self,
             text=text,
             plan=plan,
             session_context=session_context,
+            execute_tool=self._execute_tool,
+            run_llm_loop=self._run_llm_loop,
         )
         if bounded is not None:
             reply = bounded.reply

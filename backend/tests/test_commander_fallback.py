@@ -432,10 +432,7 @@ def test_gateway_restart_request_is_deterministic():
     assert "/home/xpz" not in reply
 
 
-def test_bounded_deterministic_intent_does_not_call_commander_private_dispatch():
-    class RunnerWithoutDeterministicDispatch:
-        pass
-
+def test_bounded_deterministic_intent_does_not_need_commander_object():
     plan = TaskPlan(
         "gateway_restart",
         None,
@@ -443,17 +440,62 @@ def test_bounded_deterministic_intent_does_not_call_commander_private_dispatch()
         "用户要求重启 lengxiaobei 后端网关",
     )
 
+    async def unused_execute_tool(name, args):
+        raise AssertionError("deterministic intent should not call tools")
+
+    async def unused_llm_loop(*args, **kwargs):
+        raise AssertionError("deterministic intent should not enter LLM loop")
+
     result = asyncio.run(run_bounded_plan(
-        RunnerWithoutDeterministicDispatch(),
         text="重启下网关",
         plan=plan,
         session_context="",
+        execute_tool=unused_execute_tool,
+        run_llm_loop=unused_llm_loop,
     ))
 
     assert result is not None
     assert "Web 网关进程" in result.reply
     assert result.tool_calls == []
     assert result.tool_observations == []
+
+
+def test_bounded_direct_turn_uses_injected_tool_executor():
+    calls = []
+
+    async def execute_tool(name, args):
+        calls.append((name, args))
+        return {
+            "ok": True,
+            "result": {
+                "returncode": 0,
+                "stdout": "hello\n",
+                "stderr": "",
+            },
+        }
+
+    async def unused_llm_loop(*args, **kwargs):
+        raise AssertionError("direct turn should not enter LLM loop")
+
+    plan = TaskPlan(
+        "direct_shell",
+        "shell_readonly",
+        {"command": "echo hello", "timeout": 30},
+        "用户明确要求运行本地命令",
+    )
+
+    result = asyncio.run(run_bounded_plan(
+        text="运行 echo hello",
+        plan=plan,
+        session_context="",
+        execute_tool=execute_tool,
+        run_llm_loop=unused_llm_loop,
+    ))
+
+    assert result is not None
+    assert calls == [("shell_readonly", {"command": "echo hello", "timeout": 30})]
+    assert "跑完了" in result.reply
+    assert result.tool_calls[0]["name"] == "shell_readonly"
 
 
 def test_tool_call_markup_is_not_exposed():
