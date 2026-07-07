@@ -247,7 +247,7 @@ function formatMemoryKind(value: string | undefined): string {
     memory: "记忆",
     profile: "个人偏好",
     task: "任务",
-    tool: "工具记录",
+    tool: "操作记录",
     document: "文档",
   };
   return labels[key] || "记忆";
@@ -317,7 +317,7 @@ function formatChannel(channel: string): string {
   const labels: Record<string, string> = {
     web: "对话",
     desktop: "桌面",
-    api: "其他入口",
+    api: "其他对话",
   };
   return labels[channel] || "历史对话";
 }

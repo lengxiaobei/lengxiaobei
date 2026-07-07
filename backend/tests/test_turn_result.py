@@ -49,5 +49,6 @@ def test_public_turn_result_uses_adapter_default_text() -> None:
     result = public_turn_result({})
 
     assert result["text"] == EMPTY_ASSISTANT_REPLY
-    assert "没产出可用回复" in result["text"]
+    assert "没拿到可用回复" in result["text"]
+    assert "这轮" not in result["text"]
     assert "假装完成" not in result["text"]

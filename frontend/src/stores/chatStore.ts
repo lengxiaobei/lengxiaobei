@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { apiJson, streamSse, ApiError } from "../api/client";
 import { recordFailureFeedback } from "../api/failureFeedback";
 
-const EMPTY_ASSISTANT_REPLY = "这轮没产出可用回复。可以重试一次，或把目标拆成一个能直接执行的小动作。";
+const EMPTY_ASSISTANT_REPLY = "我这次没拿到可用回复。可以直接重试；如果还不行，就把目标缩成一个更小的动作。";
 
 export function formatChatConnectionFailure(error: unknown, fallback = "请求失败"): string {
   const raw = error instanceof Error
@@ -15,15 +15,15 @@ export function formatChatConnectionFailure(error: unknown, fallback = "请求�
   if (error instanceof ApiError && error.status === 404) {
     detail = "当前对话入口不可用，可能需要刷新页面后重试。";
   } else if (error instanceof ApiError && error.status >= 500) {
-    detail = "本地执行服务这轮没有稳定返回，我已经停止等待。";
+    detail = "本地执行服务没有稳定返回，我已经停止等待。";
   } else if (/\b(?:api|http|status)?\s*5\d{2}\b|internal server error|bad gateway|service unavailable|gateway timeout/i.test(text)) {
-    detail = "本地执行服务这轮没有稳定返回，我已经停止等待。";
+    detail = "本地执行服务没有稳定返回，我已经停止等待。";
   } else if (/stream truncated|no done event|SSE response has no body|stream error/i.test(text)) {
     detail = "这次回复中途断开，我已经停止等待。";
   } else if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
     detail = "本地服务暂时没连上，我已经停止等待。";
   }
-  return `这轮没拿到完整结果。${detail} 可以直接重试；如果连续失败，就把目标拆成一个更小的动作再执行。`;
+  return `这次没拿到完整结果。${detail} 可以直接重试；连续失败时，把目标缩成一个更小的动作再执行。`;
 }
 
 export type ToolCall = {
