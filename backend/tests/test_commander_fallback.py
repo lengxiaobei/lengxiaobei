@@ -882,6 +882,18 @@ def test_scaffold_sections_are_not_exposed():
     assert "https://example.com" not in reply
 
 
+def test_sparse_analysis_reply_stays_on_provided_material():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "真要 traceback 至少得有行号。把完整的报错贴出来。",
+        "看看这个报错：\nTraceback: boom",
+    )
+
+    assert "Traceback: boom" in reply
+    assert "完整的报错" not in reply
+
+
 def test_pushy_followup_is_removed_for_plain_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
@@ -963,6 +975,21 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
 
     assert throw_work_tail == "以后就这么用。"
     assert "扔活儿过来" not in throw_work_tail
+
+    handoff_tail = commander._sanitize_assistant_reply(
+        "明白，之前 main 项目不能用这个前提我记下了。现在想从哪儿接着干？",
+        "main项目之前都不能用，明白吗",
+    )
+
+    assert "从哪儿接着干" not in handoff_tail
+
+    source_tail = commander._sanitize_assistant_reply(
+        "先复现，再下手。\n\n你手里要是正在卡的事，直接说现象，我来追源头。",
+        "别打补丁了有问题找源头",
+    )
+
+    assert "先复现" in source_tail
+    assert "直接说现象" not in source_tail
 
     continue_tail = commander._sanitize_assistant_reply(
         "你说得对，普通聊天确实不该摊证据。\n\n查资料时才需要来源。\n\n继续，",
