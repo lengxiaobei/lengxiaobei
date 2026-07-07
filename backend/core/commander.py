@@ -313,7 +313,7 @@ class Commander:
         status = str(getattr(assessment, "status", "") or "")
         if plan.intent in DETERMINISTIC_INTENTS:
             return False
-        if contract.kind == "chat" and status == "answered":
+        if plan.intent == "chat" and contract.kind == "chat":
             return False
         return True
 
@@ -439,6 +439,30 @@ class Commander:
 
             # Parse tool calls
             tool_calls = self._parse_tool_calls(llm_response)
+
+            if tool_calls and self._should_keep_turn_text_only(task_contract):
+                text_only = self._strip_tool_tags(llm_response).strip()
+                if (
+                    not getattr(state, "_plain_turn_tool_warned", False)
+                    and (
+                        not text_only
+                        or self._looks_like_unfulfilled_intent(text_only)
+                        or self._looks_like_deferred_tool_offer(text_only)
+                    )
+                ):
+                    state._plain_turn_tool_warned = True
+                    if text_only:
+                        state.conversation.append({"role": "assistant", "content": text_only})
+                    state.conversation.append({
+                        "role": "user",
+                        "content": (
+                            "这轮是普通聊天/回复评价，不需要工具。"
+                            f"请直接回答用户原话：{text[:500]}"
+                        ),
+                    })
+                    continue
+                state.final_reply = text_only or "这句不用查工具，我直接回应：你说得对，刚才回复偏了。"
+                break
 
             # ── General_task force-text-only gate ────────────────────
             # When ONLY the fallback skill is in play, the model
@@ -663,6 +687,14 @@ class Commander:
     @staticmethod
     def _should_force_text_only(matched_skills: list, user_text: str = "") -> bool:
         return loop_guardrails.should_force_text_only(matched_skills, user_text)
+
+    @staticmethod
+    def _should_keep_turn_text_only(task_contract: TaskContract | None) -> bool:
+        return bool(
+            task_contract
+            and not task_contract.requires_tools
+            and task_contract.kind in {"chat", "analysis"}
+        )
 
     @staticmethod
     def _is_action_verb_phrase(text: str) -> bool:

@@ -245,6 +245,30 @@ def test_handle_message_reply_quality_feedback_stays_plain():
     assert result["task_run"] is None
 
 
+def test_plain_reply_review_blocks_tool_calls_even_if_model_tries():
+    calls = {"count": 0}
+
+    async def _mock_llm(prompt="", system="", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return (
+                "我先查一下天气。\n"
+                '<tool name="shell_readonly">{"command":"curl wttr.in/Beijing"}</tool>'
+            )
+        return "刚才的问题是：我把你对回复质量的反馈误当成了外部查询。"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
+    result = asyncio.run(cmd.handle_message("看看你这回复哪里不对"))
+
+    assert calls["count"] == 2
+    assert result["plan"]["intent"] == "chat"
+    assert "误当成了外部查询" in result["text"]
+    assert result["tool_calls"] == []
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
+
+
 def test_handle_message_memory_search_enters_llm_loop():
     """Memory search enters the LLM loop — the model decides to use memory_search tool."""
     async def _mock_llm(prompt="", system="", history=None):
