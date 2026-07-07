@@ -213,7 +213,7 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   lines.push("要求：");
   lines.push("- 不要写长报告。");
   lines.push("- 只选一个最小动作执行。");
-  lines.push("- 必须留下执行记录：改了什么/查了什么/跑了什么。");
+  lines.push("- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。");
   lines.push("- 如果还是不能执行，直接说阻塞点。");
   return lines.join("\n");
 }
