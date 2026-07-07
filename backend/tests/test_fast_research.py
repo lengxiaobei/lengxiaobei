@@ -12,6 +12,7 @@ from backend.core.fast_research import (
     ai_news_topic,
     extract_feed_items,
     format_fast_news_reply,
+    is_duplicate_news_item,
     is_ai_relevant_news_item,
     news_impact_line,
     parse_feed,
@@ -214,6 +215,59 @@ def test_fast_news_reply_relaxes_source_limit_when_feeds_can_fill_five():
     assert reply.count("影响：") == 5
 
 
+def test_fast_news_reply_dedupes_same_story_across_sources():
+    feed_items = [
+        {
+            "title": "Claude Cowork expands to mobile and web",
+            "url": "https://example.com/tc-claude-cowork",
+            "published": date.today().isoformat(),
+            "snippet": "Claude assistant product update for workflow.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Anthropic is launching Claude Cowork on mobile and web",
+            "url": "https://example.com/verge-claude-cowork",
+            "published": date.today().isoformat(),
+            "snippet": "Anthropic Claude assistant arrives for mobile and web.",
+            "source": "The Verge",
+        },
+        {
+            "title": "Savi protects users from AI scams",
+            "url": "https://example.com/savi-ai-scams",
+            "published": date.today().isoformat(),
+            "snippet": "AI scam protection app.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Solos debuts lighter AI smart glasses",
+            "url": "https://example.com/solos-ai-glasses",
+            "published": date.today().isoformat(),
+            "snippet": "AI smart glasses hardware update.",
+            "source": "The Verge",
+        },
+        {
+            "title": "Nvidia announces new AI infrastructure system",
+            "url": "https://example.com/nvidia-ai-system",
+            "published": date.today().isoformat(),
+            "snippet": "AI data center hardware infrastructure.",
+            "source": "AI News",
+        },
+        {
+            "title": "Mistral launches enterprise AI agent platform",
+            "url": "https://example.com/mistral-agent",
+            "published": date.today().isoformat(),
+            "snippet": "AI agent workflow platform.",
+            "source": "AI News",
+        },
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新 AI 资讯", feed_items, [])
+
+    assert is_duplicate_news_item(feed_items[0], feed_items[1]) is True
+    assert reply.count("Claude Cowork") == 1
+    assert reply.count("影响：") == 5
+
+
 def test_fast_news_today_query_prioritizes_today_items_and_discloses_backfill():
     today = date.today()
     yesterday = today - timedelta(days=1)
@@ -328,6 +382,30 @@ def test_fast_news_generic_impact_hides_raw_snippet():
 
     assert '"Group project' not in impact
     assert "AI 内容生产" in impact
+
+
+def test_fast_news_generic_impact_still_gives_a_judgment():
+    impact = news_impact_line({
+        "title": "Obscure AI product update",
+        "snippet": "A company announced an AI feature expansion.",
+    })
+
+    assert "真实工作成本" in impact
+    assert "点开原报道" not in impact
+    assert "再判断" not in impact
+
+
+def test_claude_cowork_news_is_workflow_agent_signal():
+    impact = news_impact_line({
+        "title": "Claude Cowork expands to mobile and web",
+        "snippet": "Anthropic assistant product update for work.",
+    })
+
+    assert "可执行 Agent" in impact
+    assert ai_news_topic({
+        "title": "Claude Cowork expands to mobile and web",
+        "snippet": "Anthropic assistant product update for work.",
+    }) == "agent"
 
 
 def test_fast_news_impact_classifies_real_ai_news_topics():

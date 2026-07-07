@@ -226,6 +226,8 @@ def format_fast_news_reply(
         for item in items:
             if not is_ai_relevant_news_item(item):
                 continue
+            if any(is_duplicate_news_item(item, selected) for selected in selected_items):
+                continue
             key = item.get("url") or item.get("title") or ""
             if key and key in selected_keys:
                 continue
@@ -237,6 +239,8 @@ def format_fast_news_reply(
     if len(selected_items) < 5:
         supplemental_items = news_items_from_search_results(search_items or [])
         for item in supplemental_items:
+            if any(is_duplicate_news_item(item, selected) for selected in selected_items):
+                continue
             key = item.get("url") or item.get("title") or ""
             if key and key in selected_keys:
                 continue
@@ -356,7 +360,7 @@ def news_impact_line(item: dict[str, str]) -> str:
         return "AI 正在从聊天框走向可执行 Agent，浏览器、代码和工作流入口会变成下一轮竞争焦点。"
     if topic == "content":
         return "品牌和媒体会继续试 AI 内容生产，但用户反感点也会更清楚，创意质量比“用了 AI”更重要。"
-    return "这条属于 AI 相关趋势信号，价值取决于落地细节；需要点开原报道后再判断优先级。"
+    return "这是 AI 从模型能力走向具体产品场景的信号，重点看它能否降低真实工作成本，而不是只增加一个聊天入口。"
 
 
 def ai_news_topic(item: dict[str, str]) -> str:
@@ -388,7 +392,8 @@ def ai_news_topic(item: dict[str, str]) -> str:
         return "funding"
     if any(token in text for token in (
         "agent", "agents", "browser", "workflow", "vercel", "copilot",
-        "code", "coding", "智能体", "代理", "工作流", "浏览器",
+        "code", "coding", "claude", "cowork", "assistant", "mobile", "web",
+        "智能体", "代理", "工作流", "浏览器", "助手",
     )):
         return "agent"
     if any(token in text for token in (
@@ -512,6 +517,8 @@ def select_diverse_feed_items(
         key = item.get("url") or item.get("title") or str(len(seen))
         if key in seen:
             continue
+        if any(is_duplicate_news_item(item, selected_item) for selected_item in selected):
+            continue
         if counts.get(source, 0) >= per_source:
             continue
         selected.append(item)
@@ -520,3 +527,32 @@ def select_diverse_feed_items(
         if len(selected) >= limit:
             return selected
     return selected
+
+
+def is_duplicate_news_item(left: dict[str, str], right: dict[str, str]) -> bool:
+    """Detect the same story syndicated with different headlines/sources."""
+    left_url = str(left.get("url") or "").strip().lower()
+    right_url = str(right.get("url") or "").strip().lower()
+    if left_url and right_url and left_url == right_url:
+        return True
+    left_tokens = significant_news_title_tokens(left.get("title") or "")
+    right_tokens = significant_news_title_tokens(right.get("title") or "")
+    if not left_tokens or not right_tokens:
+        return False
+    overlap = len(left_tokens & right_tokens)
+    smaller = min(len(left_tokens), len(right_tokens))
+    return smaller >= 3 and overlap / smaller >= 0.65
+
+
+def significant_news_title_tokens(title: str) -> set[str]:
+    stopwords = {
+        "the", "a", "an", "is", "are", "to", "on", "in", "for", "of", "and",
+        "new", "latest", "launching", "launches", "expands", "update", "updates",
+        "news", "story", "stories", "concrete",
+    }
+    tokens = {
+        token
+        for token in re.findall(r"[a-z0-9]+", (title or "").lower())
+        if len(token) > 2 and token not in stopwords
+    }
+    return tokens
