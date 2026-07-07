@@ -134,9 +134,8 @@ function MessageBubble({
   const sending = useChatStore((s) => s.sending);
 
   const plainAnswerRun = message.role === "assistant" && isPlainAnswerRun(message.taskRun);
-  const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
-  const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
+  const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message);
   const isLong = renderText.length > COLLAPSE_THRESHOLD;
   const delivery = message.role === "assistant" ? buildTaskDelivery(message) : null;
   const codeChange = message.role === "assistant" && !delivery ? buildTaskCodeChange(message) : null;
@@ -230,7 +229,7 @@ function MessageBubble({
           <>
             <AssistantMetaBadges
               message={message}
-              suppressTaskStatus={hasUserFacingGeneralTaskReply || inlineAnswerIntent}
+              suppressTaskStatus={hasUserFacingGeneralTaskReply}
             />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -483,10 +482,6 @@ function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
   if (compact.startsWith("这轮已经动手，但还没形成可用结论")) return false;
   if (compact.startsWith("已执行，待检查") && !/[`/][^`，。；\s]+/.test(text)) return false;
   return true;
-}
-
-function isInlineAnswerIntent(intent?: string): boolean {
-  return intent === "fast_research";
 }
 
 // ── Queued message row ────────────────────────────────────────────
