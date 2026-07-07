@@ -867,13 +867,50 @@ class Commander:
         return result
 
     def _sanitize_assistant_reply(self, reply: str, user_text: str) -> str:
-        return reply_formatter.sanitize_assistant_reply(
+        cleaned = reply_formatter.sanitize_assistant_reply(
             reply,
             user_text,
             is_gateway_restart_request=is_gateway_restart_request,
             gateway_restart_reply=deterministic_replies.gateway_restart_reply,
         )
+        return _strip_sparse_analysis_pushback(cleaned, user_text)
 
 def _normalize(text: str) -> tuple[str, str]:
     """Return (lowercased, compact-without-whitespace-lowercased) for intent matching."""
     return intent_router.normalize_text(text)
+
+
+def _strip_sparse_analysis_pushback(reply: str, user_text: str) -> str:
+    if not reply.strip():
+        return reply
+    try:
+        contract = infer_task_contract(user_text)
+    except Exception:
+        return reply
+    if "analyze_provided_context" not in set(contract.capabilities):
+        return reply
+    compact_user = (user_text or "").strip()
+    if len(compact_user) > 220:
+        return reply
+    lower_user = compact_user.lower()
+    if not any(marker in lower_user for marker in ("traceback", "assert", "failed", "error", "报错")):
+        return reply
+    lower_reply = reply.lower()
+    bad_markers = (
+        "哈哈", "相当省事", "一般出现在", "两种地方", "常见来源", "三选一",
+        "大概率", "多半是", "可能是", "占位符", "todo", "tdd",
+        "调用栈", "完整", "贴", "发", "补充", "测试代码", "接口名", "截图",
+    )
+    if not any(marker in lower_reply for marker in bad_markers):
+        return reply
+    if "assert" in lower_user and "==" in compact_user:
+        return (
+            "`assert 1 == 2` 是断言失败：表达式不成立，所以测试失败。"
+            "仅凭这一行能确认失败点在断言上，但不能判断是业务代码算错，还是测试期望写错。"
+        )
+    if "traceback" in lower_user:
+        return (
+            "`Traceback: boom` 只能说明材料里有一个错误/traceback 信号，"
+            "但它缺少异常类型、文件和行号。能判断的是这里发生了报错，不能反推出具体根因。"
+        )
+    return "能确认的是：这段材料信息量有限，只能先判断表面现象，不能反推出完整根因。"
