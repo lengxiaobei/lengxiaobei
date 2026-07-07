@@ -248,11 +248,10 @@ def test_agent_loop_summarizes_tool_results_when_final_reply_is_empty():
     reply = cmd._fallback_reply_from_tool_observations(
         [{"tool": "shell_readonly", "result": {"returncode": 0, "stdout": "ok\n", "stderr": ""}}]
     )
-    # Fallback must (a) explain the situation honestly and (b) carry
-    # the tool's actual output so the user can act on it.  Wording
-    # around "工具结果" may shift; the contract is "no fake confidence".
-    assert "工具" in reply
-    assert "shell_readonly" in reply
+    # Fallback must explain the situation honestly and carry the actual
+    # output without exposing internal tool API names.
+    assert "命令输出" in reply
+    assert "shell_readonly" not in reply
     assert "ok" in reply
     # Must NOT use the old misleading "诊断工具" framing.
     assert "诊断工具" not in reply
