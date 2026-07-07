@@ -191,18 +191,15 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    if enable_internal_runtime or _flag_on("AUTONOMY_V2_AUTO_TICK"):
-        _wire_microtask_runner(
-            runtime,
-            sqlite=sqlite,
-            root=root,
-            data=data,
-            scheduler=scheduler,
-            llm_complete=_llm_complete,
-            logger=logger,
-        )
-    else:
-        logger.info("autonomy v2 runner: DISABLED (internal APIs are off)")
+    _wire_microtask_runner(
+        runtime,
+        sqlite=sqlite,
+        root=root,
+        data=data,
+        scheduler=scheduler,
+        llm_complete=_llm_complete,
+        logger=logger,
+    )
 
     return runtime
 
@@ -222,11 +219,28 @@ def _wire_microtask_runner(
         from backend.autonomy.llm_patch import make_llm_patch_generator
         from backend.autonomy.microtask import MicroTaskStore
         from backend.autonomy.task_runner import TaskRunner
-        from backend.autonomy.task_source import TaskDiscovery
+        from backend.autonomy.task_source import (
+            FailureEventSource,
+            PytestLastFailedSource,
+            RuffSource,
+            TaskDiscovery,
+        )
         from backend.autonomy.worktree import WorktreeManager
 
         microtask_store = MicroTaskStore(sqlite)
-        discovery = TaskDiscovery(microtask_store, root)
+        failure_outcome_path = data / "autonomy" / "failure_task_outcomes.jsonl"
+        discovery = TaskDiscovery(
+            microtask_store,
+            root,
+            sources=[
+                FailureEventSource(
+                    journal_path=data / "failure_events.jsonl",
+                    outcome_journal_path=failure_outcome_path,
+                ),
+                PytestLastFailedSource(),
+                RuffSource(),
+            ],
+        )
         worktree_mgr = WorktreeManager(root, worktree_root=data / "autonomy" / "worktrees")
         patch_generator = make_llm_patch_generator(llm_complete)
         runtime.task_runner = TaskRunner(
@@ -235,6 +249,7 @@ def _wire_microtask_runner(
             worktree_manager=worktree_mgr,
             project_root=root,
             patch_generator=patch_generator,
+            failure_outcome_journal_path=failure_outcome_path,
         )
 
         def _autonomy_v2_tick():
@@ -261,7 +276,7 @@ def _wire_microtask_runner(
             scheduler.add_interval_job("autonomy-v2-cleanup", 3600, _autonomy_v2_cleanup)
             logger.info("autonomy v2 auto-tick: ENABLED (AUTONOMY_V2_AUTO_TICK=1)")
         else:
-            logger.info("autonomy v2 runner: ENABLED for internal API/manual use")
+            logger.info("autonomy v2 runner: ENABLED for internal queue/manual use")
     except Exception as exc:  # noqa: BLE001
         _logger.warning("MicroTask runner setup failed; v2 endpoints will 503: %s", exc)
 

@@ -259,6 +259,7 @@ class TaskRunner:
         worktree_manager: WorktreeManager,
         project_root: Path,
         patch_generator: PatchGenerator,
+        failure_outcome_journal_path: Path | None = None,
         test_timeout_sec: float = 60.0,
         inner_max_attempts: int = 3,
     ) -> None:
@@ -267,6 +268,11 @@ class TaskRunner:
         self.worktree_manager = worktree_manager
         self.project_root = Path(project_root)
         self.patch_generator = patch_generator
+        self.failure_outcome_journal_path = (
+            Path(failure_outcome_journal_path)
+            if failure_outcome_journal_path is not None
+            else self.project_root / "data" / "autonomy" / "failure_task_outcomes.jsonl"
+        )
         self.test_timeout_sec = test_timeout_sec
         self.inner_max_attempts = max(1, inner_max_attempts)
         self.stats = TickStats()
@@ -340,9 +346,7 @@ class TaskRunner:
         if task.source_type != "failure_event":
             return
         try:
-            FailureTaskOutcomeJournal(
-                self.project_root / "data" / "autonomy" / "failure_task_outcomes.jsonl"
-            ).append(
+            FailureTaskOutcomeJournal(self.failure_outcome_journal_path).append(
                 task_id=task.id,
                 failure_class=failure_class_from_task_error(task.error_message),
                 failure_ids=failure_ids_from_task_error(task.error_message),

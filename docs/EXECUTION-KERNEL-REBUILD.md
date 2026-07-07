@@ -86,6 +86,9 @@ The current worktree is a clean baseline after the latest pruning commits:
   `/api/memory/import`.
 - The FastAPI gateway mounts product APIs by default. Internal/debug routers
   require `ENABLE_INTERNAL_APIS=1`.
+- The MicroTask runner is wired in the default runtime as an internal queue,
+  but it does not auto-run code changes unless `AUTONOMY_V2_AUTO_TICK=1`.
+  Internal/debug HTTP routes still require `ENABLE_INTERNAL_APIS=1`.
 - Removed the legacy Commander direct tool registration path
   (`register_all`, `memory_recall`, and `code_quality`). Default chat tools now
   come from the explicit ToolRegistry allowlist instead of a second autonomy

@@ -406,12 +406,14 @@ class TaskDiscovery:
         self.project_root = Path(project_root)
         self.sources = sources or [FailureEventSource(), PytestLastFailedSource(), RuffSource()]
 
-    def run(self) -> DiscoveryReport:
+    def run(self, *, source_types: set[str] | None = None) -> DiscoveryReport:
         discovered = 0
         inserted = 0
         by_source: dict[str, int] = {}
         skipped: list[dict[str, Any]] = []
         for source in self.sources:
+            if source_types is not None and source.source_type not in source_types:
+                continue
             try:
                 candidates = source.discover(self.project_root)
             except Exception as exc:  # noqa: BLE001 — one bad source shouldn't kill the cycle

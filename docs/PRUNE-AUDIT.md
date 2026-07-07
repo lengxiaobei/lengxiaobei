@@ -320,6 +320,9 @@ rg -n "module_or_symbol_name" backend frontend/src scripts docs
 - `frontend/src/components/Chat/ToolCallCard.tsx`; the raw JSON tool payload
   card had no remaining caller after TaskRun-first rendering.
 - The `Commander -> task_runner` attachment in `backend/core/runtime_factory.py`
+  has been replaced by a runtime-owned internal MicroTask queue. Normal chat
+  cannot call it as a tool, but FailureEvents can be promoted into pending
+  repair tasks without exposing autonomy pages.
 - Duplicate legacy SKILL.md loader `backend/tools/skills_loader.py`
 - Unregistered legacy `skill_list()` in `backend/autonomy/tools.py`
 - Legacy SQLite/YAML skill export endpoints under `/api/skills/legacy*`
@@ -657,7 +660,10 @@ Expected complexity reduction:
   feedback buttons are implemented.
 - Generate events from failed/blocked/unverified TaskRun.  Status: conversation
   POST/SSE completion now auto-journals failed, blocked, and unverified runs.
-- Later consume FailureEvent into ImprovementTask.
+- Consume FailureEvent into ImprovementTask.  Status: runtime wires the
+  MicroTask queue by default, uses the configured `data_dir` for journals, and
+  conversation feedback triggers failure-event-only discovery into pending
+  repair tasks without auto-running patches.
 
 Expected complexity reduction:
 
