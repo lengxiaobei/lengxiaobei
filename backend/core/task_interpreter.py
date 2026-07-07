@@ -207,6 +207,9 @@ class TaskContractDraft:
         if reason:
             self.reason = reason
 
+    def is_empty(self) -> bool:
+        return not self.capabilities
+
 
 def _contract(
     signals: TaskSignals,
@@ -233,6 +236,148 @@ def _contract(
         preferred_tools=_dedupe(preferred_tools or []),
         reason=reason,
     )
+
+
+def _contract_from_draft(signals: TaskSignals, draft: TaskContractDraft) -> TaskContract:
+    return _contract(
+        signals,
+        kind=draft.kind,
+        capabilities=draft.capabilities,
+        requires_tools=draft.requires_tools,
+        artifact_expected=(
+            signals.wants_artifact or signals.wants_code_mutation
+        ) and not signals.wants_delete_artifact,
+        verification_required=draft.verification_required,
+        browser_expected=signals.wants_browser,
+        acceptance_checks=draft.checks,
+        preferred_tools=draft.preferred_tools,
+        reason=draft.reason,
+    )
+
+
+def _apply_research(draft: TaskContractDraft) -> None:
+    draft.set_kind("research")
+    draft.add_capability(
+        "web_research",
+        tools=["web_search", "web_fetch", "browser_fetch_text"],
+        checks=[
+            "至少完成一次真实搜索或抓取",
+            "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
+        ],
+        requires_tools=True,
+        verification_required=True,
+        reason="current or external information requires tool-backed research",
+    )
+
+
+def _apply_weather(draft: TaskContractDraft) -> None:
+    draft.promote_kind("local_work")
+    draft.add_capability(
+        "weather_lookup",
+        tools=["shell_readonly"],
+        checks=["天气必须基于真实查询结果回答"],
+        requires_tools=True,
+        reason="weather requires current tool-backed lookup",
+    )
+
+
+def _apply_browser_work(draft: TaskContractDraft) -> None:
+    draft.promote_kind("browser_work")
+    draft.add_capability(
+        "browser_work",
+        tools=["browser_search", "browser_open", "browser_fetch_text"],
+        checks=["如果用户要求打开浏览器，必须产生真实浏览器动作"],
+        requires_tools=True,
+        reason="user requested visible browser interaction",
+    )
+
+
+def _apply_memory_search(draft: TaskContractDraft) -> None:
+    draft.promote_kind("local_work")
+    draft.add_capability(
+        "memory_search",
+        tools=["memory_search"],
+        checks=["必须基于真实 memory_search 结果回答"],
+        requires_tools=True,
+        reason="user requested memory lookup",
+    )
+
+
+def _apply_system_status(draft: TaskContractDraft) -> None:
+    draft.promote_kind("local_work")
+    draft.add_capability(
+        "system_status",
+        tools=["system_status", "shell_readonly"],
+        checks=["必须基于真实系统状态或命令结果回答"],
+        requires_tools=True,
+        reason="user requested system status",
+    )
+
+
+def _apply_failure_reflection(draft: TaskContractDraft) -> None:
+    draft.promote_kind("local_work")
+    draft.add_capability(
+        "failure_reflection",
+        tools=["memory_search", "shell_readonly"],
+        checks=["必须基于真实失败记录或上下文回答"],
+        requires_tools=True,
+        reason="user requested reflection on recent failure",
+    )
+
+
+def _apply_code_work(draft: TaskContractDraft, signals: TaskSignals) -> None:
+    draft.set_kind("code_work")
+    draft.add_capability("code_work")
+    if signals.wants_project_check:
+        draft.preferred_tools.extend(["shell_exec", "shell_readonly"])
+        draft.checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
+    else:
+        draft.preferred_tools.extend([
+            "code_search", "filesystem_read", "filesystem_edit",
+            "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
+        ])
+        draft.checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
+    if signals.wants_code_mutation:
+        draft.checks.append("代码修改必须产生真实源码文件变更")
+    draft.requires_tools = True
+    draft.verification_required = True
+    draft.reason = "code/project work requires local tools and verification"
+
+
+def _apply_local_work(draft: TaskContractDraft, signals: TaskSignals) -> None:
+    draft.promote_kind("local_work")
+    draft.add_capability(
+        "local_work",
+        tools=["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"],
+        requires_tools=True,
+        reason="user expects local file or artifact work",
+    )
+    if signals.wants_artifact:
+        draft.checks.append("产物必须落到真实路径")
+        if draft.kind == "code_work":
+            draft.checks.append("回复中给出产物路径和验证方式")
+            draft.verification_required = True
+        else:
+            draft.checks.append("回复中用用户能懂的话说明产物放在哪里")
+    elif signals.wants_explicit_local_read:
+        draft.checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
+    else:
+        draft.checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
+
+
+def _apply_generic_action(draft: TaskContractDraft) -> None:
+    draft.set_kind("local_work")
+    draft.add_capability(
+        "local_work",
+        tools=["filesystem_read", "shell_readonly", "web_search"],
+        checks=["如果能直接执行就调用工具；不能执行时说明缺少什么"],
+        requires_tools=True,
+        reason="action verb implies the user wants work done, not a pure chat answer",
+    )
+
+
+def _apply_conversation(draft: TaskContractDraft) -> None:
+    draft.add_capability("conversation", checks=["直接回答用户问题"])
 
 
 def _collect_task_signals(text: str) -> TaskSignals:
@@ -349,134 +494,36 @@ def infer_task_contract(text: str) -> TaskContract:
         )
 
     if signals.wants_research:
-        draft.set_kind("research")
-        draft.add_capability(
-            "web_research",
-            tools=["web_search", "web_fetch", "browser_fetch_text"],
-            checks=[
-                "至少完成一次真实搜索或抓取",
-                "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
-            ],
-            requires_tools=True,
-            verification_required=True,
-            reason="current or external information requires tool-backed research",
-        )
+        _apply_research(draft)
 
     if signals.wants_weather:
-        draft.promote_kind("local_work")
-        draft.add_capability(
-            "weather_lookup",
-            tools=["shell_readonly"],
-            checks=["天气必须基于真实查询结果回答"],
-            requires_tools=True,
-            reason="weather requires current tool-backed lookup",
-        )
+        _apply_weather(draft)
 
     if signals.wants_browser:
-        draft.promote_kind("browser_work")
-        draft.add_capability(
-            "browser_work",
-            tools=["browser_search", "browser_open", "browser_fetch_text"],
-            checks=["如果用户要求打开浏览器，必须产生真实浏览器动作"],
-            requires_tools=True,
-            reason="user requested visible browser interaction",
-        )
+        _apply_browser_work(draft)
 
     if signals.wants_memory_search:
-        draft.promote_kind("local_work")
-        draft.add_capability(
-            "memory_search",
-            tools=["memory_search"],
-            checks=["必须基于真实 memory_search 结果回答"],
-            requires_tools=True,
-            reason="user requested memory lookup",
-        )
+        _apply_memory_search(draft)
 
     if signals.wants_system_status:
-        draft.promote_kind("local_work")
-        draft.add_capability(
-            "system_status",
-            tools=["system_status", "shell_readonly"],
-            checks=["必须基于真实系统状态或命令结果回答"],
-            requires_tools=True,
-            reason="user requested system status",
-        )
+        _apply_system_status(draft)
 
     if signals.wants_failure_reflection:
-        draft.promote_kind("local_work")
-        draft.add_capability(
-            "failure_reflection",
-            tools=["memory_search", "shell_readonly"],
-            checks=["必须基于真实失败记录或上下文回答"],
-            requires_tools=True,
-            reason="user requested reflection on recent failure",
-        )
+        _apply_failure_reflection(draft)
 
     if signals.wants_code and not signals.wants_explicit_local_read:
-        draft.set_kind("code_work")
-        draft.add_capability("code_work")
-        if signals.wants_project_check:
-            draft.preferred_tools.extend(["shell_exec", "shell_readonly"])
-            draft.checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
-        else:
-            draft.preferred_tools.extend([
-                "code_search", "filesystem_read", "filesystem_edit",
-                "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
-            ])
-            draft.checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
-        if signals.wants_code_mutation:
-            draft.checks.append("代码修改必须产生真实源码文件变更")
-        draft.requires_tools = True
-        draft.verification_required = True
-        draft.reason = "code/project work requires local tools and verification"
+        _apply_code_work(draft, signals)
 
     if signals.wants_artifact or signals.wants_local_file or signals.wants_explicit_local_read:
-        draft.promote_kind("local_work")
-        draft.add_capability(
-            "local_work",
-            tools=["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"],
-            requires_tools=True,
-            reason="user expects local file or artifact work",
-        )
-        if signals.wants_artifact:
-            draft.checks.append("产物必须落到真实路径")
-            if draft.kind == "code_work":
-                draft.checks.append("回复中给出产物路径和验证方式")
-                draft.verification_required = True
-            else:
-                draft.checks.append("回复中用用户能懂的话说明产物放在哪里")
-        elif signals.wants_explicit_local_read:
-            draft.checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
-        else:
-            draft.checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
+        _apply_local_work(draft, signals)
 
     if signals.has_action and draft.kind == "chat" and not _looks_like_temporal_small_talk(raw):
-        draft.set_kind("local_work")
-        draft.add_capability(
-            "local_work",
-            tools=["filesystem_read", "shell_readonly", "web_search"],
-            checks=["如果能直接执行就调用工具；不能执行时说明缺少什么"],
-            requires_tools=True,
-            reason="action verb implies the user wants work done, not a pure chat answer",
-        )
+        _apply_generic_action(draft)
 
-    if not draft.capabilities:
-        draft.add_capability("conversation", checks=["直接回答用户问题"])
+    if draft.is_empty():
+        _apply_conversation(draft)
 
-    return _contract(
-        signals,
-        kind=draft.kind,
-        capabilities=draft.capabilities,
-        requires_tools=draft.requires_tools,
-        artifact_expected=(
-            signals.wants_artifact or signals.wants_code_mutation
-        ) and not signals.wants_delete_artifact,
-        verification_required=draft.verification_required,
-        browser_expected=signals.wants_browser,
-        acceptance_checks=draft.checks,
-        preferred_tools=draft.preferred_tools,
-        reason=draft.reason,
-    )
+    return _contract_from_draft(signals, draft)
 
 
 def _has_action(text: str) -> bool:

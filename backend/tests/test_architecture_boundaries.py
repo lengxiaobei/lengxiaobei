@@ -489,3 +489,27 @@ def test_task_interpreter_uses_contract_draft_for_execution_assembly():
 
     for marker in forbidden:
         assert marker not in infer_source
+
+
+def test_task_interpreter_keeps_capability_application_out_of_main_builder():
+    source = _read("backend/core/task_interpreter.py")
+    start = source.index("def infer_task_contract")
+    end = source.index("def _has_action")
+    infer_source = source[start:end]
+
+    assert "def _apply_research" in source
+    assert "def _contract_from_draft" in source
+    assert "_apply_research(draft)" in infer_source
+    assert "return _contract_from_draft(signals, draft)" in infer_source
+
+    forbidden = [
+        "draft.add_capability",
+        "draft.preferred_tools",
+        "draft.checks",
+        "draft.requires_tools",
+        "draft.verification_required",
+        "draft.reason",
+    ]
+
+    for marker in forbidden:
+        assert marker not in infer_source

@@ -136,6 +136,10 @@ in the product tree.
 - Added `TaskContractDraft` in `backend/core/task_interpreter.py` so execution
   contract assembly no longer uses scattered local `kind`, `capabilities`,
   `checks`, tool, and verification variables inside `infer_task_contract()`.
+- Split capability-family application into `_apply_*` functions in
+  `backend/core/task_interpreter.py`. `infer_task_contract()` now orchestrates
+  signal flow while each capability function owns its tools, checks, and
+  product-facing reason.
 
 ## Current Size
 
@@ -159,10 +163,10 @@ Largest current files:
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
 - `backend/core/task_contract.py`: about 0.07k lines after moving
   interpretation and result assessment out.
-- `backend/core/task_interpreter.py`: about 0.69k lines. This is now the
+- `backend/core/task_interpreter.py`: about 0.74k lines. This is now the
   explicit owner for static wording debt, with signal collection separated from
   contract assembly, marker matching centralized, and contract construction
-  centralized through `TaskContractDraft` and `_contract()`.
+  centralized through `TaskContractDraft`, `_apply_*`, and `_contract()`.
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
@@ -232,7 +236,8 @@ Delete or isolate code that only exists as:
    `infer_task_contract()`, and marker checks must use the centralized matcher
    helpers. New branches must use `_contract()` instead of hand-writing full
    `TaskContract(...)` blocks, and execution-path state must flow through
-   `TaskContractDraft` instead of scattered local variables.
+   `TaskContractDraft` and `_apply_*` functions instead of scattered local
+   variables.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 
