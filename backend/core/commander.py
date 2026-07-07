@@ -189,12 +189,12 @@ class Commander:
         stream_task_metadata = self._should_stream_task_metadata(plan, task_contract)
         if stream_task_metadata:
             emit_stream_event("turn.contract", task_contract.as_dict())
-            self._emit_task_progress(plan, "planned")
+            task_feedback.emit_task_progress(plan, "planned")
 
         # 4. Dispatch
         tool_obs: list[dict[str, Any]] = []
         if stream_task_metadata:
-            self._emit_task_progress(plan, "executing")
+            task_feedback.emit_task_progress(plan, "executing")
         bounded = await run_bounded_plan(
             self,
             text=text,
@@ -219,16 +219,16 @@ class Commander:
             observation = None
 
         if stream_task_metadata:
-            self._emit_task_progress(plan, "verifying")
+            task_feedback.emit_task_progress(plan, "verifying")
         reply = self._sanitize_assistant_reply(reply, text)
         all_observations = (
             tool_obs
             if observation is None
             else [{"tool": plan.tool, "args": plan.args, "result": observation}]
         )
-        assessment_contract = self._assessment_contract_for_plan(plan, task_contract)
+        assessment_contract = task_feedback.assessment_contract_for_plan(plan, task_contract)
         task_assessment = assess_task_result(assessment_contract, all_observations, reply)
-        reply = self._compact_general_task_reply(
+        reply = task_feedback.compact_general_task_reply(
             plan,
             assessment_contract,
             task_assessment,
@@ -285,7 +285,7 @@ class Commander:
             emit_stream_event("turn.assessment", task_assessment.as_dict())
             emit_stream_event("turn.task_run", task_run.to_public_dict())
         if stream_task_metadata:
-            self._emit_task_progress(
+            task_feedback.emit_task_progress(
                 plan,
                 "done",
                 status=str(task_assessment.status or ""),
@@ -331,49 +331,6 @@ class Commander:
         if contract.kind == "chat" and status == "answered":
             return False
         return True
-
-    @staticmethod
-    def _assessment_contract_for_plan(plan: TaskPlan, contract: TaskContract) -> TaskContract:
-        return task_feedback.assessment_contract_for_plan(plan, contract)
-
-    def _emit_task_progress(
-        self,
-        plan: TaskPlan,
-        stage: str,
-        *,
-        status: str = "",
-    ) -> None:
-        task_feedback.emit_task_progress(plan, stage, status=status)
-
-    @staticmethod
-    def _task_progress_labels(plan: TaskPlan) -> dict[str, str]:
-        return task_feedback.task_progress_labels(plan)
-
-    @staticmethod
-    def _task_progress_detail(plan: TaskPlan) -> str:
-        return task_feedback.task_progress_detail(plan)
-
-    def _compact_general_task_reply(
-        self,
-        plan: TaskPlan,
-        contract: TaskContract,
-        assessment: Any,
-        reply: str,
-    ) -> str:
-        return task_feedback.compact_general_task_reply(
-            plan,
-            contract,
-            assessment,
-            reply,
-        )
-
-    @classmethod
-    def _general_task_evidence_lines(cls, evidence: Any) -> list[str]:
-        return task_feedback.general_task_evidence_lines(evidence)
-
-    @staticmethod
-    def _short_list(values: list[Any], *, limit: int = 3, width: int = 96) -> list[str]:
-        return task_feedback.short_list(values, limit=limit, width=width)
 
     async def _deterministic_dispatch(
         self, plan: TaskPlan, text: str, recall: list[dict[str, Any]], session_context: str,
