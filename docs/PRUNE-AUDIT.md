@@ -63,6 +63,9 @@ in the product tree.
   the product-facing `TaskRun` contract.
 - Softened LLM connection failures into user-facing "智能服务" wording and
   removed provider jargon from quota/rate-limit recovery hints.
+- Outcome panels now prefer `TaskRun.presentation` and `TaskRun.failure` for
+  blocked/failed work, keeping failure reason and next step on the product
+  contract instead of rebuilding them from frontend-only assessment heuristics.
 
 ## Current Size
 

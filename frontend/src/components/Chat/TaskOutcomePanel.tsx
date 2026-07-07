@@ -8,15 +8,17 @@ export function TaskOutcomePanel({
   assessment,
   messageText,
   contract,
+  taskRun,
   canRetry,
   retryDisabled,
   onRetry,
   onSplitSmall,
   onVerify,
 }: {
-  assessment: NonNullable<ChatMessage["taskAssessment"]>;
+  assessment?: NonNullable<ChatMessage["taskAssessment"]>;
   messageText: string;
   contract?: ChatMessage["taskContract"];
+  taskRun?: ChatMessage["taskRun"];
   canRetry: boolean;
   retryDisabled: boolean;
   onRetry: () => void;
@@ -24,28 +26,35 @@ export function TaskOutcomePanel({
   onVerify: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const status = normalizeTaskStatus(assessment.status || "unknown", messageText);
-  const failures = uniqueStrings(assessment.evidence?.failures ?? []);
-  const reason = humanOutcomeReason(assessment.reason, status, failures);
-  const next = taskOutcomeNextAction(status, contract, failures);
-  const verifyFirst = shouldShowVerifyAction(status);
-  const splitFirst = shouldShowSplitSmallAction(status) && !verifyFirst;
+  const status = normalizeTaskStatus(taskRun?.status || assessment?.status || "unknown", taskRun?.user_result || messageText);
+  const failures = uniqueStrings([
+    ...(assessment?.evidence?.failures ?? []),
+    ...(taskRun?.failure?.evidence ?? []),
+  ]);
+  const title = taskRun?.presentation?.headline || taskOutcomeTitle(status);
+  const reason = taskRun?.presentation?.detail
+    || taskRun?.failure?.summary
+    || humanOutcomeReason(assessment?.reason || "", status, failures);
+  const next = taskRun?.failure?.next_step || taskOutcomeNextAction(status, contract, failures);
+  const primaryActionId = taskRun?.presentation?.primary_action?.id || "";
+  const verifyFirst = primaryActionId === "verify" || (!primaryActionId && shouldShowVerifyAction(status));
+  const splitFirst = !primaryActionId && shouldShowSplitSmallAction(status) && !verifyFirst;
   const copyReason = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(`${taskOutcomeTitle(status)}\n还差：${reason}\n建议：${next}`);
+      await navigator.clipboard.writeText(`${title}\n还差：${reason}\n建议：${next}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
       // ignore
     }
-  }, [next, reason, status]);
+  }, [next, reason, title]);
 
   return (
     <div className={`task-outcome-panel task-outcome-${taskOutcomeTone(status)}`}>
       <div className="task-outcome-main">
         <div className="task-outcome-title">
           {taskOutcomeIcon(status)}
-          <strong>{taskOutcomeTitle(status)}</strong>
+          <strong>{title}</strong>
         </div>
         <div className="task-outcome-lines">
           <p><span>还差</span>{reason}</p>
@@ -251,6 +260,16 @@ export function shouldShowTaskOutcomePanel(
     || status === "stalled"
     || status === "incomplete"
     || status === "completed_unverified";
+}
+
+export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]): boolean {
+  if (!taskRun || taskRun.kind === "chat" || taskRun.status === "answered") return false;
+  const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
+  return Boolean(taskRun.failure)
+    || status === "blocked"
+    || status === "failed"
+    || status === "completed_unverified"
+    || status === "cancelled";
 }
 
 export function taskOutcomeTitle(status: string): string {

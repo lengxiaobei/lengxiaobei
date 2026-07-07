@@ -29,6 +29,7 @@ import {
   compactUserActionText,
   humanOutcomeReason,
   shouldShowTaskOutcomePanel,
+  shouldShowTaskRunOutcomePanel,
   taskOutcomeTitle,
   taskOutcomeTone,
   taskStatusLabel,
@@ -170,8 +171,10 @@ function MessageBubble({
   const showOutcomePanel =
     message.role === "assistant"
     && !hasUserFacingGeneralTaskReply
-    && hasTaskAssessment
-    && shouldShowTaskOutcomePanel(message.taskAssessment!, message.text);
+    && (
+      (hasTaskAssessment && shouldShowTaskOutcomePanel(message.taskAssessment!, message.text))
+      || shouldShowTaskRunOutcomePanel(message.taskRun)
+    );
   const showRawToolDetails =
     message.role === "assistant"
     && !hasUserFacingGeneralTaskReply
@@ -405,9 +408,10 @@ function MessageBubble({
 
       {showOutcomePanel && (
         <TaskOutcomePanel
-          assessment={message.taskAssessment!}
+          assessment={message.taskAssessment}
           messageText={message.text}
           contract={message.taskContract}
+          taskRun={message.taskRun}
           canRetry={canRegenerate}
           retryDisabled={sending}
           onRetry={() => {
