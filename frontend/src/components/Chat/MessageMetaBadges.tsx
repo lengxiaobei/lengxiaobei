@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ShieldCheck, X, Zap } from "lucide-react";
+import { AlertTriangle, Check, ShieldCheck, X } from "lucide-react";
 import type { ChatMessage } from "../../stores/chatStore";
 import { taskEvidenceSummary } from "./TaskEvidencePanel";
 import { humanOutcomeReason, taskStatusLabel } from "./TaskOutcomePanel";
@@ -6,14 +6,11 @@ import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export function AssistantMetaBadges({
   message,
-  showMetaStats,
   suppressTaskStatus = false,
 }: {
   message: ChatMessage;
-  showMetaStats: boolean;
   suppressTaskStatus?: boolean;
 }) {
-  const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const taskStatus = message.taskAssessment
     ? normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text)
     : "";
@@ -37,12 +34,6 @@ export function AssistantMetaBadges({
       )}
       {showTaskStatus && message.taskAssessment && (
         <TaskStatusBadge assessment={message.taskAssessment} messageText={message.text} />
-      )}
-      {showMetaStats && hasToolCalls && (
-        <span className="msg-stat">
-          <Zap size={11} />
-          已处理
-        </span>
       )}
     </>
   );

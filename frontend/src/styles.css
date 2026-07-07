@@ -1101,15 +1101,6 @@ section h2 {
   border-radius: 6px 6px 0 0;
 }
 
-/* ── Message meta stats ─────────────────────────────────────────── */
-.msg-stat {
-  align-items: center;
-  color: var(--text-dim);
-  display: inline-flex;
-  font-size: 11px;
-  gap: 4px;
-}
-
 .task-badge {
   align-items: center;
   border: 1px solid rgba(255, 255, 255, 0.16);

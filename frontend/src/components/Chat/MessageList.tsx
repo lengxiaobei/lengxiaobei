@@ -140,7 +140,6 @@ function MessageBubble({
   const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
-  const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
   const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
   const delivery = message.role === "assistant" ? buildTaskDelivery(message) : null;
@@ -235,7 +234,6 @@ function MessageBubble({
           <>
             <AssistantMetaBadges
               message={message}
-              showMetaStats={showMetaStats}
               suppressTaskStatus={hasUserFacingGeneralTaskReply || inlineAnswerIntent}
             />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
