@@ -8,6 +8,7 @@ from backend.core.bounded_execution import (
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import (
+    direct_turn_intents,
     format_browser_action_reply,
     format_direct_shell_reply,
     format_local_doc_reply,
@@ -519,6 +520,18 @@ def test_bounded_plan_executor_registry_is_explicit():
     assert kinds["split_small_task"] == "code_work"
     assert kinds["fast_research"] == "research"
     assert "chat" not in intents
+    assert "general_task" not in intents
+
+
+def test_direct_turn_registry_is_explicit():
+    intents = direct_turn_intents()
+
+    assert intents == {
+        "local_doc_lookup",
+        "local_file_read",
+        "direct_shell",
+        "browser_action",
+    }
     assert "general_task" not in intents
 
 

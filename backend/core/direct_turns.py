@@ -13,14 +13,6 @@ from pathlib import Path
 import re
 from typing import Any
 
-
-DIRECT_TURN_INTENTS = frozenset({
-    "local_doc_lookup",
-    "local_file_read",
-    "direct_shell",
-    "browser_action",
-})
-
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
 
@@ -33,6 +25,9 @@ class DirectTurnResult:
     run_id: str = ""
 
 
+DirectTurnExecutor = Callable[[Any, str, ToolExecutor], Awaitable[DirectTurnResult]]
+
+
 async def run_direct_turn(
     *,
     plan: Any,
@@ -40,36 +35,77 @@ async def run_direct_turn(
     execute_tool: ToolExecutor,
 ) -> DirectTurnResult:
     """Execute a direct deterministic turn and return commander-shaped data."""
-    if plan.intent == "local_doc_lookup":
-        doc_label = plan.reason or "本地文档"
-        doc_path = str(plan.args.get("path") or "")
-        observation = await execute_tool(plan.tool, plan.args)
-        reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
-        return _result(reply, plan.tool, plan.args, observation)
+    executor = _DIRECT_TURN_EXECUTORS.get(plan.intent)
+    if executor is None:
+        raise ValueError(f"unsupported direct turn intent: {plan.intent}")
+    return await executor(plan, user_text, execute_tool)
 
-    if plan.intent == "local_file_read":
-        tool_args = dict(plan.args)
-        doc_label = str(
-            tool_args.pop("label", "")
-            or Path(str(tool_args.get("path") or "")).name
-            or "本地文件"
-        )
-        doc_path = str(tool_args.get("path") or "")
-        observation = await execute_tool(plan.tool, tool_args)
-        reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
-        return _result(reply, plan.tool, tool_args, observation)
 
-    if plan.intent == "direct_shell":
-        observation = await execute_tool(plan.tool, plan.args)
-        reply = format_direct_shell_reply(str(plan.args.get("command") or ""), observation)
-        return _result(reply, plan.tool, plan.args, observation)
+def direct_turn_intents() -> frozenset[str]:
+    """Return deterministic direct-turn intents handled before the LLM loop."""
 
-    if plan.intent == "browser_action":
-        observation = await execute_tool(plan.tool, plan.args)
-        reply = format_browser_action_reply(plan.tool or "", plan.args, observation)
-        return _result(reply, plan.tool, plan.args, observation)
+    return DIRECT_TURN_INTENTS
 
-    raise ValueError(f"unsupported direct turn intent: {plan.intent}")
+
+async def _local_doc_lookup_turn(
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    doc_label = plan.reason or "本地文档"
+    doc_path = str(plan.args.get("path") or "")
+    observation = await execute_tool(plan.tool, plan.args)
+    reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
+    return _result(reply, plan.tool, plan.args, observation)
+
+
+async def _local_file_read_turn(
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    tool_args = dict(plan.args)
+    doc_label = str(
+        tool_args.pop("label", "")
+        or Path(str(tool_args.get("path") or "")).name
+        or "本地文件"
+    )
+    doc_path = str(tool_args.get("path") or "")
+    observation = await execute_tool(plan.tool, tool_args)
+    reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
+    return _result(reply, plan.tool, tool_args, observation)
+
+
+async def _direct_shell_turn(
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    del user_text
+    observation = await execute_tool(plan.tool, plan.args)
+    reply = format_direct_shell_reply(str(plan.args.get("command") or ""), observation)
+    return _result(reply, plan.tool, plan.args, observation)
+
+
+async def _browser_action_turn(
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    del user_text
+    observation = await execute_tool(plan.tool, plan.args)
+    reply = format_browser_action_reply(plan.tool or "", plan.args, observation)
+    return _result(reply, plan.tool, plan.args, observation)
+
+
+_DIRECT_TURN_EXECUTORS: dict[str, DirectTurnExecutor] = {
+    "local_doc_lookup": _local_doc_lookup_turn,
+    "local_file_read": _local_file_read_turn,
+    "direct_shell": _direct_shell_turn,
+    "browser_action": _browser_action_turn,
+}
+
+DIRECT_TURN_INTENTS = frozenset(_DIRECT_TURN_EXECUTORS)
 
 
 def _result(reply: str, tool: str, args: dict[str, Any], observation: Any) -> DirectTurnResult:
