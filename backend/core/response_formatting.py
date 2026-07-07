@@ -339,6 +339,15 @@ _PUSHY_CHAT_FOLLOWUP_RE = re.compile(
     r"|"
     r"\s*你想要什么样的[^。！？\n!?]{0,80}(?:直说|说出来)[^。！？\n!?]{0,60}[。！？!?]?\s*$"
     r"|"
+    r"\s*(?:哪条消息|哪句|哪个回复|哪里|哪儿)[^。！？\n!?]{0,80}(?:离谱|不对|别扭|答偏|没接住)"
+    r"[^。！？\n!?]{0,120}(?:[？?][^。！？\n!?]{0,120})?[。！？!?]?\s*$"
+    r"|"
+    r"\s*(?:你最近|最近你)[^。！？\n!?]{0,80}(?:想聊|在忙|要聊)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
+    r"|"
+    r"\s*我这边如果[^。！？\n!?]{0,80}你直接[^。！？\n!?]{0,120}(?:抛|甩|丢|发|说)过来[^。！？\n!?]{0,80}[。！？!?]?\s*$"
+    r"|"
+    r"\s*你直接把(?:现象|问题|情况|上下文|场景)[^。！？\n!?]{0,80}(?:抛|甩|丢|发|说)过来[^。！？\n!?]{0,80}[。！？!?]?\s*$"
+    r"|"
     r"\s*现在把(?:要做的事|任务|活儿)[^。！？\n!?]{0,20}(?:丢|发|说)过来(?:就行)?[。！？!?]?\s*$"
     r"|"
     r"\s*(?:有活儿|有事|有任务)(?:就)?直接(?:发|说|丢)(?:我)?[。！？!?]?\s*$"
@@ -356,6 +365,10 @@ _PUSHY_CHAT_FOLLOWUP_RE = re.compile(
     r"\s*(?:这次又是)?哪(?:里|儿|点)[^。！？\n!?]{0,40}(?:无语|烦|不爽|不对)[^。！？\n!?]{0,20}[？?]\s*$"
     r"|"
     r"\s*烦啥呢[？?]?说说看[。！？!?]?\s*$"
+    r"|"
+    r"\s*你觉得可以的话[。！？!?]?\s*$"
+    r"|"
+    r"\s*后面你[^。！？\n!?]{0,80}(?:我|再|就)[^。！？\n!?]{0,80}[。！？!?]?\s*$"
     r"|"
     r"\s*继续[，,。！？!?]*\s*$"
 )
@@ -387,7 +400,8 @@ _DEFENSIVE_NO_TASK_RE = re.compile(
     r"(?:没活可干|硬调工具|你(?:现在)?手上(?:还)?没(?:甩|给|发|说|丢)具体任务|"
     r"没有报错|没有文件|没有要改的代码|工具得有目标|不能凭空跑|"
     r"把问题(?:甩|丢|发)过来|一个报错截图|一个文件路径|一段要改的代码|一个具体卡点|"
-    r"你(?:抛|丢|发|说)具体的事|你发需求|你直接说活儿|你抛具体任务)",
+    r"你(?:抛|丢|发|说)具体的事|你发需求|你直接说活儿|你抛具体任务|"
+    r"得你先告诉我具体|具体是哪件事|哪次回复|哪种处理方式|说出来我才好|不然我又得猜)",
     re.IGNORECASE,
 )
 def strip_pushy_chat_followup(text: str, user_text: str) -> str:
@@ -424,11 +438,8 @@ def strip_plain_chat_question_tail(text: str, user_text: str) -> str:
         return text
     if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
         return text
-    if "emotional_frustration" in set(contract.capabilities):
-        cleaned = _EMOTIONAL_PROBE_TAIL_RE.sub("", text).rstrip()
-        cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
-        return cleaned or text
-    cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", text).rstrip()
+    cleaned = _EMOTIONAL_PROBE_TAIL_RE.sub("", text).rstrip()
+    cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", cleaned).rstrip()
     cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
     return cleaned or text
 
@@ -462,14 +473,14 @@ def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:
 
 
 def strip_defensive_no_task_pushback(text: str, user_text: str) -> str:
-    """Remove defensive "you did not give me a task" pushback from feedback chat."""
+    """Remove defensive "you did not give me a task" pushback from plain chat."""
     if not text.strip():
         return text
     try:
         contract = infer_task_contract(user_text)
     except Exception:
         return text
-    if "agent_expectation_feedback" not in set(contract.capabilities):
+    if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
         return text
 
     parts = re.split(r"(\n\s*\n)", text)

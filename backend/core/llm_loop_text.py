@@ -102,11 +102,6 @@ def _unfulfilled_intent_warning() -> str:
 
 def _unfulfilled_intent_final_reply(task_contract: TaskContract | None = None) -> str:
     if task_contract and not task_contract.requires_tools and task_contract.kind in {"chat", "analysis"}:
-        if "reply_review" in task_contract.capabilities:
-            return (
-                "问题在这：我没有直接评价上一轮回复，"
-                "而是又把你的反馈拐成了“要查/要做”的动作。"
-            )
         return "这句不用查工具；我应该直接接住你的话，而不是把它变成任务确认。"
     return (
         "我刚才只是在说要做，但没有实际执行；这不能算处理完。\n\n"

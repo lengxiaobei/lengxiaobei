@@ -116,6 +116,33 @@ def test_text_loop_does_not_grow_static_feedback_fallbacks():
         assert marker not in source
 
 
+def test_plain_chat_does_not_regrow_static_conversation_contracts():
+    sources = "\n".join([
+        _read("backend/core/task_contract.py"),
+        _read("backend/core/prompting.py"),
+        _read("backend/core/llm_loop_text.py"),
+        _read("backend/core/response_formatting.py"),
+    ])
+
+    forbidden = [
+        "reply_review",
+        "agent_expectation_feedback",
+        "reply_packaging_complaint",
+        "emotional_frustration",
+        "self_design_opinion",
+        "_looks_like_reply_review",
+        "_looks_like_agent_expectation_feedback",
+        "_looks_like_reply_packaging_complaint",
+        "_looks_like_emotional_frustration",
+        "_looks_like_self_design_opinion",
+        "输出最多两句",
+        "第二句后直接结束",
+    ]
+
+    for marker in forbidden:
+        assert marker not in sources
+
+
 def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
     frontend_sources = "\n".join(
         path.read_text(encoding="utf-8")

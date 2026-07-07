@@ -7,6 +7,7 @@ import logging
 
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
+from backend.core.local_artifacts import run_remove_recent_artifact
 
 
 class _Memory:
@@ -755,3 +756,24 @@ def test_local_html_artifact_degrades_when_browser_screenshot_fails():
     assert any(action["id"] == "verify" for action in result["task_run"]["next_actions"])
     assert "预览检查没跑通" in result["text"]
     assert "playwright unavailable" not in result["text"]
+
+
+def test_recent_artifact_delete_failure_lists_problem_without_processing_record():
+    async def fake_delete(name, args):
+        assert name == "filesystem_delete"
+        return {"ok": False, "deleted": False}
+
+    reply, tool_calls, _observations = asyncio.run(run_remove_recent_artifact(
+        {
+            "title": "旧页面",
+            "path": "/tmp/old-page/index.html",
+            "delete_targets": ["/tmp/old-page/index.html"],
+        },
+        execute_tool=fake_delete,
+        unwrap_tool_payload=lambda value: value,
+    ))
+
+    assert len(tool_calls) == 1
+    assert "没有完全删干净" in reply
+    assert "/tmp/old-page/index.html" in reply
+    assert "处理记录" not in reply

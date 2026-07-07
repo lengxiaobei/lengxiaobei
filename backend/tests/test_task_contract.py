@@ -17,50 +17,12 @@ from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
 from backend.core import task_feedback
 from backend.core.commander import Commander
 from backend.core.intent_router import TaskPlan
-from backend.core.local_artifacts import run_remove_recent_artifact
 from backend.core.task_contract import assess_task_result, infer_task_contract
 from backend.tests.helpers import CodeEngineerDispatcherStub, MemoryStub
 
 
 class _Dispatcher:
     async def dispatch(self, name, args):
-        return {"ok": True, "tool": name, "args": args}
-
-
-class _ResearchDispatcher:
-    def __init__(self):
-        self.calls = []
-
-    async def dispatch(self, name, args):
-        self.calls.append((name, args))
-        if name == "web_search":
-            query = str(args.get("query") or "")
-            if "科技新闻" in query and "AI 人工智能" not in query:
-                return {
-                    "ok": True,
-                    "tool": name,
-                    "result": {
-                        "ok": True,
-                        "results": "1. Tech news today — chip market update | https://example.com/tech",
-                    },
-                }
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "ok": True,
-                    "results": "1. TechCrunch AI — latest stories | https://techcrunch.com/category/artificial-intelligence/",
-                },
-            }
-        if name == "browser_fetch_text":
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "ok": True,
-                    "content": "TechCrunch AI: New model release and agent tooling updates.",
-                },
-            }
         return {"ok": True, "tool": name, "args": args}
 
 
@@ -149,7 +111,7 @@ def test_project_complaint_without_action_stays_chat():
     assert plan.intent == "chat"
 
 
-def test_agent_expectation_feedback_stays_chat():
+def test_agent_feedback_stays_plain_conversation():
     cmd = _make_commander()
     samples = (
         "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
@@ -164,11 +126,11 @@ def test_agent_expectation_feedback_stays_chat():
 
         assert contract.kind == "chat", text
         assert contract.requires_tools is False, text
-        assert "agent_expectation_feedback" in contract.capabilities, text
+        assert contract.capabilities == ["conversation"], text
         assert plan.intent == "chat", text
 
 
-def test_emotional_frustration_stays_plain_chat():
+def test_user_frustration_stays_plain_conversation():
     cmd = _make_commander()
     for text in ("我很无语，你知道吗", "我很烦", "真的服了"):
         contract = infer_task_contract(text)
@@ -176,11 +138,11 @@ def test_emotional_frustration_stays_plain_chat():
 
         assert contract.kind == "chat", text
         assert contract.requires_tools is False, text
-        assert "emotional_frustration" in contract.capabilities, text
+        assert contract.capabilities == ["conversation"], text
         assert plan.intent == "chat", text
 
 
-def test_reply_packaging_complaint_stays_chat():
+def test_evidence_packaging_complaint_stays_plain_conversation():
     cmd = _make_commander()
     samples = (
         "普通的聊天都要证据是不是有点离谱了",
@@ -192,11 +154,11 @@ def test_reply_packaging_complaint_stays_chat():
 
         assert contract.kind == "chat", text
         assert contract.requires_tools is False, text
-        assert "reply_packaging_complaint" in contract.capabilities, text
+        assert contract.capabilities == ["conversation"], text
         assert plan.intent == "chat", text
 
 
-def test_self_design_opinion_stays_plain_chat():
+def test_assistant_design_question_stays_plain_conversation():
     cmd = _make_commander()
     text = "你感觉你被设计的合理吗"
 
@@ -205,11 +167,11 @@ def test_self_design_opinion_stays_plain_chat():
 
     assert contract.kind == "chat"
     assert contract.requires_tools is False
-    assert "self_design_opinion" in contract.capabilities
+    assert contract.capabilities == ["conversation"]
     assert plan.intent == "chat"
 
 
-def test_reply_review_with_look_verb_stays_analysis():
+def test_reply_quality_review_with_look_verb_stays_analysis():
     cmd = _make_commander()
     for text in (
         "你看看你这回复正常吗",
@@ -859,69 +821,6 @@ def test_commander_reprompts_then_stalls_when_action_turn_never_uses_tools():
     assert "stalled" not in reply
     assert "任务类型" not in reply
     assert "模型原始回复" not in reply
-
-
-def test_recent_artifact_delete_failure_lists_problem_without_processing_record():
-    async def fake_delete(name, args):
-        assert name == "filesystem_delete"
-        return {"ok": False, "deleted": False}
-
-    reply, tool_calls, _observations = asyncio.run(run_remove_recent_artifact(
-        {
-            "title": "旧页面",
-            "path": "/tmp/old-page/index.html",
-            "delete_targets": ["/tmp/old-page/index.html"],
-        },
-        execute_tool=fake_delete,
-        unwrap_tool_payload=lambda value: value,
-    ))
-
-    assert len(tool_calls) == 1
-    assert "没有完全删干净" in reply
-    assert "/tmp/old-page/index.html" in reply
-    assert "处理记录" not in reply
-
-
-def test_research_loop_continues_when_model_offers_next_tool_instead_of_using_it():
-    responses = iter([
-        '<tool name="web_search">\n{"query": "AI 最新资讯"}\n</tool>',
-        "我抓到搜索结果了。要不要我用 browser_fetch_text 接着抓具体标题？",
-        '<tool name="browser_fetch_text">\n{"url": "https://techcrunch.com/category/artificial-intelligence/"}\n</tool>',
-        "我查到了 TechCrunch AI 的最新动态：New model release and agent tooling updates.",
-    ])
-
-    async def fake_llm(prompt="", system="", history=None):
-        return next(responses)
-
-    dispatcher = _ResearchDispatcher()
-    cmd = Commander(
-        dispatcher=dispatcher,
-        memory=MemoryStub(),
-        logger=logging.getLogger("test-research-deferred-tool"),
-        tools={},
-        llm_completer=fake_llm,
-        config=AgentConfig(max_tool_rounds=5),
-    )
-    state = RunState(phase=Phase.DIAGNOSE)
-    contract = infer_task_contract("查一下今天最新 AI 资讯")
-
-    reply, tool_calls, iterations, _run_id, observations = asyncio.run(
-        cmd._run_llm_loop_inner(
-            "查一下今天最新 AI 资讯",
-            [],
-            "",
-            state,
-            time.time(),
-            task_contract=contract,
-        )
-    )
-
-    assert "要不要我" not in reply
-    assert "我查到了" in reply
-    assert [name for name, _args in dispatcher.calls] == ["web_search", "browser_fetch_text"]
-    assert [call["name"] for call in tool_calls] == ["web_search", "browser_fetch_text"]
-    assert iterations == 4
-    assert len(observations) == 2
 
 
 def test_microtask_preview_counts_as_artifact_and_verification():

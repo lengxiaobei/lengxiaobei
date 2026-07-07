@@ -94,13 +94,13 @@ def test_repeated_text_only_unfulfilled_intent_stops_without_leaking_promise():
     assert "我现在重新查" not in state.final_reply
 
 
-def test_repeated_plain_reply_review_unfulfilled_intent_answers_directly():
+def test_repeated_plain_chat_unfulfilled_intent_answers_directly():
     state = RunState(round_num=2)
     state._unfulfilled_intent_warned = True
     contract = TaskContract(
         objective="看看你这回复哪里不对",
         kind="chat",
-        capabilities=["conversation", "reply_review"],
+        capabilities=["conversation"],
         requires_tools=False,
     )
 
@@ -115,7 +115,7 @@ def test_repeated_plain_reply_review_unfulfilled_intent_answers_directly():
     )
 
     assert decision.action == "break"
-    assert "没有直接评价上一轮回复" in state.final_reply
+    assert "直接接住你的话" in state.final_reply
     assert "请把" not in state.final_reply
     assert "目标" not in state.final_reply
 

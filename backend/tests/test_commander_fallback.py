@@ -478,88 +478,60 @@ def test_code_work_system_prompt_keeps_tool_stable_tier():
     assert "## 本轮任务契约" in prompt
 
 
-def test_reply_packaging_complaint_prompt_rejects_defensive_evidence_talk():
+def test_plain_chat_prompt_keeps_evidence_packaging_out_of_normal_chat():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("你把原文收起来做什么")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
-    assert "普通聊天不该摊证据或收起原文" in prompt
-    assert "不要解释" in prompt
-    assert "为了避免编造" in prompt
-    assert "不要承诺" in prompt
-    assert "以后默认摊开/收起" in prompt
+    assert contract.capabilities == ["conversation"]
+    assert "普通聊天不摊证据、原文、资料或执行记录" in prompt
+    assert "最新资讯或可验证事实" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
 
-def test_emotional_frustration_prompt_does_not_probe_user():
+def test_plain_chat_prompt_does_not_probe_user_emotion():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("我很无语，你知道吗")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
-    assert "先接住" in prompt
-    assert "不追问" in prompt
-    assert "不索要材料" in prompt
-    assert "烦什么" in prompt
-    assert "哪里无语" in prompt
-    assert "碰上什么事" in prompt
-    assert "不用任何问句收尾" in prompt
-    assert "语气要稳" in prompt
-    assert "想骂就骂" in prompt
-    assert "怂恿发泄" in prompt
+    assert contract.capabilities == ["conversation"]
+    assert "先接住情绪" in prompt
+    assert "回答完就停" in prompt
+    assert "不要用“如果你想/要不要/我可以现在动手”" in prompt
     assert "## 当前阶段" not in prompt
 
 
-def test_reply_review_prompt_does_not_only_ask_for_material():
+def test_plain_chat_prompt_handles_reply_quality_feedback():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("回复全都驴唇不对马嘴")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
-    assert "先承认" in prompt
-    assert "方向性判断" in prompt
-    assert "普通投诉不要索要原文" in prompt
-    assert "只有用户明确要逐句判断" in prompt
-    assert "不要只回" in prompt
-    assert "哪句/贴出来" in prompt
-    assert "不要反问收尾" in prompt
-    assert "你没说清楚" in prompt
-    assert "没看到原文所以猜不准" in prompt
-    assert "你期望什么样" in prompt
-    assert "下次把场景或上下文甩过来" in prompt
-    assert "得看到原文" in prompt
-    assert "一两句话甩过来" in prompt
-    assert "你想聊的到底是什么" in prompt
-    assert "你想往哪个方向调" in prompt
-    assert "直接说哪里别扭" in prompt
-    assert "甩一件具体事" in prompt
-    assert "把那件事甩过来" in prompt
-    assert "骂就完事了" in prompt
-    assert "责任推回用户" in prompt
-    assert "输出最多两句" in prompt
-    assert "第二句后直接结束" in prompt
-    assert "不要提系统提示" in prompt
+    assert contract.capabilities == ["conversation"]
+    assert "用户指出回复差" in prompt
+    assert "先承认错位" in prompt
+    assert "不把责任推回用户" in prompt
+    assert "输出最多两句" not in prompt
     assert "## 当前阶段" not in prompt
 
 
-def test_self_design_opinion_prompt_keeps_product_review_short():
+def test_assistant_design_question_uses_plain_chat_prompt():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("你感觉你被设计的合理吗")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
-    assert "像产品体验评审一样回答" in prompt
-    assert "不要展开系统提示" in prompt
-    assert "不要引用或复述任何规则句" in prompt
-    assert "不要反问收尾" in prompt
-    assert "不超过三段" in prompt
+    assert contract.capabilities == ["conversation"]
+    assert "直接接话" in prompt
+    assert "像靠谱工作搭子一样给判断或回应" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
 
-def test_self_design_opinion_prompt_skips_recall_noise():
+def test_assistant_design_question_prompt_skips_recall_noise():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("你感觉你被设计的合理吗")
 
@@ -589,21 +561,16 @@ def test_plain_chat_prompt_skips_recall_noise():
     assert "相关记忆" not in prompt
 
 
-def test_agent_expectation_feedback_prompt_rejects_no_task_defense():
+def test_assistant_work_style_feedback_uses_plain_chat_prompt():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     contract = infer_task_contract("别打补丁了有问题找源头")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
-    assert "用户在反馈你不像能解决问题的工作搭子" in prompt
-    assert "不要自我辩护" in prompt
-    assert "不要说“你没给具体任务/文件/报错”" in prompt
-    assert "工具得有目标才能用" in prompt
-    assert "先复现/观察真实输出/定位根因" in prompt
-    assert "不要泛化成团队管理" in prompt
-    assert "不要让用户贴代码" in prompt
-    assert "手里有具体场景" in prompt
-    assert "下次你扔个问题过来" in prompt
+    assert contract.capabilities == ["conversation"]
+    assert "打补丁没意义" in prompt
+    assert "像工作搭子" in prompt
+    assert "不辩解系统机制" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
@@ -976,6 +943,22 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "查资料时才需要来源" in continue_tail
     assert not continue_tail.endswith("继续，")
 
+    conditional_tail = commander._sanitize_assistant_reply(
+        "实际用起来才是检验，跑起来才知道哪里卡。\n\n你觉得可以的话。",
+        "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证",
+    )
+
+    assert "实际用起来才是检验" in conditional_tail
+    assert "你觉得可以的话" not in conditional_tail
+
+    future_handoff_tail = commander._sanitize_assistant_reply(
+        "这次应该退回去看最初理解是不是从根上就歪了。\n\n后面你说哪里看着像补丁，我直接重看源头。",
+        "别打补丁了有问题找源头",
+    )
+
+    assert "最初理解" in future_handoff_tail
+    assert "后面你说哪里" not in future_handoff_tail
+
     question_tail = commander._sanitize_assistant_reply(
         "整体一半合理一半不合理。\n\n合理的是能动手，不合理的是太容易把聊天包装成流程。\n\n你问这个是有什么具体觉得不对劲的地方吗？",
         "你感觉你被设计的合理吗",
@@ -1000,6 +983,36 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "接话方式" in calibration_tail
     assert "你想要什么样的" not in calibration_tail
     assert "照着调" not in calibration_tail
+
+    material_question_tail = commander._sanitize_assistant_reply(
+        "确实是我的问题，回得没对上你意思。\n\n哪条消息最让你觉得离谱？或者你最近在忙什么、想聊什么，我重新接上。",
+        "回复全都驴唇不对马嘴",
+    )
+
+    assert material_question_tail == "确实是我的问题，回得没对上你意思。"
+    assert "哪条消息" not in material_question_tail
+    assert "你最近" not in material_question_tail
+
+    phenomenon_handoff_tail = commander._sanitize_assistant_reply(
+        "补丁打多了只会叠补丁。\n\n我这边如果有具体的事卡着，你直接把现象抛过来，我帮你往根上扒。",
+        "别打补丁了有问题找源头",
+    )
+
+    assert phenomenon_handoff_tail == "补丁打多了只会叠补丁。"
+    assert "现象抛过来" not in phenomenon_handoff_tail
+
+    source_pushback = commander._sanitize_assistant_reply(
+        "打补丁确实是懒办法。\n\n"
+        "你说的找源头，我能配合，但得你先告诉我具体是哪件事。"
+        "是之前哪次回复、哪种处理方式你觉得是在糊弄？说出来我才好拆。\n\n"
+        "不然我又得猜，猜完可能又成了另一轮补丁。",
+        "别打补丁了有问题找源头",
+    )
+
+    assert source_pushback == "打补丁确实是懒办法。"
+    assert "得你先告诉我" not in source_pushback
+    assert "哪次回复" not in source_pushback
+    assert "不然我又得猜" not in source_pushback
 
 def test_ungrounded_local_state_claims_are_removed_for_plain_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)

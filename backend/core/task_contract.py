@@ -67,9 +67,21 @@ class TaskAssessment:
 
 _ACTION_WORDS_CN = (
     "帮我", "看一下", "看下", "看看", "查一下", "搜一下", "找一下",
-    "跑一下", "执行", "运行", "打开", "关闭", "写", "改", "修",
+    "跑一下", "执行", "运行", "打开", "关闭",
     "优化", "改进", "改造", "删除", "整理", "生成", "创建", "做一个",
-    "做个", "安装", "配置", "测试", "验证", "提交", "打包", "保存", "放到桌面",
+    "做个", "安装", "配置", "提交", "打包", "保存", "放到桌面",
+)
+_ACTION_WORDS_CN_RE = re.compile(
+    r"(?:"
+    r"(?:帮我|请|去|直接|现在|把|将|给我|你来)?"
+    r"(?:改|修|写)"
+    r"(?:一下|下|掉|成|为|入|到|个|一个|代码|文件|这个|这段|"
+    r"backend|frontend|src|/|\.(?:py|ts|tsx|js|jsx|css|html|md)\b)"
+    r"|"
+    r"(?:帮我|请|去|直接|现在|开始|跑|执行|进行|做|给我)?"
+    r"(?:测试|验证)"
+    r"(?:一下|下|这个|这段|前端|后端|项目|代码|文件|结果|是否|能否)"
+    r")"
 )
 _ACTION_WORDS_EN_RE = re.compile(
     r"\b(?:help|check|look|inspect|search|find|run|execute|open|write|"
@@ -212,76 +224,6 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is referencing another agent, not a bounded local task",
         )
 
-    if _looks_like_emotional_frustration(raw):
-        return TaskContract(
-            objective=objective,
-            kind="chat",
-            capabilities=["conversation", "emotional_frustration"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
-            acceptance_checks=["接住用户的烦躁/无语，不追问原因或索要材料"],
-            preferred_tools=[],
-            reason="user is expressing frustration, not requesting execution",
-        )
-
-    if _looks_like_self_design_opinion(raw):
-        return TaskContract(
-            objective=objective,
-            kind="chat",
-            capabilities=["conversation", "self_design_opinion"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
-            acceptance_checks=["直接评价自身产品体验，不展开内部规则或反问收尾"],
-            preferred_tools=[],
-            reason="user is asking for an opinion on the assistant design",
-        )
-
-    if _looks_like_reply_review(raw) and not _asks_to_locate_reply_source(raw):
-        return TaskContract(
-            objective=objective,
-            kind="chat",
-            capabilities=["conversation", "reply_review"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
-            acceptance_checks=["直接评价当前/上一轮回复问题，不先调用工具"],
-            preferred_tools=[],
-            reason="user is reviewing the assistant reply, not requesting local execution",
-        )
-
-    if _looks_like_agent_expectation_feedback(raw):
-        return TaskContract(
-            objective=objective,
-            kind="chat",
-            capabilities=["conversation", "agent_expectation_feedback"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
-            acceptance_checks=["接住用户对助手能力和工作方式的反馈，不先调用工具"],
-            preferred_tools=[],
-            reason="user is giving feedback about assistant behavior, not requesting execution",
-        )
-
-    if _looks_like_reply_packaging_complaint(raw):
-        return TaskContract(
-            objective=objective,
-            kind="chat",
-            capabilities=["conversation", "reply_packaging_complaint"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
-            acceptance_checks=["接住用户对证据/原文包装的投诉，不辩解内部设计"],
-            preferred_tools=[],
-            reason="user is complaining about reply packaging, not requesting evidence collection",
-        )
-
     if _looks_like_git_status_or_commit_advice(raw):
         return TaskContract(
             objective=objective,
@@ -321,6 +263,30 @@ def infer_task_contract(text: str) -> TaskContract:
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
         wants_code_mutation = False
+
+    if (
+        _looks_like_assistant_feedback(raw)
+        and not _asks_to_locate_reply_source(raw)
+        and not wants_research
+        and not wants_weather
+        and not wants_browser
+        and not wants_memory_search
+        and not wants_system_status
+        and not wants_explicit_local_read
+        and not _LOCAL_FILE_PATH_RE.search(raw)
+    ):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接回应用户对助手回复、体验或工作方式的反馈"],
+            preferred_tools=[],
+            reason="user is giving feedback about assistant behavior, not requesting execution",
+        )
 
     capabilities: list[str] = []
     preferred_tools: list[str] = []
@@ -649,6 +615,8 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
 def _has_action(text: str) -> bool:
     if any(word in text for word in _ACTION_WORDS_CN):
         return True
+    if _ACTION_WORDS_CN_RE.search(text or ""):
+        return True
     return _ACTION_WORDS_EN_RE.search(text or "") is not None
 
 
@@ -681,22 +649,6 @@ def _looks_like_capability_question(text: str) -> bool:
     ))
 
 
-def _looks_like_self_design_opinion(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    self_target = any(marker in compact or marker in lowered for marker in (
-        "你被设计", "你设计", "你的设计", "你这个设计",
-        "你感觉你", "你觉得你", "你认为你",
-        "your design", "designed",
-    ))
-    opinion_shape = any(marker in compact or marker in lowered for marker in (
-        "合理吗", "合不合理", "合理不", "哪里不合理", "设计得合理",
-        "被设计的合理", "被设计得合理", "感觉", "评价",
-        "reasonable", "make sense",
-    ))
-    return self_target and opinion_shape
-
-
 def _looks_like_reference_agent_request(text: str) -> bool:
     lowered = (text or "").lower()
     if not any(marker in lowered for marker in _REFERENCE_AGENT_MARKERS):
@@ -704,6 +656,26 @@ def _looks_like_reference_agent_request(text: str) -> bool:
     if _LOCAL_FILE_PATH_RE.search(text or ""):
         return False
     return True
+
+
+def _looks_like_assistant_feedback(text: str) -> bool:
+    raw = text or ""
+    lowered = raw.lower()
+    compact = re.sub(r"\s+", "", lowered)
+    assistant_surface = any(marker in compact or marker in lowered for marker in (
+        "你这回复", "你刚才回复", "你的回复", "你回复", "这回复", "这个回复",
+        "回复全都", "答非所问", "驴唇不对马嘴", "普通聊天", "聊天都",
+        "工作搭子", "工作达子", "你被设计", "你的设计", "你这个设计",
+        "让你处理", "结果你", "你越修",
+        "your reply", "your answer", "your design", "assistant", "agent",
+    ))
+    feedback_shape = any(marker in compact or marker in lowered for marker in (
+        "不对", "正常吗", "离谱", "奇怪", "弱智", "不好", "无语", "烦", "问题",
+        "合理吗", "合不合理", "解决问题", "不像", "不是一个", "打补丁",
+        "小补丁", "找源头", "乱改", "项目膨胀", "越修越大", "证据", "原文", "收起来", "wrong",
+        "bad", "weird", "reasonable",
+    ))
+    return assistant_surface and feedback_shape
 
 
 def _looks_like_git_status_or_commit_advice(text: str) -> bool:
@@ -719,18 +691,6 @@ def _looks_like_git_status_or_commit_advice(text: str) -> bool:
         "提交一次", "提交当前改动", "提交当前修改", "提交这些改动",
         "帮我提交一次", "帮我提交", "做一次提交",
     ))
-
-
-def _looks_like_emotional_frustration(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    emotion = any(marker in compact or marker in lowered for marker in (
-        "我很无语", "很无语", "无语了", "我很烦", "很烦", "烦死",
-        "烦躁", "崩溃", "气死", "服了", "受不了", "心累",
-        "frustrated", "annoyed",
-    ))
-    asks_for_action = _has_action(text) or _asks_to_mutate_or_open(text)
-    return emotion and not asks_for_action
 
 
 def _has_project_code_target(text: str) -> bool:
@@ -777,51 +737,6 @@ def _looks_like_temporal_small_talk(text: str) -> bool:
         or bool(_LOCAL_FILE_PATH_RE.search(text or ""))
     )
     return has_time and has_soft_question and not has_concrete_target
-
-
-def _looks_like_reply_review(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    reply_target = any(marker in compact or marker in lowered for marker in (
-        "你这回复", "你刚才回复", "刚才回复", "这个回复", "这回复",
-        "你回复", "你的回复", "回复全都", "答非所问", "驴唇不对马嘴",
-        "your reply", "your answer", "that reply",
-    ))
-    critique = any(marker in compact or marker in lowered for marker in (
-        "哪里不对", "正常吗", "对吗", "奇怪", "离谱", "问题", "不对",
-        "答偏", "弱智", "不好", "bad", "wrong", "weird",
-    ))
-    return reply_target and critique
-
-
-def _looks_like_agent_expectation_feedback(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    assistant_surface = any(marker in compact or marker in lowered for marker in (
-        "工作搭子", "工作达子", "聊天能力", "回复能力", "解决问题",
-        "回复都回复不好", "你越修越大", "越修越大", "打补丁", "小补丁", "补丁",
-        "找源头", "实际去使用", "实际使用", "乱改",
-        "assistant", "agent", "work partner",
-    ))
-    feedback_shape = any(marker in compact or marker in lowered for marker in (
-        "我需要的是", "我想要的是", "不是一个", "不是只", "不是个",
-        "结果你", "让你", "有啥用", "不需要的是", "别", "不要", "不如", "才是",
-    ))
-    return assistant_surface and feedback_shape
-
-
-def _looks_like_reply_packaging_complaint(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    lowered = (text or "").lower()
-    packaging_surface = any(marker in compact or marker in lowered for marker in (
-        "原文", "证据", "资料", "来源", "链接", "下方证据",
-        "收起来", "source", "evidence", "citation",
-    ))
-    complaint_shape = any(marker in compact or marker in lowered for marker in (
-        "普通聊天", "普通的聊天", "聊天都", "都要证据", "做什么", "为什么",
-        "是不是有点", "离谱", "奇怪", "不需要", "别", "你把",
-    ))
-    return packaging_surface and complaint_shape
 
 
 def _looks_like_chat_surface_code_target(text: str) -> bool:

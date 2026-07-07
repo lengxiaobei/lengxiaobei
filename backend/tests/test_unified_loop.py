@@ -261,7 +261,7 @@ def test_handle_message_reply_quality_feedback_stays_plain():
     assert result["task_run"] is None
 
 
-def test_plain_reply_review_blocks_tool_calls_even_if_model_tries():
+def test_plain_reply_quality_feedback_blocks_tool_calls_even_if_model_tries():
     calls = {"count": 0}
 
     async def _mock_llm(prompt="", system="", history=None):
