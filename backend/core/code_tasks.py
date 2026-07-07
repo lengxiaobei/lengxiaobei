@@ -165,21 +165,21 @@ def format_code_engineer_reply(payload: Any) -> str:
     verification_summary = summarize_code_engineer_verification(verification)
 
     if payload.get("ok") and files_changed:
-        lines = ["代码修改完成："]
-        lines.extend(f"- 已改：{path}" for path in files_changed[:6])
+        lines = ["改好了。"]
+        lines.extend(f"- 改动：{path}" for path in files_changed[:6])
         if verification_summary:
-            lines.append(f"- 验证：{verification_summary}")
+            lines.append(f"- 检查：{verification_summary}")
         return "\n".join(lines)
 
     reason = (
         str(payload.get("error") or payload.get("summary") or "").strip()
         or "没有产生真实源码改动"
     )
-    lines = [f"代码修改没有完成：{reason}。"]
+    lines = [f"没改成：{reason}。"]
     if files_changed:
-        lines.append("它报告了文件改动，但任务没有通过。上面的原因和验证结果优先处理。")
+        lines.append("它报告过文件改动，但任务没有通过；先按上面的卡点处理。")
     if verification_summary:
-        lines.append(f"验证结果：{verification_summary}")
+        lines.append(f"检查结果：{verification_summary}")
     return "\n".join(lines)
 
 
@@ -199,5 +199,5 @@ def summarize_code_engineer_verification(verification: dict[str, Any]) -> str:
         stdout = str(result.get("stdout") or "")
         stderr = str(result.get("stderr") or "")
         summary = summarize_check_output(stdout, stderr)
-        parts.append(f"{label}{'通过' if ok else '未通过'}：{summary}")
+        parts.append(f"{label} {'通过' if ok else '未通过'}：{summary}")
     return "；".join(parts)

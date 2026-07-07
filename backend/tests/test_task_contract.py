@@ -909,9 +909,9 @@ def test_code_engineer_reply_does_not_push_processing_record_by_default():
         "verification": {"ok": True, "checks": [{"command": "pytest -q", "ok": True}]},
     })
 
-    assert "代码修改完成" in reply
+    assert reply.startswith("改好了。")
     assert "backend/core/prompting.py" in reply
-    assert "验证：" in reply
+    assert "检查：" in reply
     assert "处理记录" not in reply
 
 
@@ -1042,7 +1042,7 @@ def test_code_engineer_task_runs_once_and_reports_changed_files():
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["artifacts"] == ["frontend/src/pages/ChatPage.tsx"]
     assert result["task_assessment"]["evidence"]["verification"] == ["code_engineer completed"]
-    assert "代码修改完成" in result["text"]
+    assert "改好了。" in result["text"]
     assert "frontend/src/pages/ChatPage.tsx" in result["text"]
 
 
@@ -1063,4 +1063,4 @@ def test_code_engineer_task_blocks_when_no_real_code_change():
     assert result["task_assessment"]["status"] == "blocked"
     assert result["task_assessment"]["evidence"]["artifacts"] == []
     assert result["task_assessment"]["evidence"]["failures"]
-    assert "代码修改没有完成" in result["text"]
+    assert "没改成" in result["text"]
