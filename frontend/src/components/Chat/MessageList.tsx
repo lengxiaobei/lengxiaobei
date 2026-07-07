@@ -432,7 +432,7 @@ function buildCompactTaskReply(
   if (cards.delivery) {
     return null;
   }
-  if (isPlainAnswerRun(message.taskRun) || message.plan?.intent === "fast_research") {
+  if (isPlainAnswerRun(message.taskRun)) {
     return null;
   }
   if (cards.taskWork) {
