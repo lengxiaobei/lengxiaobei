@@ -88,6 +88,16 @@ def _annotate_matches(items: list[dict[str, Any]], query: str) -> list[dict[str,
     return annotated
 
 
+def _public_curator_report(report: Any) -> Any:
+    """Return a memory-curator report without internal runtime metrics."""
+
+    if not isinstance(report, dict):
+        return report
+    public = dict(report)
+    public.pop("elapsed_ms", None)
+    return public
+
+
 @router.get("")
 async def list_memory(limit: int = 100, rt=Depends(runtime)) -> dict:
     return {"items": _strip_heavy(rt.memory.list_recent(limit=limit))}
@@ -226,13 +236,14 @@ async def curator_run(
     curator = getattr(rt, "memory_curator", None)
     if curator is None:
         return {"status": "unavailable", "reason": "curator not initialized"}
-    return await curator.run_full_cycle(
+    report = await curator.run_full_cycle(
         decay_days=decay_days,
         compress_age_days=compress_age_days,
         compress_min_group=compress_min_group,
         grace_days=grace_days,
         similarity_threshold=similarity_threshold,
     )
+    return _public_curator_report(report)
 
 
 @router.post("/curator/consolidate")

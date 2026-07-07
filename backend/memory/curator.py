@@ -463,7 +463,7 @@ class MemoryCurator:
                         f"curator 周期完成：合并 {report['steps'].get('consolidate_duplicates', {}).get('merged', 0)} 条、"
                         f"压缩 {report['steps'].get('compress', {}).get('groups_compressed', 0)} 组、"
                         f"归档 {report['steps'].get('decay', {}).get('archived', 0)} 条、"
-                        f"清理 {report['steps'].get('prune', {}).get('deleted', 0)} 条，耗时 {report['elapsed_ms']}ms"
+                        f"清理 {report['steps'].get('prune', {}).get('deleted', 0)} 条"
                     ),
                     node_type="curator_report",
                     metadata=report,

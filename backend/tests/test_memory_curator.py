@@ -257,6 +257,8 @@ def test_curator_full_cycle_records_report(tmp_path: Path):
     # A curator_report memory node should be persisted for audit
     reports = [n for n in sqlite.list_memory_nodes(limit=20) if n.get("node_type") == "curator_report"]
     assert len(reports) >= 1
+    assert all("耗时" not in str(n.get("content") or "") for n in reports)
+    assert all("ms" not in str(n.get("content") or "") for n in reports)
     # Audit log file should have at least one line
     audit = (tmp_path / "curator_audit.jsonl").read_text().strip().splitlines()
     assert len(audit) >= 1

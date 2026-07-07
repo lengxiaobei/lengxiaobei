@@ -108,6 +108,9 @@ in the product tree.
 - Changed the frontend failed-task outcome panel to derive plain user wording
   from structured `TaskRun.failure.category` / `layer` instead of bucketizing
   raw failure text by technical keywords such as API, JSON, or tool.
+- Removed memory-curator runtime duration from user-visible memory content and
+  from the manual Memory page response shape. The raw `elapsed_ms` remains in
+  internal report metadata/audit paths only.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

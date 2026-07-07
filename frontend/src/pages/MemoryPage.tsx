@@ -16,7 +16,6 @@ type MemoryCareStats = {
 
 type MemoryCareReport = {
   status: string;
-  elapsed_ms?: number;
   steps?: Record<string, { status?: string; merged?: number; groups_compressed?: number; archived?: number; deleted?: number; [k: string]: unknown }>;
 };
 

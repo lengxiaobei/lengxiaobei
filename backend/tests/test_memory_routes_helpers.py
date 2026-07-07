@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from backend.api.routes.memory import (
     _annotate_matches,
+    _public_curator_report,
     _query_terms,
     _strip_heavy,
 )
@@ -92,3 +93,11 @@ def test_annotate_matches_handles_cjk_substrings():
     out = _annotate_matches(items, "权限")
     assert "权限" in out[0]["match_terms"]
     assert out[1]["match_terms"] == []
+
+
+def test_public_curator_report_hides_runtime_metrics():
+    report = {"status": "ok", "elapsed_ms": 12.3, "steps": {"prune": {"deleted": 1}}}
+    public = _public_curator_report(report)
+
+    assert "elapsed_ms" not in public
+    assert report["elapsed_ms"] == 12.3

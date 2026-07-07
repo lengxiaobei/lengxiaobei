@@ -337,6 +337,12 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert "failure?.layer" in source
 
 
+def test_memory_page_does_not_store_curator_runtime_metrics():
+    source = _read("frontend/src/pages/MemoryPage.tsx")
+
+    assert "elapsed_ms" not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

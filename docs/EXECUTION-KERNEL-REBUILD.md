@@ -341,7 +341,7 @@ that failures have one obvious owner.
 | `frontend/src/pages/ChatPage.tsx` | main product UI | still too large | refactor | render `TaskRun`, not internal contracts |
 | `frontend/src/stores/chatStore.ts` | chat state | mixes transport, queue, task state, UI affordances | refactor | separate transport/result shaping from UI state |
 | `frontend/src/styles.css` | visual system | largest frontend file | shrink | delete unused styles before splitting |
-| `frontend/src/components/Chat/TaskResultCards.tsx` | work result rendering | legacy assessment fallback | delete fallback later | render only `TaskRun` for new work |
+| `frontend/src/components/Chat/TaskResultCards.tsx` | work result rendering | renders from `TaskRun` | keep guarded | no task assessment/contract fallback |
 | test files over 700 lines | regression coverage | mixed ownership hides obsolete tests | split/delete | tests map to source owner and user-visible contract |
 
 ### Reply-Layer Red Line
