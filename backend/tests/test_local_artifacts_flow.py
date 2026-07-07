@@ -7,7 +7,7 @@ import logging
 
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
-from backend.core.local_artifacts import run_remove_recent_artifact
+from backend.core.local_artifact_actions import run_remove_recent_artifact
 
 
 class _Memory:

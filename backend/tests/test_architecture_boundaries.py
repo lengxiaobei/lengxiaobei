@@ -312,6 +312,22 @@ def test_local_artifact_executor_does_not_own_html_templates():
         assert marker not in source
 
 
+def test_local_artifact_executor_does_not_own_recent_artifact_actions():
+    source = _read("backend/core/local_artifacts.py")
+
+    forbidden = [
+        "def run_open_recent_artifact",
+        "def run_install_recent_artifact",
+        "def run_remove_recent_artifact",
+        "def recent_artifact_display_label",
+        "def recent_artifact_delete_labels",
+        "def recent_artifact_delete_targets",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
 def test_local_artifact_templates_do_not_execute_tools_or_write_files():
     source = _read("backend/core/local_artifact_templates.py")
 
@@ -322,6 +338,20 @@ def test_local_artifact_templates_do_not_execute_tools_or_write_files():
         "shell_readonly",
         "browser_screenshot",
         "Path.home()",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_local_artifact_actions_do_not_own_templates():
+    source = _read("backend/core/local_artifact_actions.py")
+
+    forbidden = [
+        "build_local_html_artifact",
+        "build_local_markdown_artifact",
+        "def build_pomodoro_html",
+        "def build_snake_html",
     ]
 
     for marker in forbidden:

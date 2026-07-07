@@ -55,8 +55,10 @@ of the product path.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
 - `backend/core/response_formatting.py` strips internal markup/scaffolding and
   unverified local-state claims; it does not own ordinary chat style.
-- `backend/core/local_artifacts.py` owns local artifact execution: write,
-  verify, preview, install, open, and remove.
+- `backend/core/local_artifacts.py` owns create-artifact execution: write,
+  verify, preview, optional open, and optional desktop launcher creation.
+- `backend/core/local_artifact_actions.py` owns follow-up actions for existing
+  artifacts: open, install launcher, remove, and delete-target calculation.
 - `backend/core/local_artifact_templates.py` owns built-in local HTML/Markdown
   template generation.
 - `backend/storage/memory_node_store.py` owns the `memory_nodes` table and
@@ -307,7 +309,8 @@ that failures have one obvious owner.
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
 | `backend/core/bounded_execution.py` | deterministic executor | useful kernel piece | keep | all actions report evidence and verification |
-| `backend/core/local_artifacts.py` | desktop artifact executor | templates split out; still mixes parsing/file IO/preview/recent-artifact logic | refactor | split only with clearer ownership or deletion |
+| `backend/core/local_artifacts.py` | desktop artifact creator | templates and follow-up actions split out; still owns file IO and preview checks | refactor | keep creation evidence and verification explicit |
+| `backend/core/local_artifact_actions.py` | existing artifact actions | new follow-up action boundary | keep guarded | no template generation or artifact creation |
 | `backend/core/local_artifact_templates.py` | built-in artifact templates | intentionally template-only | keep guarded | no tool execution or filesystem writes |
 | `backend/autonomy/*` | internal repair primitives | not product-ready, historically noisy | isolate | no product route, no auto tick by default |
 | `backend/skills/*` | current `SKILL.md` playbooks | useful but must not become second planner | keep guarded | tool registration stays explicit and test-covered |

@@ -109,16 +109,19 @@ in the product tree.
   `memory_nodes` SQL and back onto the storage facade.
 - Split local HTML/Markdown artifact templates into
   `backend/core/local_artifact_templates.py`. `local_artifacts.py` now owns
-  the execution loop: write, verify, preview, install, open, remove, and
-  artifact path helpers.
+  the create-artifact execution loop: write, verify, preview, optional open,
+  optional desktop launcher, and artifact path helpers.
+- Split recent artifact follow-up actions into
+  `backend/core/local_artifact_actions.py`: open existing artifact, install a
+  launcher for it, remove it, and compute deletion targets.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.1k lines.
-- Production backend code: about 24.8k lines.
+- Total tracked source/docs/scripts: about 49.3k lines.
+- Production backend code: about 24.9k lines.
 - `backend/tests`: about 15.1k lines.
 - `frontend/src`: about 8.4k lines.
 - `docs` and `scripts`: about 0.7k lines after keeping only current boundary
@@ -137,9 +140,10 @@ Largest current files:
   iteration handling.
 - `backend/tests/test_commander_fallback.py`: about 1.0k lines after deleting
   phrase-tail sanitizer tests.
-- `backend/core/local_artifacts.py`: about 0.56k lines after moving templates
-  out.
 - `backend/core/local_artifact_templates.py`: about 0.45k lines.
+- `backend/core/local_artifacts.py`: about 0.33k lines after moving templates
+  and recent-artifact follow-up actions out.
+- `backend/core/local_artifact_actions.py`: about 0.24k lines.
 - `backend/tests/test_task_contract.py`: about 0.18k lines after moving local
   artifact, bounded-execution, assessment, planner, general-task reply,
   task-feedback, and code-engineer recovery tests out.
@@ -209,9 +213,10 @@ Delete or isolate code that only exists as:
 
 7. `backend/core/local_artifacts.py`
 
-   Template generation has been split out. Keep the product artifact workflow,
-   but continue separating command parsing, file IO, preview metadata, and
-   recent-artifact lookup so artifact execution stays owned and testable.
+   Template generation and recent-artifact follow-up actions have been split
+   out. Keep this file limited to create-artifact execution and path helpers;
+   move command parsing, preview metadata, or artifact lookup only when doing
+   so gives a clearer owner.
 
 8. `docs/`
 

@@ -23,12 +23,14 @@ from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.fast_research import run_fast_research
 from backend.core.git_status import run_git_status
 from backend.core.intent_router import TaskPlan
-from backend.core.local_artifacts import (
+from backend.core.local_artifact_actions import (
     run_install_recent_artifact,
-    run_local_html_artifact,
-    run_local_markdown_artifact,
     run_open_recent_artifact,
     run_remove_recent_artifact,
+)
+from backend.core.local_artifacts import (
+    run_local_html_artifact,
+    run_local_markdown_artifact,
 )
 from backend.core.project_checks import run_project_check
 from backend.core import response_formatting as reply_formatter

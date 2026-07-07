@@ -7,12 +7,12 @@ from pathlib import Path
 import re
 from typing import Any
 
+from backend.core.local_artifact_actions import recent_artifact_delete_targets
 from backend.core.local_artifacts import (
     desktop_artifact_path,
     desktop_launcher_path,
     desktop_markdown_artifact_path,
     infer_html_artifact_kind,
-    recent_artifact_delete_targets,
     should_install_desktop_entry,
     should_open_html_artifact,
 )
