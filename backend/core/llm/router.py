@@ -625,7 +625,7 @@ async def chat(
     model: str | None = None,
     **kwargs: Any,
 ) -> str:
-    """Drop-in replacement for backend.core.llm.ollama.chat with multi-provider routing."""
+    """Chat through the unified multi-provider router."""
     router = get_router()
     messages: list[dict[str, str]] = []
     if system:

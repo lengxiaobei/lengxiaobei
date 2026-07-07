@@ -3,7 +3,6 @@ import asyncio
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
-from backend.core.llm.ollama import local_fallback
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core.task_contract import infer_task_contract
 
@@ -62,16 +61,6 @@ def test_system_prompt_filters_adapter_failure_memories():
     assert "系统上下文：" not in prompt
     assert "No module named 'src'" not in prompt
     assert "本地兜底" not in prompt
-
-
-def test_local_fallback_is_human_facing():
-    reply = local_fallback("你好", reason="ollama unavailable")
-
-    assert "系统上下文" not in reply
-    assert "Connection refused" not in reply
-    assert "模型服务暂时" not in reply
-    assert "假装" in reply
-    assert "本地项目" in reply
 
 
 def test_router_local_fallback_matches_work_partner_tone():
