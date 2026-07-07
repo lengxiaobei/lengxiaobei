@@ -6,7 +6,11 @@ from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
 from backend.core.intent_router import TaskPlan
 from backend.core.llm.router import _local_fallback as router_local_fallback
-from backend.core.response_formatting import fallback_reply_from_conversation
+from backend.core import prompting as prompt_builder
+from backend.core.response_formatting import (
+    fallback_reply_from_conversation,
+    summarize_tool_result,
+)
 from backend.core.static_intents import is_gateway_restart_request
 from backend.core.task_contract import infer_task_contract
 from backend.core.deterministic_replies import gateway_restart_reply
@@ -46,9 +50,7 @@ class _ReadDispatcher:
 
 
 def test_system_prompt_filters_adapter_failure_memories():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    prompt = commander._system_prompt(
+    prompt = prompt_builder.build_system_prompt(
         [
             {
                 "summary": "系统上下文：旧的内部提示",
@@ -514,9 +516,7 @@ def test_tool_call_markup_is_not_exposed():
 
 
 def test_memory_search_summary_does_not_expose_embeddings():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._summarize_tool_result(
+    reply = summarize_tool_result(
         "搜索记忆",
         {
             "ok": True,
@@ -559,9 +559,7 @@ def test_no_llm_tool_result_fallback_does_not_fake_understanding():
 
 
 def test_summarize_tool_failure_is_actionable_not_raw_error_label():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._summarize_tool_result(
+    reply = summarize_tool_result(
         "读取配置",
         {"ok": False, "error": "permission denied"},
     )
@@ -572,9 +570,7 @@ def test_summarize_tool_failure_is_actionable_not_raw_error_label():
 
 
 def test_summarize_tool_result_avoids_processed_placeholder():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._summarize_tool_result(
+    reply = summarize_tool_result(
         "读取配置",
         {"ok": True, "result": "ok"},
     )

@@ -202,7 +202,6 @@ def test_round_1_strips_tool_calls_when_general_task_and_no_verb():
     )
     cmd._strip_tool_tags = lambda text: Commander._strip_tool_tags(cmd, text)
     cmd._build_agent_system_prompt = lambda *a, **k: "TEST PROMPT"
-    cmd._build_recall_text = lambda *a, **k: ""
     cmd._plan = lambda text, session_context="": type(
         "P", (), {"intent": "chat"}
     )()

@@ -1249,9 +1249,6 @@ class Commander:
             matched_skills=self._matched_skills,
         )
 
-    def _build_recall_text(self, recall: list[dict[str, Any]]) -> str:
-        return prompt_builder.build_recall_text(recall)
-
     def _fallback_reply_from_tool_observations(
         self,
         observations: list[dict[str, Any]],
@@ -1322,22 +1319,6 @@ class Commander:
             if len(result) >= 8:
                 break
         return result
-
-    def _system_prompt(self, recall: list[dict[str, Any]], session_context: str = "") -> str:
-        return prompt_builder.build_system_prompt(
-            recall,
-            session_context,
-            user_profile=self.user_profile,
-        )
-
-    def _is_safe_recall(self, item: dict[str, Any]) -> bool:
-        return prompt_builder.is_safe_recall(item)
-
-    def _summarize_capability_result(self, result: dict[str, Any]) -> str:
-        return reply_formatter.summarize_capability_result(result)
-
-    def _summarize_tool_result(self, text: str, observation: dict[str, Any]) -> str:
-        return reply_formatter.summarize_tool_result(text, observation)
 
     def _sanitize_assistant_reply(self, reply: str, user_text: str) -> str:
         return reply_formatter.sanitize_assistant_reply(
