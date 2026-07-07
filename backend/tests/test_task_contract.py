@@ -212,6 +212,22 @@ def test_project_complaint_without_action_stays_chat():
     assert plan.intent == "chat"
 
 
+def test_agent_expectation_feedback_stays_chat():
+    cmd = _make_commander()
+    samples = (
+        "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
+        "让你处理项目膨胀，结果你越修越大",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert "agent_expectation_feedback" in contract.capabilities, text
+        assert plan.intent == "chat", text
+
+
 def test_reply_review_with_look_verb_stays_analysis():
     cmd = _make_commander()
     for text in (

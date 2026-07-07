@@ -217,6 +217,20 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is reviewing the assistant reply, not requesting local execution",
         )
 
+    if _looks_like_agent_expectation_feedback(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "agent_expectation_feedback"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["接住用户对助手能力和工作方式的反馈，不先调用工具"],
+            preferred_tools=[],
+            reason="user is giving feedback about assistant behavior, not requesting execution",
+        )
+
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
     wants_research = _wants_tool_backed_research(raw)
@@ -665,6 +679,21 @@ def _looks_like_reply_review(text: str) -> bool:
         "答偏", "弱智", "不好", "bad", "wrong", "weird",
     ))
     return reply_target and critique
+
+
+def _looks_like_agent_expectation_feedback(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    assistant_surface = any(marker in compact or marker in lowered for marker in (
+        "工作搭子", "工作达子", "聊天能力", "回复能力", "解决问题",
+        "回复都回复不好", "你越修越大", "越修越大", "打补丁",
+        "assistant", "agent", "work partner",
+    ))
+    feedback_shape = any(marker in compact or marker in lowered for marker in (
+        "我需要的是", "我想要的是", "不是一个", "不是只", "不是个",
+        "结果你", "让你", "有啥用", "不需要的是",
+    ))
+    return assistant_surface and feedback_shape
 
 
 def _looks_like_chat_surface_code_target(text: str) -> bool:

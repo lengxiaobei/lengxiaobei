@@ -732,6 +732,19 @@ def test_pushy_followup_is_removed_for_plain_chat():
     assert reply.endswith("一遍。")
 
 
+def test_work_partner_pitch_tail_is_removed_for_plain_chat():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "收到。你要的是有人接住问题、直接干。\n\n- 能动手就直接干\n- 闲聊给闲聊的分量\n\n你现在手上有活儿吗？直接说，我接着干。",
+        "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
+    )
+
+    assert "直接干" in reply
+    assert "你现在手上有活儿吗" not in reply
+    assert "接着干" not in reply
+
+
 def test_next_step_is_preserved_for_real_work_reply():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
