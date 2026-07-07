@@ -466,7 +466,10 @@ def test_general_task_source_file_request_summarizes_from_evidence_when_model_st
 
     assert result["plan"]["intent"] == "general_task"
     assert "最可能的源头文件是 `backend/core/prompting.py`" in result["text"]
-    assert "本轮读取过这个文件" in result["text"]
+    assert "负责构造普通聊天" in result["text"]
+    assert "工具循环" in result["text"]
+    assert "任务收尾" in result["text"]
+    assert "本轮读取过这个文件" not in result["text"]
     assert "执行细节：" not in result["text"]
     assert "## 执行日志" not in result["text"]
 

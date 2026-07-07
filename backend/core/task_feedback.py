@@ -284,8 +284,34 @@ def _source_file_answer_from_evidence(objective: str, evidence: Any) -> str:
         return ""
 
     target, action = candidates[0]
-    reason = f"{action}这个文件，并且它是源码、配置或技能说明文件，和这轮定位请求直接相关。"
+    reason = _source_file_reason(target, action, objective)
     return f"最可能的源头文件是 `{target}`。\n理由：{reason}"
+
+
+def _source_file_reason(path: str, action: str, objective: str = "") -> str:
+    lowered = (path or "").lower()
+    objective_text = (objective or "").lower()
+    if lowered.endswith("backend/core/prompting.py"):
+        return (
+            "它负责构造普通聊天、工具循环和任务收尾的提示词；回复僵硬、流程味太重、"
+            "把聊天说成任务汇报，通常会先从这里传导出来。"
+        )
+    if lowered.endswith("backend/core/response_formatting.py"):
+        return (
+            "它是最终回复进入前台前的清洗出口；如果内部脚手架、推回用户的话术或工具痕迹漏出来，"
+            "这里会直接影响用户看到的结果。"
+        )
+    if lowered.endswith("backend/core/task_contract.py"):
+        return (
+            "它决定用户这句话被当成聊天、分析还是本地任务；一旦分类错了，后面就会走错回复策略。"
+        )
+    if lowered.endswith("backend/core/commander.py"):
+        return (
+            "它是对话总入口，负责任务路由、工具循环和最终回复整理；核心循环里的状态判断会直接影响前台体验。"
+        )
+    if "回复" in objective_text or "僵硬" in objective_text or "chat" in objective_text:
+        return f"{action}这个文件；它位于回复链路里，最可能影响这类前台话术和任务收尾体验。"
+    return f"{action}这个文件；它是源码、配置或技能说明文件，和这轮定位请求直接相关。"
 
 
 def _looks_like_source_or_skill_file(path: str) -> bool:
