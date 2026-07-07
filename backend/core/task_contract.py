@@ -237,7 +237,10 @@ def infer_task_contract(text: str) -> TaskContract:
         kind = "research"
         capabilities.append("web_research")
         preferred_tools.extend(["web_search", "web_fetch", "browser_fetch_text"])
-        checks.extend(["至少基于一次真实搜索或抓取结果", "回答中说明来源或搜索结果依据"])
+        checks.extend([
+            "至少完成一次真实搜索或抓取",
+            "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
+        ])
         requires_tools = True
         verification_required = True
         reason = "current or external information requires tool-backed research"
@@ -419,7 +422,7 @@ def assess_task_result(
     return TaskAssessment(
         status="answered",
         productive=bool((final_reply or "").strip()),
-        reason="no external action was required",
+        reason="direct answer completed",
         evidence=evidence,
     )
 

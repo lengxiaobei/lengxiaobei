@@ -153,7 +153,7 @@ def test_task_presentation_for_blocked_task_prefers_failure_next_step():
 
     assert isinstance(presentation, TaskPresentation)
     assert presentation.tone == "error"
-    assert presentation.headline == "资料任务没跑通"
+    assert presentation.headline == "搜索没跑通"
     assert presentation.detail == "浏览器工具不可用。"
     assert presentation.progress_label == "需要下一步"
 
@@ -162,7 +162,7 @@ def test_answered_chat_run_stays_plain_for_frontend():
     assessment = {
         "status": "answered",
         "productive": True,
-        "reason": "no external action was required",
+        "reason": "direct answer completed",
         "evidence": {
             "tools_used": [],
             "files_read": [],

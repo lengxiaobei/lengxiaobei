@@ -468,6 +468,9 @@ def test_current_news_requires_tool_backed_research():
     assert contract.requires_tools is True
     assert contract.verification_required is True
     assert "web_search" in contract.preferred_tools
+    assert "至少完成一次真实搜索或抓取" in contract.acceptance_checks
+    assert "回答中说明来源或搜索结果依据" not in contract.acceptance_checks
+    assert all("来源" not in item for item in contract.acceptance_checks)
 
 
 def test_code_mutation_requires_real_file_change():

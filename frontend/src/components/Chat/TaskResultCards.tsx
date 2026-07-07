@@ -161,7 +161,7 @@ export function TaskResearchCard({ research }: { research: TaskResearch }) {
           aria-expanded={sourcesOpen}
         >
           {sourcesOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          查看来源
+          查看检索记录
           <span>{sourceCount} 项</span>
         </button>
       )}
@@ -222,9 +222,9 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const target = stringArg(args, "query") || searchTerms[0] || "资料搜索";
   return {
     tone: "research",
-    headline: "资料已整理",
+    headline: "结果已整理",
     detail: sources.length
-      ? `已看过 ${sources.length} 个来源/入口，正文里是整理后的结果。`
+      ? `已完成 ${sources.length} 次检索，正文里是整理后的结果。`
       : "已跑过搜索，正文里是这轮能整理出的结果。",
     target,
     sources: sources.length ? sources : webQueries,
@@ -393,7 +393,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   const detailParts = [
     filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
     commands.length ? `运行 ${commands.length} 条命令` : "",
-    webQueries.length ? `查阅 ${webQueries.length} 个来源` : "",
+    webQueries.length ? `检索 ${webQueries.length} 次` : "",
     browserActions.length ? `完成 ${browserActions.length} 次浏览器动作` : "",
     checks.length ? `检查 ${checks.length} 项` : "",
     actionLabels.length && !summary ? actionLabels.slice(0, 2).join("，") : "",
@@ -425,9 +425,9 @@ function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
     return "代码任务没跑通";
   }
   if (kind === "research") {
-    if (tone === "ok") return "资料已整理";
-    if (tone === "warn") return "资料结果待确认";
-    return "资料任务没跑通";
+    if (tone === "ok") return "结果已整理";
+    if (tone === "warn") return "结果待确认";
+    return "搜索没跑通";
   }
   if (kind === "browser_work") {
     if (tone === "ok") return "浏览器动作已完成";

@@ -279,7 +279,7 @@ def _task_actions(evidence: dict[str, list[str]]) -> list[dict[str, Any]]:
     if evidence["commands_run"]:
         actions.append({"label": f"运行 {len(evidence['commands_run'])} 项本地检查", "status": "done"})
     if evidence["web_queries"]:
-        actions.append({"label": f"查阅 {len(evidence['web_queries'])} 个来源", "status": "done"})
+        actions.append({"label": f"完成 {len(evidence['web_queries'])} 次检索", "status": "done"})
     if evidence["browser_actions"]:
         actions.append({"label": f"完成 {len(evidence['browser_actions'])} 次浏览器操作", "status": "done"})
     if evidence["failures"]:
@@ -500,10 +500,10 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
         return "代码任务没跑通"
     if run.kind == "research":
         if tone == "ok":
-            return "资料已整理"
+            return "结果已整理"
         if tone == "warn":
-            return "资料结果待确认"
-        return "资料任务没跑通"
+            return "结果待确认"
+        return "搜索没跑通"
     if tone == "ok":
         return "任务处理完成"
     if tone == "warn":
@@ -529,7 +529,7 @@ def _presentation_evidence(run: TaskRun) -> list[str]:
         _count_line(evidence.get("files_changed"), "处理", "个文件"),
         _count_line(evidence.get("files_read"), "读取", "个文件"),
         _count_line(evidence.get("commands_run"), "运行", "项本地检查"),
-        _count_line(evidence.get("web_queries"), "查阅", "个来源"),
+        _count_line(evidence.get("web_queries"), "检索", "次"),
         _count_line(evidence.get("browser_actions"), "完成", "次浏览器动作"),
         _count_line(evidence.get("verification"), "完成", "项验证"),
         _count_line(evidence.get("failures"), "发现", "个问题"),
