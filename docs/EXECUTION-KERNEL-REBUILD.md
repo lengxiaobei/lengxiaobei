@@ -137,6 +137,8 @@ Responsibility:
 
 - execute the plan through files, shell, browser, web, memory, or code tools;
 - stream plain progress labels;
+- stream completed work through `TaskRun`, not raw contract or assessment
+  payloads;
 - collect structured evidence while hiding raw implementation detail from the
   product UI.
 
@@ -183,6 +185,7 @@ Deprecated frontend dependencies:
 
 - raw `tool_calls` as the primary task display;
 - `task_contract` / `task_assessment` as product cards;
+- `turn.contract` / `turn.assessment` SSE events;
 - `plan.intent` as UI behavior;
 - skill hits, trace IDs, microtask IDs, reflection names, and other internal
   labels.

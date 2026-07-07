@@ -166,15 +166,14 @@ class Commander:
         # 3. Intent routing
         plan = self._plan(text, session_context=session_context)
         task_contract = infer_task_contract(text)
-        stream_task_metadata = self._should_stream_task_metadata(plan, task_contract)
-        if stream_task_metadata:
-            emit_stream_event("turn.contract", task_contract.as_dict())
+        stream_task_progress = self._should_stream_task_progress(plan, task_contract)
+        if stream_task_progress:
             task_feedback.emit_task_progress(plan, "planned")
 
         # 4. Dispatch
         tool_obs: list[dict[str, Any]] = []
         finish_text_trace = False
-        if stream_task_metadata:
+        if stream_task_progress:
             task_feedback.emit_task_progress(plan, "executing")
         bounded = await run_bounded_plan(
             text=text,
@@ -210,7 +209,7 @@ class Commander:
             )
             observation = None
 
-        if stream_task_metadata:
+        if stream_task_progress:
             task_feedback.emit_task_progress(plan, "verifying")
         reply = self._sanitize_assistant_reply(reply, text)
         all_observations = (
@@ -284,10 +283,9 @@ class Commander:
         reflection = await self._post_interaction_reflect(
             text, reply, plan, all_observations, extracted_facts,
         )
-        if expose_task_metadata and stream_task_metadata:
-            emit_stream_event("turn.assessment", task_assessment.as_dict())
+        if expose_task_metadata and stream_task_progress:
             emit_stream_event("turn.task_run", task_run.to_public_dict())
-        if stream_task_metadata:
+        if stream_task_progress:
             task_feedback.emit_task_progress(
                 plan,
                 "done",
@@ -330,7 +328,7 @@ class Commander:
             )
 
     @staticmethod
-    def _should_stream_task_metadata(plan: TaskPlan, contract: TaskContract) -> bool:
+    def _should_stream_task_progress(plan: TaskPlan, contract: TaskContract) -> bool:
         """Only foreground work should get task progress in the chat UI."""
         if plan.intent in DETERMINISTIC_INTENTS:
             return False

@@ -66,6 +66,9 @@ in the product tree.
 - Outcome panels now prefer `TaskRun.presentation` and `TaskRun.failure` for
   blocked/failed work, keeping failure reason and next step on the product
   contract instead of rebuilding them from frontend-only assessment heuristics.
+- Removed raw `turn.contract` and `turn.assessment` SSE emissions from
+  `Commander`. The foreground stream now exposes product progress and
+  `turn.task_run`, not internal contract/assessment payloads.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

@@ -262,6 +262,23 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
         assert marker not in frontend_sources
 
 
+def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
+    source = _read("backend/core/commander.py")
+
+    forbidden = [
+        'emit_stream_event("turn.contract"',
+        'emit_stream_event("turn.assessment"',
+        "stream_task_metadata",
+        "_should_stream_task_metadata",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+    assert 'emit_stream_event("turn.task_run"' in source
+    assert "_should_stream_task_progress" in source
+
+
 def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
     source = _read("backend/memory/sqlite_backend.py")
 
