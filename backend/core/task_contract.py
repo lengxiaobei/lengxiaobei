@@ -203,6 +203,20 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is referencing another agent, not a bounded local task",
         )
 
+    if _looks_like_self_design_opinion(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "self_design_opinion"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接评价自身产品体验，不展开内部规则或反问收尾"],
+            preferred_tools=[],
+            reason="user is asking for an opinion on the assistant design",
+        )
+
     if _looks_like_reply_review(raw) and not _asks_to_locate_reply_source(raw):
         return TaskContract(
             objective=objective,
@@ -229,6 +243,20 @@ def infer_task_contract(text: str) -> TaskContract:
             acceptance_checks=["接住用户对助手能力和工作方式的反馈，不先调用工具"],
             preferred_tools=[],
             reason="user is giving feedback about assistant behavior, not requesting execution",
+        )
+
+    if _looks_like_reply_packaging_complaint(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "reply_packaging_complaint"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["接住用户对证据/原文包装的投诉，不辩解内部设计"],
+            preferred_tools=[],
+            reason="user is complaining about reply packaging, not requesting evidence collection",
         )
 
     has_action = _has_action(raw)
@@ -611,6 +639,22 @@ def _looks_like_capability_question(text: str) -> bool:
     ))
 
 
+def _looks_like_self_design_opinion(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    self_target = any(marker in compact or marker in lowered for marker in (
+        "你被设计", "你设计", "你的设计", "你这个设计",
+        "你感觉你", "你觉得你", "你认为你",
+        "your design", "designed",
+    ))
+    opinion_shape = any(marker in compact or marker in lowered for marker in (
+        "合理吗", "合不合理", "合理不", "哪里不合理", "设计得合理",
+        "被设计的合理", "被设计得合理", "感觉", "评价",
+        "reasonable", "make sense",
+    ))
+    return self_target and opinion_shape
+
+
 def _looks_like_reference_agent_request(text: str) -> bool:
     lowered = (text or "").lower()
     if not any(marker in lowered for marker in _REFERENCE_AGENT_MARKERS):
@@ -694,6 +738,20 @@ def _looks_like_agent_expectation_feedback(text: str) -> bool:
         "结果你", "让你", "有啥用", "不需要的是",
     ))
     return assistant_surface and feedback_shape
+
+
+def _looks_like_reply_packaging_complaint(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    packaging_surface = any(marker in compact or marker in lowered for marker in (
+        "原文", "证据", "资料", "来源", "链接", "下方证据",
+        "收起来", "source", "evidence", "citation",
+    ))
+    complaint_shape = any(marker in compact or marker in lowered for marker in (
+        "普通聊天", "普通的聊天", "聊天都", "都要证据", "做什么", "为什么",
+        "是不是有点", "离谱", "奇怪", "不需要", "别", "你把",
+    ))
+    return packaging_surface and complaint_shape
 
 
 def _looks_like_chat_surface_code_target(text: str) -> bool:

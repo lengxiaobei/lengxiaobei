@@ -228,6 +228,35 @@ def test_agent_expectation_feedback_stays_chat():
         assert plan.intent == "chat", text
 
 
+def test_reply_packaging_complaint_stays_chat():
+    cmd = _make_commander()
+    samples = (
+        "普通的聊天都要证据是不是有点离谱了",
+        "你把原文收起来做什么",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert "reply_packaging_complaint" in contract.capabilities, text
+        assert plan.intent == "chat", text
+
+
+def test_self_design_opinion_stays_plain_chat():
+    cmd = _make_commander()
+    text = "你感觉你被设计的合理吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert "self_design_opinion" in contract.capabilities
+    assert plan.intent == "chat"
+
+
 def test_reply_review_with_look_verb_stays_analysis():
     cmd = _make_commander()
     for text in (
