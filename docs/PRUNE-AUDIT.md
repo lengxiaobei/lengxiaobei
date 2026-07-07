@@ -87,6 +87,9 @@ in the product tree.
 - Changed conversation-route automatic failure learning to use `TaskRun`
   only. Legacy `task_assessment` no longer drives FailureEvent source
   selection or reason text at the product route boundary.
+- Changed CLI debug plan output to count `TaskRun.actions`, not raw
+  `tool_calls`, so adapters keep depending on the product execution contract
+  even when a debug summary is requested.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

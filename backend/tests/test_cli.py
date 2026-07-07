@@ -99,7 +99,7 @@ def test_format_text_result_can_show_plan_for_debug() -> None:
     text = cli.format_text_result({
         "text": "处理完了",
         "plan": {"intent": "local_file_read", "tool": "filesystem_read"},
-        "tool_calls": [{"name": "filesystem_read"}],
+        "task_run": {"actions": [{"label": "读取文件", "status": "done"}]},
         "iterations": 0,
     }, show_plan=True)
 
@@ -120,6 +120,18 @@ def test_format_text_result_show_plan_uses_raw_result_not_public_subset() -> Non
 
     assert "plan: chat" in text
     assert "plan: unknown" not in text
+
+
+def test_format_text_result_show_plan_does_not_count_raw_tool_calls() -> None:
+    text = cli.format_text_result({
+        "text": "处理完了",
+        "plan": {"intent": "local_file_read", "tool": "filesystem_read"},
+        "tool_calls": [{"name": "filesystem_read"}, {"name": "shell_exec"}],
+        "iterations": 0,
+    }, show_plan=True)
+
+    assert "actions: 0" in text
+    assert "tool_calls:" not in text
 
 
 def test_run_once_uses_runtime_commander_without_web() -> None:

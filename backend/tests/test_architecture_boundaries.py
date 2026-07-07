@@ -280,6 +280,13 @@ def test_conversation_route_failure_learning_uses_task_run_not_legacy_assessment
     assert "_turn_mapping(result.get(\"task_run\"))" in source
 
 
+def test_cli_debug_plan_counts_task_run_actions_not_raw_tool_calls():
+    source = _read("backend/cli.py")
+
+    assert 'result.get("tool_calls")' not in source
+    assert "_task_run_action_count" in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

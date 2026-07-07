@@ -89,14 +89,21 @@ def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> st
         plan = result.get("plan") if isinstance(result.get("plan"), dict) else {}
         intent = str(plan.get("intent") or "")
         tool = str(plan.get("tool") or "")
-        actions = result.get("tool_calls") or []
         lines.extend([
             "",
             f"plan: {intent or 'unknown'}{f' -> {tool}' if tool else ''}",
-            f"actions: {len(actions)}",
+            f"actions: {_task_run_action_count(result)}",
             f"iterations: {public.get('iterations', 0)}",
         ])
     return "\n".join(lines).strip() + "\n"
+
+
+def _task_run_action_count(result: dict[str, Any]) -> int:
+    task_run = result.get("task_run")
+    if not isinstance(task_run, dict):
+        return 0
+    actions = task_run.get("actions")
+    return len(actions) if isinstance(actions, list) else 0
 
 
 async def run_once(
