@@ -355,7 +355,7 @@ def test_reply_quality_feedback_uses_grounded_work_partner_reply():
     assert plan.intent == "reply_quality_feedback"
     assert plan.intent in DETERMINISTIC_INTENTS
     assert "工作搭子" in reply
-    assert "证据" in reply
+    assert "来源" in reply
     assert "先接住问题" in reply
 
 

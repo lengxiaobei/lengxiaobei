@@ -24,7 +24,6 @@ import time
 from dataclasses import asdict
 from typing import Any
 
-from backend.config import PROJECT_ROOT, get_settings
 from backend.core.agent_types import (
     AgentConfig, Phase, RunState, ToolSpec, TOOL_RESULT_TEMPLATE, PHASE_TRANSITIONS,
 )
@@ -45,6 +44,7 @@ from backend.core.local_doc_shortcuts import (
     check_local_doc,
 )
 from backend.core import failure_reflection
+from backend.core import deterministic_replies
 from backend.core import intent_router
 from backend.core import loop_guardrails
 from backend.core import task_feedback
@@ -63,6 +63,7 @@ from backend.core.project_checks import (
 from backend.core import prompting as prompt_builder
 from backend.core import response_formatting as reply_formatter
 from backend.core.static_intents import STATIC_INTENT_TABLE
+from backend.core.deterministic_replies import DETERMINISTIC_INTENTS
 from backend.core.stream_events import emit_stream_event
 from backend.core.task_contract import (
     TaskContract,
@@ -83,15 +84,6 @@ class LLMCallFailedError(Exception):
     def __init__(self, message: str, original_error: Exception | None = None) -> None:
         super().__init__(message)
         self.original_error = original_error
-
-
-# Intents that always get deterministic replies (never enter LLM loop)
-DETERMINISTIC_INTENTS = {
-    "greeting", "capability", "self_capability", "self_activity",
-    "terminal_interaction", "ui_optimization", "reference_gap",
-    "model_info", "gateway_restart", "reply_quality_feedback",
-}
-
 
 
 def _is_tool_failure(obs: dict[str, Any]) -> bool:
@@ -458,33 +450,8 @@ class Commander:
         self, plan: TaskPlan, text: str, recall: list[dict[str, Any]], session_context: str,
     ) -> tuple[str, dict[str, Any] | None]:
         """Handle deterministic intents and single-tool dispatch."""
-        observation = None
-
-        if plan.intent == "greeting":
-            reply = self._greeting_reply()
-        elif plan.intent == "capability":
-            reply = self._capability_reply()
-        elif plan.intent == "self_capability":
-            reply = self._self_capability_reply()
-        elif plan.intent == "self_activity":
-            reply = self._self_activity_reply()
-        elif plan.intent == "terminal_interaction":
-            reply = self._terminal_interaction_reply()
-        elif plan.intent == "ui_optimization":
-            reply = self._ui_optimization_reply()
-        elif plan.intent == "reference_gap":
-            reply = self._reference_gap_reply()
-        elif plan.intent == "model_info":
-            reply = self._model_info_reply()
-        elif plan.intent == "gateway_restart":
-            reply = self._gateway_restart_reply()
-        elif plan.intent == "reply_quality_feedback":
-            reply = self._reply_quality_feedback_reply()
-        else:
-            # Should not reach here — all non-deterministic intents go to LLM loop
-            reply = self._greeting_reply()
-
-        return reply, observation
+        reply = deterministic_replies.reply_for_intent(plan.intent, trace=self.trace)
+        return reply, None
 
     # ------------------------------------------------------------------
     # Multi-turn execution loop
@@ -1639,143 +1606,37 @@ class Commander:
     # ------------------------------------------------------------------
 
     def _greeting_reply(self) -> str:
-        return "在，我是冷小北。当前前后端链路已连通，可以直接说要我检查或修改哪里。"
+        return deterministic_replies.greeting_reply()
 
     def _terminal_interaction_reply(self) -> str:
-        return (
-            "你说的是交互式终端，不是聊天 UI。\n\n"
-            "冷小北当前 Web 运行时暴露的是一次性 `shell_exec`：能执行命令并返回输出，"
-            "但还不能保持一个可持续 stdin/stdout 的交互式 PTY 会话，比如持续操作 `python` REPL、"
-            "`vim`、交互式安装器或长时间前台进程。\n\n"
-            "所以准确边界是：可以跑命令；还没有把真正的交互式终端接进冷小北聊天界面。"
-            "要补这个，需要后端新增 PTY session 管理，再通过 WebSocket 把输入输出流式接到前端。"
-        )
+        return deterministic_replies.terminal_interaction_reply()
 
     def _is_terminal_interaction_clarification(self, compact: str, context_compact: str) -> bool:
         return intent_router.is_terminal_interaction_clarification(compact, context_compact)
 
     def _ui_optimization_reply(self) -> str:
-        return (
-            "明白，你说的是当前聊天 UI。相关源码在 frontend/src/pages/ChatPage.tsx、"
-            "frontend/src/components/Chat/MessageList.tsx、frontend/src/components/Chat/InputArea.tsx、"
-            "frontend/src/stores/chatStore.ts 和 frontend/src/styles.css。"
-            "我会优先优化这些点：消息气泡层次、自动滚动、多行输入、发送状态、快捷任务和空状态提示。"
-            "当前冷小北运行时还不能直接写源码；如果由 Codex 开发代理执行，就可以直接修改这些文件、运行检查并重启前端。"
-        )
+        return deterministic_replies.ui_optimization_reply()
 
     def _reply_quality_feedback_reply(self) -> str:
-        return (
-            "你说得对，刚才那种答法不是工作搭子的状态。\n\n"
-            "我应该先判断你真正要解决什么：能动手就直接查、改、跑验证；不能动手就说清楚卡点。"
-            "普通聊天不该强行塞“证据”“原文”“已处理”这些任务话术。"
-            "你继续把问题丢过来，我会按这个标准接：先接住问题，再给可执行的下一步。"
-        )
+        return deterministic_replies.reply_quality_feedback_reply()
 
     def _reference_gap_reply(self) -> str:
-        return (
-            "对标 OpenClaw、Hermes、OpenHuman 的能力类型，我现在是一个本地优先的骨架实现。"
-            "它们只作为参照，目标是把能力长在冷小北自己身上，不是接入或遥控它们。\n\n"
-            "通道与工具方向还缺：复杂任务规划、"
-            "可写/可执行工具沙箱、权限审批流、工具市场和更细的 trace 可视化。"
-            "默认内核只保留 Web 入口、本地文件/命令/浏览器工具和本地消息投递；"
-            "Telegram、WhatsApp、Slack 和外部 agent 接入已从默认运行时移除。\n\n"
-            "记忆连续性方向还缺：更成熟的 MemoryTree 人工编辑体验、实体抽取、"
-            "时间线、长期画像演化和可验证资料导入。现在已有 SQLite 记忆树、"
-            "VectorStore fallback 和本地粘贴导入；GraphStore/SyncManager 这类薄壳已移除。\n\n"
-            "自改进方向还缺：从真实失败生成 FailureEvent、归因到任务模型/执行器/验证器/UI 层、"
-            "自动补回归测试、做小补丁并验证。旧的自动生成技能链路已经移除，"
-            "当前只保留 SKILL.md playbook 和轨迹反思记录。\n\n"
-            "最关键的下一步，我建议按顺序补三件事：1. 审核型 patch/write 工具；2. 技能验证与回滚；"
-            "3. 真实资料导入验证和长期画像演化。这样冷小北会从'能记、能反思'进一步走向'能安全改、能验证、能积累'。"
-        )
+        return deterministic_replies.reference_gap_reply()
 
     def _capability_reply(self) -> str:
-        return (
-            "我适合当本地工程助手用。你可以直接复制这些任务发给我：\n\n"
-            "- 看一下当前项目状态，列出 git 改动和最危险的 3 个问题。\n"
-            "- 读取 package.json，告诉我有哪些脚本、怎么启动前后端。\n"
-            "- 搜索 backend/core/commander.py 里和工具调用相关的逻辑，并解释流程。\n"
-            "- 跑 npm run check，如果失败就定位原因并给修复建议。\n"
-            "- 读取桌面上的某个文档，判断对 lengxiaobei 优化有没有用。\n"
-            "- 帮我修改一个具体 bug，改完后跑对应测试验证。\n\n"
-            "我现在能用文件读写、代码搜索、shell 命令、记忆检索、技能读取和网页抓取。"
-            "你给目标，我负责选工具、执行、总结结果。"
-        )
+        return deterministic_replies.capability_reply()
 
     def _self_capability_reply(self) -> str:
-        return (
-            "可以，现在我具备完整本地文件和命令执行权限；但我不能修改云端模型权重。"
-            "在 lengxiaobei 这个本地项目里，我已经能写长期记忆、记录执行轨迹、读取 SKILL.md playbook；"
-            "但真正的自我改进必须落到任务、补丁、测试和验证闭环里。"
-            "源码级修改方面，运行时已经开放 filesystem_write、filesystem_append、filesystem_delete 和 shell_exec，"
-            "可以访问项目内外文件、运行检查、把执行轨迹写入 trace。"
-        )
+        return deterministic_replies.self_capability_reply()
 
     def _self_activity_reply(self) -> str:
-        runs = []
-        if self.trace and hasattr(self.trace, "trace_list_runs"):
-            try:
-                runs = self.trace.trace_list_runs(limit=5)
-            except Exception:
-                runs = []
-        if not runs:
-            return (
-                "我现在没有足够的近期执行记录可以汇报。"
-                "接下来我会按任务、工具动作、产物和验证结果来记录真实工作。"
-            )
-        completed = sum(1 for item in runs if item.get("status") == "completed")
-        errored = sum(1 for item in runs if item.get("status") == "completed_with_errors")
-        latest = runs[0]
-        latest_msg = str(latest.get("user_message") or "")[:80] or "未记录具体任务"
-        return (
-            f"我最近记录到 {len(runs)} 次任务执行，其中 {completed} 次完成、"
-            f"{errored} 次带错误完成。最近一次是：「{latest_msg}」。"
-            "如果你要我继续复盘，我会直接基于这些真实执行记录找问题。"
-        )
+        return deterministic_replies.self_activity_reply(self.trace)
 
     def _model_info_reply(self) -> str:
-        settings = get_settings()
-        provider = settings.llm_provider.lower().replace("_", "-")
-        adapter_status = (
-            "OpenAI-compatible 云端适配器已启用"
-            if provider in {"openai", "openai-compatible", "token-plan"}
-            else "本地 Ollama 适配器已启用"
-            if provider == "ollama"
-            else "该 provider 目前还没有专用适配器"
-        )
-        return (
-            f"我现在按 LengXiaobei / YourAgent 新架构运行。"
-            f"配置的 LLM provider 是 {settings.llm_provider}，模型是 {settings.llm_model}，"
-            f"base URL 是 {settings.llm_base_url}。{adapter_status}。"
-        )
-
-    def _code_modification_reply(self, text: str, observation: dict[str, Any] | None) -> str:
-        """Summarize the result of a code engineering task."""
-        if not observation or not observation.get("ok"):
-            error = (observation or {}).get("summary", "代码修改任务未能完成")
-            return f"代码修改任务遇到问题：{error}。我会把这次尝试记录到记忆里，供后续分析。"
-        iterations = observation.get("iterations", [])
-        if not iterations:
-            return "代码修改任务已提交，但还没有返回详细结果。"
-        last = iterations[-1]
-        if last.get("ok"):
-            steps = len(last.get("plan", []))
-            return (
-                f"代码修改已完成，共执行 {len(iterations)} 轮迭代，"
-                f"最后一步包含 {steps} 个操作。"
-                f"验证结果：通过。"
-            )
-        return (
-            f"代码修改尝试了 {len(iterations)} 轮仍未完全成功。"
-            f"最后验证错误：{last.get('verification', {}).get('error', 'unknown')}"
-        )
+        return deterministic_replies.model_info_reply()
 
     def _gateway_restart_reply(self) -> str:
-        return (
-            "我不能从正在运行的 Web 网关进程里直接杀掉并重启自己，否则这次请求会被中断。"
-            f"正确的本地项目路径是 {PROJECT_ROOT}；"
-            "由外部终端或 Codex 执行 `./scripts/start_backend.sh` 可以重启后端网关。"
-        )
+        return deterministic_replies.gateway_restart_reply()
 
     # ------------------------------------------------------------------
     # Prompt / sanitize / summarize
@@ -1802,7 +1663,7 @@ class Commander:
             reply,
             user_text,
             is_gateway_restart_request=self._is_gateway_restart_request,
-            gateway_restart_reply=self._gateway_restart_reply,
+            gateway_restart_reply=deterministic_replies.gateway_restart_reply,
         )
 
 
