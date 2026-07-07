@@ -47,24 +47,25 @@ unless they improve a verified execution loop.
 
 ## 3. Current Boundary Audit
 
-The current worktree is a clean baseline after the latest pruning commits:
+The current committed backend baseline reflects the latest pruning commits.
+There may be a separate frontend WIP in `frontend/src/pages/ChatPage.tsx`;
+do not mix that WIP into backend/kernel cleanup commits.
 
-- `git status --short | wc -l` reports 0 dirty entries.
-- `git diff --name-only | wc -l` reports 0 tracked changed paths.
+- Current tracked backend/docs cleanup state is clean apart from the known
+  `ChatPage.tsx` WIP.
 - `git ls-files --deleted | wc -l` reports 0 tracked deletions.
 - `git ls-files --others --exclude-standard | wc -l` reports 0 untracked
   source paths.
-- Effective repository size, excluding `.venv`, `node_modules`, runtime data,
-  and build output: about 48,627 lines across `backend`, `frontend/src`,
-  `scripts`, and `docs`.
-- Product/source code excluding backend tests and docs: about 34,093 lines.
-- Backend tests: about 12,812 lines.
+- Effective repository size across `backend`, `frontend/src`, `scripts`, and
+  `docs`, excluding dependency/runtime/build output: about 49,206 lines.
+- Backend Python files: about 38,185 lines.
 - Current oversized files:
-  - `backend/core/commander.py`: 1,642 lines after the first executor,
+  - `backend/core/commander.py`: 1,405 lines after the first executor,
     planning-parser, direct-turn formatting, prompt-construction,
     response-formatting, loop-guardrail, autonomy-reporting, and tool-calling
-    extractions, plus task-feedback and intent-router extractions.
-  - `frontend/src/components/Chat/MessageList.tsx`: 566 lines after the
+    extractions, plus task-feedback, intent-router, and bounded-execution
+    extractions.
+  - `frontend/src/components/Chat/MessageList.tsx`: about 579 lines after the
     presentation-component extractions.
   - `frontend/src/pages/MemoryPage.tsx`: 815 lines after personal memory
     editing and conversation search; keep it as product surface, then split
@@ -93,6 +94,14 @@ The current worktree is a clean baseline after the latest pruning commits:
   (`register_all`, `memory_recall`, and `code_quality`). Default chat tools now
   come from the explicit ToolRegistry allowlist instead of a second autonomy
   tool entrance.
+- Removed the legacy `backend/core/llm/ollama.py` compatibility shim. The only
+  LLM runtime entry is now `backend/core/llm/router.py`.
+- Removed the unused CodeEngineer `_fallback_plan`; code-engineer must now
+  produce a concrete edit/write plan or fail loudly.
+- Updated `autonomy_stalled` failure-event verification to current MicroTask/v2
+  tests instead of deleted `test_autonomy_engine.py` / `test_autonomy_impact.py`.
+- Removed empty local module/runtime directories that made deleted surfaces
+  appear to still exist.
 
 ### 3.1 Keep And Reuse
 
@@ -437,6 +446,9 @@ Deliverables:
     code/research/work result cards, failure recovery actions, or evidence
     panel/internal execution detail implementations.
 - Status: Commander decomposition has started with pure routing boundaries:
+  - `bounded_execution.py` owns non-LLM-loop foreground task dispatch and calls
+    concrete executor modules directly instead of routing through Commander
+    private adapter methods.
   - `local_doc_shortcuts.py` owns known local-document shortcut matching.
   - `static_intents.py` owns deterministic static intent patterns.
   - `direct_turns.py` owns deterministic direct execution for local document

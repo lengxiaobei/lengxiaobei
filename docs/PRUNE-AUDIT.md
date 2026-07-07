@@ -13,22 +13,18 @@ surfaces by accident.
 
 ## 1. Current Size Snapshot
 
-Measured from the current worktree, excluding `node_modules`, `.venv`, runtime
-data, and build output:
+Measured from the current worktree, excluding dependency/runtime/build output:
 
-- Backend + `frontend/src` source/test files (`.py`, `.ts`, `.tsx`, `.css`):
-  44,660 lines.
 - Effective repository size across `backend`, `frontend/src`, `scripts`, and
-  `docs`: about 46,519 lines.
-- Backend tests: about 12,632 lines.
-- Product/tooling source under backend + `frontend/src` + `scripts`, excluding
-  backend tests and docs: about 34,750 lines.
-- Current worktree delta after the last checkpoint: 50 tracked changed paths,
-  16 tracked deletions, and 0 untracked source paths.
+  `docs`: about 49,206 lines.
+- Backend Python files: about 38,185 lines.
+- Current tracked delta after the latest backend cleanup checkpoint is limited
+  to the known `frontend/src/pages/ChatPage.tsx` WIP; keep it out of backend
+  pruning commits unless explicitly finishing that frontend change.
 
 High-concentration files and areas:
 
-- `backend/core/commander.py`: 1,811 lines after extracting local doc
+- `backend/core/commander.py`: 1,405 lines after extracting local doc
   shortcuts, static intent patterns, direct-turn execution, project checks,
   bounded fast research/news aggregation, local artifact execution, local
   artifact planning, deterministic local action planning, desktop document
@@ -37,14 +33,14 @@ High-concentration files and areas:
   task/failure recovery planning, code task/failure recovery execution, and
   LLM-loop guardrail predicates/tool-tag stripping, plus failure reflection,
   self-activity reporting, tool-call parsing/repair, task progress/evidence
-  feedback, and deterministic intent routing.
+  feedback, deterministic intent routing, and bounded execution dispatch.
 - `backend/core/intent_router.py`: 317 lines. It owns deterministic
   `text + session_context -> TaskPlan` routing before the LLM loop, including
   static intents, local-doc lookup, direct shell, browser action, fast research,
   project checks, local files, desktop docs, recent artifacts, local artifacts,
   code-engineer tasks, recovery tasks, verification tasks, and general
   tool-backed task fallback.
-- `backend/core/task_feedback.py`: 221 lines. It owns task assessment-contract
+- `backend/core/task_feedback.py`: about 221 lines. It owns task assessment-contract
   adjustment, user-facing progress events, task detail labels, compact
   broad-task summaries, and evidence bullet formatting.
 - `backend/core/tool_calling.py`: 72 lines. It owns parsing model-emitted
@@ -57,11 +53,11 @@ High-concentration files and areas:
   detection, deferred-tool-offer detection, fallback text-only gating,
   action-verb detection, blind-batch detection, and legacy guardrail config
   mapping.
-- `backend/core/response_formatting.py`: 289 lines.  It owns LLM failure
+- `backend/core/response_formatting.py`: about 289 lines.  It owns LLM failure
   replies, tool-observation fallback summaries, web-search synthesis, tool
   payload unwrapping, generic tool-result summaries, capability summaries, and
   assistant reply sanitizing.
-- `backend/core/prompting.py`: 301 lines.  It owns plan-first prompts,
+- `backend/core/prompting.py`: about 332 lines.  It owns plan-first prompts,
   model-facing tool docs, phase guidance, stable/volatile agent prompts, recall
   text, legacy system prompt, and unsafe-recall filtering.
 - `backend/core/direct_turns.py`: 241 lines.  It owns deterministic direct
@@ -628,6 +624,10 @@ Expected complexity reduction:
 - Done: extract task progress events, broad-task compact summaries, and
   evidence bullet formatting.
 - Done: extract deterministic intent routing.
+- Done: extract bounded foreground execution dispatch into
+  `backend/core/bounded_execution.py` and make it call the concrete executor
+  modules directly instead of bouncing through Commander private adapter
+  methods.
 - Done: removed legacy `backend/autonomy/tools.py::register_all`, the
   `memory_recall` Commander tool, and the old `code_quality` Commander tool.
   Memory recall now uses `memory_search`; project verification uses the
@@ -644,6 +644,10 @@ Expected complexity reduction:
 - Done: foreground chat/code-improvement planning now caps target files by
   surface family, following the Claude Code-style discipline of narrow
   context plus runnable verification instead of broad cross-stack prompts.
+- Done: removed the unused CodeEngineer `_fallback_plan`; no concrete
+  edit/write plan now fails loudly instead of producing read/run busywork.
+- Done: removed the legacy `backend/core/llm/ollama.py` compatibility shim;
+  `backend/core/llm/router.py` is the single LLM runtime entry.
 - Next: continue thinning Commander around the LLM inner loop; do not add new
   user-facing features until the visible product path is non-technical and the
   orchestration shell is small enough to reason about.
@@ -665,6 +669,9 @@ Expected complexity reduction:
   MicroTask queue by default, uses the configured `data_dir` for journals, and
   conversation feedback triggers failure-event-only discovery into pending
   repair tasks without auto-running patches.
+- Done: `autonomy_stalled` verification points at current v2/MicroTask tests
+  (`test_task_runner.py`, `test_task_source.py`, `test_autonomy_v2_api.py`)
+  instead of deleted legacy autonomy/impact tests.
 
 Expected complexity reduction:
 
