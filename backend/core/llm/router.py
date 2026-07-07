@@ -644,7 +644,7 @@ def _local_fallback(prompt: str, reason: str) -> str:
     if compact in {"你好", "您好", "hello", "hi"}:
         return "在。现在模型后端没接上，我不能假装已经思考过；你可以先让我检查本地项目、读文件或跑命令。"
     return (
-        "这轮没拿到模型回复，所以我不能可靠地展开判断。"
+        "现在不能可靠地展开判断，但我还能继续做本地检查、读文件或跑命令。"
         f"阻塞点：{reason}"
     )
 

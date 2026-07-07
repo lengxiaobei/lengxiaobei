@@ -89,6 +89,15 @@ def test_router_local_fallback_matches_work_partner_tone():
     assert "本地项目" in reply
 
 
+def test_router_local_fallback_for_task_avoids_model_reply_scaffold():
+    reply = router_local_fallback("分析 commander.py", "connection refused")
+
+    assert "这轮没拿到模型回复" not in reply
+    assert "模型未生成" not in reply
+    assert "本地检查" in reply
+    assert "阻塞点" in reply
+
+
 def test_llm_failure_reply_hides_provider_model_internals():
     reply = format_llm_failure_reply("auth", "Provider minimax model MiniMax-M3 returned 401")
 
@@ -715,7 +724,7 @@ def test_no_llm_conversation_fallback_is_work_partner_tone():
 
     assert "帮我看项目状态" in reply
     assert "当前无 LLM" not in reply
-    assert "这轮没拿到模型回复" in reply
+    assert "我先把请求接住" in reply
 
 
 def test_no_llm_tool_result_fallback_does_not_fake_understanding():
@@ -725,8 +734,10 @@ def test_no_llm_tool_result_fallback_does_not_fake_understanding():
     ])
 
     assert "已经有执行结果" in reply
-    assert "不会假装" in reply
+    assert "还没把它整理成可靠结论" in reply
     assert "工具已经执行" not in reply
+    assert "工具调用" not in reply
+    assert "模型总结" not in reply
     assert "当前无 LLM" not in reply
 
 

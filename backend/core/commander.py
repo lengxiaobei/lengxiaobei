@@ -718,8 +718,8 @@ class Commander:
                 state.final_reply = self._fallback_reply_from_tool_observations(
                     state.tool_observations,
                     reason=(
-                        f"本轮已调用 {total_calls} 次工具（上限 {hard_cap}），"
-                        "模型未生成最终回复。以下是基于工具结果的最简摘要："
+                        f"我已经连续执行了 {total_calls} 步（上限 {hard_cap}），"
+                        "继续重复不划算；先把可确认的结果给你："
                     ),
                 )
                 break

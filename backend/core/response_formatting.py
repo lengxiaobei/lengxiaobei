@@ -49,8 +49,7 @@ def fallback_reply_from_tool_observations(
         return ""
     if reason is None:
         reason = (
-            "这轮已经执行过，但没拿到模型总结。"
-            "我先把能确认的结果直接给你："
+            "我已经拿到一些执行结果，先把能确认的部分直接给你："
         )
     lines = [reason, ""]
     for item in observations[-5:]:
@@ -200,12 +199,12 @@ def fallback_reply_from_conversation(conversation: list[dict[str, str]]) -> str:
     last = conversation[-1]["content"] if conversation else ""
     if "<tool_result" in last:
         return (
-            "已经有执行结果，但这轮没拿到模型总结。"
-            "我不会假装已经读懂；可以让我重试总结，或把输出贴给我继续分析。"
+            "已经有执行结果，但我还没把它整理成可靠结论。"
+            "先别按完成算；可以重试一次，或把目标缩成一个更小的问题继续。"
         )
     if last.strip():
         return (
-            "这轮没拿到模型回复，我先把请求接住："
+            "我先把请求接住："
             f"{last.strip()[:100]}"
         )
     return EMPTY_ASSISTANT_REPLY

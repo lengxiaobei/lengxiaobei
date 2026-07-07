@@ -125,12 +125,16 @@ def test_fallback_includes_reason_when_provided():
     ]
     out = cmdr._fallback_reply_from_tool_observations(
         obs,
-        reason="本轮已调用 13 次工具，超出上限 12。以下是基于工具结果的最简摘要：",
+        reason="我已经连续执行了 13 步（上限 12），继续重复不划算；先把可确认的结果给你：",
     )
-    assert "本轮已调用 13 次工具" in out
+    assert "连续执行了 13 步" in out
+    assert "可确认的结果" in out
     assert "文件结果" in out
     assert "a.py" in out
     assert "list_files" not in out
+    assert "工具调用" not in out
+    assert "模型" not in out
+    assert "最简摘要" not in out
     # Should NOT contain the old misleading "诊断工具" phrasing.
     assert "诊断工具" not in out
 
@@ -144,11 +148,28 @@ def test_fallback_default_reason_is_honest():
     assert out
     # Default path explains the situation instead of pretending the
     # model was being helpful.
-    assert "没拿到模型总结" in out
+    assert "能确认的部分" in out
+    assert "没拿到模型总结" not in out
+    assert "工具调用" not in out
+    assert "模型" not in out
     assert "继续追问" not in out
     assert "换个更具体的问法" not in out
     assert "文件结果" in out
     assert "filesystem_read" not in out
+
+
+def test_fallback_reason_avoids_model_scaffold_terms():
+    cmdr = _fake_commander()
+    obs = [
+        {"tool": "list_files", "args": {"p": "."}, "result": {"ok": True, "files": ["a.py"]}},
+    ]
+    out = cmdr._fallback_reply_from_tool_observations(obs)
+
+    assert "模型未生成" not in out
+    assert "最简摘要" not in out
+    assert "没拿到模型总结" not in out
+    assert "工具调用" not in out
+    assert "能确认" in out
 
 
 def test_fallback_empty_observations_returns_empty_string():
