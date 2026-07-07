@@ -79,6 +79,37 @@ class _ProjectCheckDispatcher:
         }
 
 
+class _GitStatusDispatcher:
+    def __init__(self):
+        self.calls = []
+
+    async def dispatch(self, name, args):
+        self.calls.append((name, args))
+        assert name == "shell_readonly"
+        command = args["command"]
+        if command == "git status --short --branch":
+            stdout = (
+                "## codex/hide-fast-research-task-surface\n"
+                " D frontend/src/components/Chat/TaskEvidencePanel.tsx\n"
+            )
+        else:
+            assert command == "git diff --stat"
+            stdout = (
+                " frontend/src/components/Chat/TaskEvidencePanel.tsx | 42 ----------------\n"
+                " 1 file changed, 42 deletions(-)\n"
+            )
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "returncode": 0,
+                "stdout": stdout,
+                "stderr": "",
+            },
+            "elapsed_ms": 1.0,
+        }
+
+
 class _BrowserDispatcher:
     def __init__(self, *, ok=True):
         self.calls = []
@@ -216,6 +247,52 @@ def test_direct_shell_planner_does_not_run_vague_natural_language():
     assert frontend_verify.args["mode"] == "frontend"
     assert frontend_look.intent == "project_check"
     assert frontend_look.args["mode"] == "frontend"
+
+
+def test_git_status_and_commit_advice_route_to_readonly_executor():
+    cmd = _make_commander()
+
+    status = cmd._plan("看下 git 状态")
+    code_status = cmd._plan("现在代码状态怎么样")
+    advice = cmd._plan("代码是否需要提交一次")
+    explicit_commit = cmd._plan("提交当前改动")
+
+    assert status.intent == "git_status"
+    assert status.args["mode"] == "status"
+    assert code_status.intent == "git_status"
+    assert code_status.args["mode"] == "status"
+    assert advice.intent == "git_status"
+    assert advice.args["mode"] == "commit_advice"
+    assert explicit_commit.intent == "git_status"
+    assert explicit_commit.args["mode"] == "commit_advice"
+
+
+def test_git_status_runs_readonly_and_hides_task_bookkeeping():
+    dispatcher = _GitStatusDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-git-status"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("代码是否需要提交一次"))
+
+    assert result["plan"]["intent"] == "git_status"
+    assert result["iterations"] == 0
+    assert [name for name, _args in dispatcher.calls] == ["shell_readonly", "shell_readonly"]
+    assert [args["command"] for _name, args in dispatcher.calls] == [
+        "git status --short --branch",
+        "git diff --stat",
+    ]
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["tool_calls"] == []
+    assert "frontend/src/components/Chat/TaskEvidencePanel.tsx" in result["text"]
+    assert "不会把未确认范围直接提交" in result["text"]
+    assert "要我" not in result["text"]
+    assert "处理记录" not in result["text"]
 
 
 def test_explicit_browser_requests_route_to_browser_tools_without_llm_loop():

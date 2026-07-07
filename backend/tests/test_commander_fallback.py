@@ -691,6 +691,7 @@ def test_bounded_plan_executor_registry_is_explicit():
         "open_recent_artifact",
         "install_recent_artifact",
         "remove_recent_artifact",
+        "git_status",
         "project_check",
         "code_engineer_task",
         "split_small_task",

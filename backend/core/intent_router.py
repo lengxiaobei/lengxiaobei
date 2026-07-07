@@ -24,6 +24,7 @@ from backend.core.local_action_planning import (
     extract_browser_action_request,
     extract_direct_shell_command,
     extract_fast_research_query,
+    extract_git_status_request,
     extract_project_check_request,
 )
 from backend.core.local_artifact_planning import (
@@ -137,6 +138,15 @@ def plan_text(
             "shell_readonly",
             {"command": direct_shell, "timeout": 30},
             "用户明确要求运行本地命令",
+        )
+
+    git_status = extract_git_status_request(text)
+    if git_status:
+        return TaskPlan(
+            "git_status",
+            None,
+            git_status,
+            "用户请求查看代码提交状态",
         )
 
     project_check = extract_project_check_request(text)

@@ -281,6 +281,20 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is complaining about reply packaging, not requesting evidence collection",
         )
 
+    if _looks_like_git_status_or_commit_advice(raw):
+        return TaskContract(
+            objective=objective,
+            kind="local_work",
+            capabilities=["git_status"],
+            requires_tools=True,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["读取真实 git status/diff 后回答", "不自动提交未确认改动"],
+            preferred_tools=["shell_readonly"],
+            reason="user is asking for repository status or commit-scope advice",
+        )
+
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
     wants_research = _wants_tool_backed_research(raw)
@@ -689,6 +703,21 @@ def _looks_like_reference_agent_request(text: str) -> bool:
     if _LOCAL_FILE_PATH_RE.search(text or ""):
         return False
     return True
+
+
+def _looks_like_git_status_or_commit_advice(text: str) -> bool:
+    raw = text or ""
+    lowered = raw.lower()
+    compact = re.sub(r"\s+", "", lowered)
+    return any(marker in compact or marker in lowered for marker in (
+        "git状态", "gitstatus", "代码状态", "当前代码状态", "现在代码状态",
+        "仓库状态", "工作区状态", "看下git", "看看git", "看一下git",
+        "看下代码状态", "看看代码状态", "看一下代码状态",
+        "是否需要提交", "需不需要提交", "需要提交吗", "要不要提交",
+        "该提交吗", "可以提交吗", "代码是否需要提交",
+        "提交一次", "提交当前改动", "提交当前修改", "提交这些改动",
+        "帮我提交一次", "帮我提交", "做一次提交",
+    ))
 
 
 def _looks_like_emotional_frustration(text: str) -> bool:

@@ -21,6 +21,7 @@ from backend.core.code_tasks import (
 )
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.fast_research import run_fast_research
+from backend.core.git_status import run_git_status
 from backend.core.intent_router import TaskPlan
 from backend.core.local_artifacts import (
     run_install_recent_artifact,
@@ -170,6 +171,16 @@ async def _project_check_executor(
     return await run_project_check(plan, execute_tool)
 
 
+async def _git_status_executor(
+    text: str,
+    plan: TaskPlan,
+    execute_tool: ToolExecutor,
+    run_llm_loop: RunLlmLoop,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    del text, run_llm_loop
+    return await run_git_status(plan, execute_tool)
+
+
 async def _code_engineer_task_executor(
     text: str,
     plan: TaskPlan,
@@ -278,6 +289,7 @@ _PLAN_EXECUTORS: dict[str, PlanExecutor] = {
     "open_recent_artifact": _args_tool_executor(run_open_recent_artifact),
     "install_recent_artifact": _args_tool_executor(run_install_recent_artifact),
     "remove_recent_artifact": _args_tool_executor(run_remove_recent_artifact),
+    "git_status": _git_status_executor,
     "project_check": _project_check_executor,
     "code_engineer_task": _code_engineer_task_executor,
     "split_small_task": _split_small_task_executor,

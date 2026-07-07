@@ -78,6 +78,34 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
     return {"mode": "full"}
 
 
+def extract_git_status_request(text: str) -> dict[str, str] | None:
+    """Detect read-only git status / commit-scope questions."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    lowered = raw.lower()
+    compact = re.sub(r"\s+", "", lowered)
+
+    status_markers = (
+        "git状态", "gitstatus", "代码状态", "当前代码状态", "现在代码状态",
+        "仓库状态", "工作区状态", "看下git", "看看git", "看一下git",
+        "看下代码状态", "看看代码状态", "看一下代码状态",
+        "看下仓库", "看看仓库", "看一下仓库",
+    )
+    commit_advice_markers = (
+        "是否需要提交", "需不需要提交", "需要提交吗", "要不要提交",
+        "该提交吗", "可以提交吗", "代码是否需要提交",
+        "提交一次", "提交当前改动", "提交当前修改", "提交这些改动",
+        "帮我提交一次", "帮我提交", "做一次提交",
+    )
+
+    if any(marker in compact or marker in lowered for marker in commit_advice_markers):
+        return {"mode": "commit_advice"}
+    if any(marker in compact or marker in lowered for marker in status_markers):
+        return {"mode": "status"}
+    return None
+
+
 def extract_browser_action_request(text: str) -> dict[str, str] | None:
     raw = " ".join((text or "").strip().split())
     if not raw:

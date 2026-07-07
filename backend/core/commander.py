@@ -236,6 +236,7 @@ class Commander:
             assessment_contract,
             task_assessment,
         )
+        public_tool_calls = [] if plan.intent == "git_status" else tool_calls
         public_task_contract = assessment_contract.as_dict() if expose_task_metadata else None
         public_task_assessment = task_assessment.as_dict() if expose_task_metadata else None
         public_task_run = task_run.to_public_dict() if expose_task_metadata else None
@@ -281,7 +282,7 @@ class Commander:
             "task_run": public_task_run,
             "observation": observation,
             "recall": recall,
-            "tool_calls": tool_calls,
+            "tool_calls": public_tool_calls,
             "iterations": iterations,
             "elapsed_ms": elapsed_ms,
             "run_id": run_id,
@@ -292,6 +293,8 @@ class Commander:
     def _should_stream_task_metadata(plan: TaskPlan, contract: TaskContract) -> bool:
         """Only foreground work should get task progress in the chat UI."""
         if plan.intent in DETERMINISTIC_INTENTS:
+            return False
+        if plan.intent == "git_status":
             return False
         if plan.intent == "fast_research":
             return False
@@ -308,6 +311,8 @@ class Commander:
         """Hide internal task bookkeeping for ordinary conversational turns."""
         status = str(getattr(assessment, "status", "") or "")
         if plan.intent in DETERMINISTIC_INTENTS:
+            return False
+        if plan.intent == "git_status":
             return False
         if plan.intent == "chat" and contract.kind == "chat":
             return False

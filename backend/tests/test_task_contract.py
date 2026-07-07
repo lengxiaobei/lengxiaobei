@@ -365,6 +365,7 @@ def test_task_progress_labels_keep_explicit_user_facing_boundary():
         "open_recent_artifact",
         "install_recent_artifact",
         "remove_recent_artifact",
+        "git_status",
         "project_check",
         "code_engineer_task",
         "local_doc_lookup",
@@ -648,6 +649,25 @@ def test_frontend_verification_does_not_require_file_change():
         assert "修改前定位相关文件" not in contract.acceptance_checks, text
         assert plan.intent == "project_check", text
         assert plan.args["mode"] == "frontend", text
+
+
+def test_git_status_commit_advice_is_local_readonly_work():
+    for text in (
+        "看下 git 状态",
+        "现在代码状态怎么样",
+        "代码是否需要提交一次",
+        "提交当前改动",
+    ):
+        contract = infer_task_contract(text)
+
+        assert contract.kind == "local_work", text
+        assert contract.capabilities == ["git_status"], text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is False, text
+        assert contract.verification_required is False, text
+        assert contract.preferred_tools == ["shell_readonly"], text
+        assert "读取真实 git status/diff 后回答" in contract.acceptance_checks, text
+        assert "不自动提交未确认改动" in contract.acceptance_checks, text
 
 
 def test_backend_verification_does_not_require_file_change():

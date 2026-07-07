@@ -34,6 +34,7 @@ RESEARCH_PLAN_INTENTS = frozenset(
 
 BOUNDED_PLAN_EXECUTOR_KINDS: dict[str, str] = {
     "desktop_doc_assessment": "local_work",
+    "git_status": "local_work",
     "project_check": "local_work",
     **{intent: "local_artifact" for intent in LOCAL_ARTIFACT_PLAN_INTENTS},
     **{intent: "code_work" for intent in CODE_WORK_PLAN_INTENTS},
@@ -43,6 +44,7 @@ BOUNDED_PLAN_EXECUTOR_KINDS: dict[str, str] = {
 USER_PROGRESS_LABELS_BY_PLAN_INTENT: dict[str, dict[str, str]] = {
     "browser_action": {"executing": "正在操作浏览器"},
     "fast_research": {"executing": "正在查资料"},
+    "git_status": {"executing": "正在查看代码状态"},
     "local_html_artifact": {"executing": "正在生成本地页面"},
     "local_markdown_artifact": {"executing": "正在写文档"},
     "open_recent_artifact": {"executing": "正在打开产物"},
