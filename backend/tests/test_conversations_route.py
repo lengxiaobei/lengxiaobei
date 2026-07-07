@@ -2,7 +2,11 @@ import asyncio
 import json
 from pathlib import Path
 
-from backend.api.routes.conversations import create_message, record_failure_event
+from backend.api.routes.conversations import (
+    _assistant_message_metadata,
+    create_message,
+    record_failure_event,
+)
 from backend.api.schemas import ConversationInput, FailureFeedbackInput
 from backend.memory.sqlite_backend import SQLiteBackend
 
@@ -145,6 +149,27 @@ class _BlockedCommander:
             "run_id": "run-blocked",
             "skill_hits": [],
         }
+
+
+def test_assistant_metadata_compacts_raw_tool_payloads():
+    raw_feed = "<rss>" + ("raw feed item " * 100) + "</rss>"
+
+    meta = _assistant_message_metadata({
+        "text": "结果已整理",
+        "tool_calls": [
+            {
+                "name": "web_fetch",
+                "args": {"url": "https://example.com/feed.xml"},
+                "result": {"ok": True, "tool": "web_fetch", "result": raw_feed},
+            }
+        ],
+    }, parent_user_id="u-1")
+
+    assert meta["parent_user_id"] == "u-1"
+    assert meta["tool_calls"][0]["name"] == "web_fetch"
+    assert meta["tool_calls"][0]["args"]["url"] == "https://example.com/feed.xml"
+    assert len(meta["tool_calls"][0]["result"]["preview"]) <= 240
+    assert "raw feed item " * 20 not in str(meta)
 
 
 class _Runtime:

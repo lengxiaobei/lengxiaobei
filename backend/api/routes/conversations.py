@@ -74,18 +74,19 @@ def _compact_failure_user_signal(payload: FailureFeedbackInput) -> str:
 
 def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> dict[str, Any]:
     """Persist structured turn data so refreshed chat history keeps evidence."""
+    public = public_turn_result(result, default_text=EMPTY_ASSISTANT_REPLY)
     return {
         "client_id": _new_assistant_client_id(),
         "parent_user_id": parent_user_id,
-        "plan": result.get("plan"),
-        "task_contract": result.get("task_contract"),
-        "task_assessment": result.get("task_assessment"),
-        "task_run": result.get("task_run"),
-        "tool_calls": result.get("tool_calls"),
-        "iterations": result.get("iterations"),
-        "elapsed_ms": result.get("elapsed_ms"),
-        "run_id": result.get("run_id"),
-        "skill_hits": result.get("skill_hits") or [],
+        "plan": public.get("plan"),
+        "task_contract": public.get("task_contract"),
+        "task_assessment": public.get("task_assessment"),
+        "task_run": public.get("task_run"),
+        "tool_calls": public.get("tool_calls"),
+        "iterations": public.get("iterations"),
+        "elapsed_ms": public.get("elapsed_ms"),
+        "run_id": public.get("run_id"),
+        "skill_hits": public.get("skill_hits") or [],
     }
 
 
