@@ -870,7 +870,7 @@ class Commander:
                     # lands so the UI can paint "weather: 200 OK" /
                     # "filesystem_read: 4 KB" badges while the agent
                     # continues the loop.  Payload is intentionally
-                    # small — full result already lives on /api/trace.
+                    # small; full details stay in the internal trace store.
                     _result_preview: str = ""
                     if isinstance(result, dict):
                         if result.get("error"):

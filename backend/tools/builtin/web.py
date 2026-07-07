@@ -11,7 +11,7 @@ import httpx
 # Reasonable default UA — many sites 200/403 anonymous ``python-httpx``
 # (or worse, redirect to a JS challenge) without one.  The same UA is
 # used by the gpto/bing search backends via ``_http_get_text`` in
-# ``backend/autonomy/tools.py``; keep them in sync.
+# ``backend/core/runtime_tools.py``; keep them in sync.
 _DEFAULT_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "

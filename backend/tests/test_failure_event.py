@@ -71,7 +71,7 @@ def test_autonomy_stalled_verification_uses_existing_v2_tests():
 
     assert "test_task_runner.py" in command
     assert "test_task_source.py" in command
-    assert "test_autonomy_v2_api.py" in command
+    assert "test_autonomy_v2_api.py" not in command
     assert "test_autonomy_engine.py" not in command
     assert "test_autonomy_impact.py" not in command
 

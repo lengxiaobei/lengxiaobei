@@ -36,7 +36,7 @@ from typing import Any, Protocol
 logger = logging.getLogger(__name__)
 
 
-_TOKEN_RE = re.compile(r"[\w一-鿿]+", re.UNICODE)
+_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+|[一-鿿]+", re.UNICODE)
 _CACHE_CAP = 4096
 
 
@@ -67,7 +67,7 @@ class HashEmbeddingProvider:
         out: list[list[float]] = []
         for text in texts:
             vec = [0.0] * self.dims
-            for token in _TOKEN_RE.findall((text or "").lower()):
+            for token in _tokens_for_hash_embedding((text or "").lower()):
                 digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
                 bucket = int.from_bytes(digest[:4], "big") % self.dims
                 sign = 1.0 if digest[4] % 2 == 0 else -1.0
@@ -75,6 +75,17 @@ class HashEmbeddingProvider:
             norm = math.sqrt(sum(v * v for v in vec)) or 1.0
             out.append([v / norm for v in vec])
         return out
+
+
+def _tokens_for_hash_embedding(text: str) -> list[str]:
+    tokens: list[str] = []
+    for part in _TOKEN_RE.findall(text):
+        if re.fullmatch(r"[一-鿿]+", part):
+            tokens.extend(part)
+            tokens.extend(part[i:i + 2] for i in range(len(part) - 1))
+        else:
+            tokens.append(part)
+    return tokens
 
 
 class OpenAICompatibleProvider:

@@ -1,9 +1,9 @@
 import asyncio
 
-from backend.autonomy import tools as agent_tools
-from backend.autonomy.tools import register_dispatcher_tools
 from backend.core.commander import Commander
 from backend.core.agent_types import Phase
+from backend.core import runtime_tools as agent_tools
+from backend.core.runtime_tools import register_dispatcher_tools
 from backend.tools.sandbox import run_readonly
 
 

@@ -37,7 +37,7 @@ def test_internal_routes_are_hidden_by_default(tmp_path):
     app = create_app(project_root=tmp_path, data_dir=tmp_path / "data")
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
-        assert app.state.runtime.task_runner is not None
+        assert app.state.runtime.task_runner is None
         assert app.state.runtime.scheduler.has_job("autonomy-v2-tick") is False
         assert app.state.runtime.scheduler.has_job("user-cron-hidden-cron") is False
         assert c.get("/api/skills/does-not-exist-12345").status_code == 404
@@ -52,7 +52,7 @@ def test_internal_routes_are_hidden_by_default(tmp_path):
         assert "/api/conversations" in api_index["routes"]
 
 
-def test_internal_routes_expose_microtask_not_legacy_autonomy(tmp_path):
+def test_internal_flag_does_not_expand_product_routes(tmp_path):
     app = create_app(
         include_internal_apis=True,
         project_root=tmp_path,
@@ -63,9 +63,9 @@ def test_internal_routes_expose_microtask_not_legacy_autonomy(tmp_path):
         assert app.state.runtime.task_runner is not None
         api_index = c.get("/api").json()
         assert "/api/autonomy" not in api_index["routes"]
-        assert "/api/autonomy/v2" in api_index["routes"]
+        assert "/api/autonomy/v2" not in api_index["routes"]
         assert c.get("/api/autonomy/status").status_code == 404
-        assert c.get("/api/autonomy/v2/stats").status_code == 200
+        assert c.get("/api/autonomy/v2/stats").status_code == 404
 
 
 def test_chat_empty_message_returns_422(client):

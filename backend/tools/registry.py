@@ -330,6 +330,6 @@ class ToolRegistry:
 
     async def _web_search(self, query: str, **_: Any) -> dict[str, Any]:
         """Canonical web_search wrapper used by Commander tool calls."""
-        from backend.autonomy import tools as autonomy_tools
+        from backend.core import runtime_tools
 
-        return await autonomy_tools.web_search({"query": query})
+        return await runtime_tools.web_search({"query": query})

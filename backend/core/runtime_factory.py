@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_settings
-from backend.autonomy.tools import register_dispatcher_tools
 from backend.core.commander import Commander
 from backend.core.context import RuntimeContext
 from backend.core.dispatcher import Dispatcher
 from backend.core.agent_types import AgentConfig
+from backend.core.runtime_tools import register_dispatcher_tools
 from backend.skills import SkillLibrary
 from backend.memory.sqlite_backend import SQLiteBackend
 from backend.memory.tree import MemoryTree
@@ -191,15 +191,18 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    _wire_microtask_runner(
-        runtime,
-        sqlite=sqlite,
-        root=root,
-        data=data,
-        scheduler=scheduler,
-        llm_complete=_llm_complete,
-        logger=logger,
-    )
+    if enable_internal_runtime or _flag_on("AUTONOMY_V2_AUTO_TICK"):
+        _wire_microtask_runner(
+            runtime,
+            sqlite=sqlite,
+            root=root,
+            data=data,
+            scheduler=scheduler,
+            llm_complete=_llm_complete,
+            logger=logger,
+        )
+    else:
+        logger.info("autonomy v2 runner: disabled for core runtime")
 
     return runtime
 

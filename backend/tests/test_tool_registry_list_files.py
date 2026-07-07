@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from backend.autonomy import tools as autonomy_tools
+from backend.core import runtime_tools
 from backend.tools.registry import ToolRegistry
 
 
@@ -33,7 +33,7 @@ def test_registry_exposes_web_search(monkeypatch, tmp_path) -> None:
     async def fake_web_search(args):
         return {"ok": True, "results": f"Result | https://example.com?q={args['query']}"}
 
-    monkeypatch.setattr(autonomy_tools, "web_search", fake_web_search)
+    monkeypatch.setattr(runtime_tools, "web_search", fake_web_search)
     tools = ToolRegistry(tmp_path)
 
     result = asyncio.run(tools.get("web_search")(query="AI news"))

@@ -1,33 +1,20 @@
-"""Filter behaviour for /api/trace/runs.
+"""SQLite trace-run filter behaviour.
 
-The route is a thin wrapper over ``SQLiteBackend.trace_list_runs``;
-these tests pin the SQL-side filters (status / session_id / q) and
-the session_id persistence on ``trace_start_run``.
+The public trace HTTP route was pruned from the core product surface, but the
+Commander still records run traces internally. These tests pin the SQL-side
+filters (status / session_id / q) and the session_id persistence on
+``trace_start_run``.
 """
 
 from __future__ import annotations
 
-import asyncio
-
-from backend.api.routes.trace import list_runs
 from backend.memory.sqlite_backend import SQLiteBackend
 
 
-class _Runtime:
-    def __init__(self, sqlite: SQLiteBackend) -> None:
-        self.sqlite = sqlite
-
-
-def _call(rt, **kwargs):
-    """Run the async route inside an event loop for a sync test.
-
-    FastAPI's ``Query`` default for ``limit`` is the marker object
-    itself, so we always pass an explicit int — the route does the
-    right thing when called via HTTP, and the explicit value here
-    mirrors that.
-    """
+def _call(sqlite: SQLiteBackend, **kwargs):
     kwargs.setdefault("limit", 50)
-    return asyncio.run(list_runs(rt=rt, **kwargs))
+    runs = sqlite.trace_list_runs(**kwargs)
+    return {"runs": runs, "count": len(runs)}
 
 
 def test_trace_start_run_persists_session_id(tmp_path):
@@ -53,12 +40,11 @@ def test_trace_list_runs_filters_by_session_id(tmp_path):
     sqlite.trace_start_run("b", session_id="sess-1")
     sqlite.trace_start_run("c", session_id="sess-2")
 
-    rt = _Runtime(sqlite)
-    res = _call(rt, session_id="sess-1")
+    res = _call(sqlite, session_id="sess-1")
     assert {r["user_message"] for r in res["runs"]} == {"a", "b"}
     assert res["count"] == 2
 
-    res_other = _call(rt, session_id="sess-2")
+    res_other = _call(sqlite, session_id="sess-2")
     assert {r["user_message"] for r in res_other["runs"]} == {"c"}
 
 
@@ -68,8 +54,7 @@ def test_trace_list_runs_filters_by_free_text_query(tmp_path):
     sqlite.trace_start_run("上海天气")
     sqlite.trace_start_run("记一下明天的会议")
 
-    rt = _Runtime(sqlite)
-    res = _call(rt, q="天气")
+    res = _call(sqlite, q="天气")
     assert {r["user_message"] for r in res["runs"]} == {
         "北京今天天气怎么样", "上海天气",
     }
@@ -81,8 +66,7 @@ def test_trace_list_runs_query_is_case_insensitive(tmp_path):
     sqlite.trace_start_run("Today's weather in Beijing")
     sqlite.trace_start_run("other question")
 
-    rt = _Runtime(sqlite)
-    res = _call(rt, q="BEIJING")
+    res = _call(sqlite, q="BEIJING")
     assert {r["user_message"] for r in res["runs"]} == {"Today's weather in Beijing"}
 
 
@@ -96,9 +80,8 @@ def test_trace_list_runs_composes_status_session_and_text(tmp_path):
     sqlite.trace_finish_run(rid_a, status="completed", final_reply="ok",
                              total_tool_calls=0, total_steps=1, elapsed_ms=10)
 
-    rt = _Runtime(sqlite)
     # completed + sess-1 + "天气" → only "北京天气"
-    res = _call(rt, status="completed", session_id="sess-1", q="天气")
+    res = _call(sqlite, status="completed", session_id="sess-1", q="天气")
     assert res["count"] == 1
     assert res["runs"][0]["user_message"] == "北京天气"
     assert res["runs"][0]["session_id"] == "sess-1"
@@ -120,6 +103,5 @@ def test_trace_list_runs_legacy_rows_without_session_id_remain_listed(tmp_path):
         )
     sqlite.trace_start_run("new row", session_id="sess-1")
 
-    rt = _Runtime(sqlite)
-    res = _call(rt)
+    res = _call(sqlite)
     assert {r["user_message"] for r in res["runs"]} == {"legacy row", "new row"}

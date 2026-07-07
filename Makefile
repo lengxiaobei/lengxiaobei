@@ -1,4 +1,4 @@
-.PHONY: setup dev backend frontend test check sync clean-generated
+.PHONY: setup dev backend frontend test check clean-generated
 
 setup:
 	./scripts/setup_dev.sh
@@ -18,9 +18,6 @@ test:
 check:
 	python3 scripts/check_python_syntax.py backend
 	cd frontend && ./node_modules/.bin/tsc --noEmit
-
-sync:
-	python3 scripts/sync_all_services.py
 
 clean-generated:
 	find backend scripts -type d -name __pycache__ -prune -exec rm -rf {} +

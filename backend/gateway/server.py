@@ -66,18 +66,6 @@ def create_app(
                 runtime.logger.info("MCP tools registered: %d", len(runtime.mcp_manager.get_tools()))
             except Exception as exc:
                 runtime.logger.warning("Failed to initialize MCP connections on startup: %s", exc, exc_info=True)
-        # User crons are an internal/debug surface until there is a complete
-        # foreground UX for scheduling, reviewing, and canceling background work.
-        if internal_apis_enabled or _flag_on("ENABLE_USER_CRONS"):
-            try:
-                from backend.cron.user_cron import load_and_schedule
-                from backend.tools.builtin.send_message import send_message as builtin_send
-                count = load_and_schedule(runtime.scheduler, runtime.commander, builtin_send, runtime.project_root)
-                runtime.logger.info("User crons registered: %d", count)
-            except Exception as exc:
-                runtime.logger.warning("Failed to register user crons: %s", exc, exc_info=True)
-        else:
-            runtime.logger.info("User crons disabled (set ENABLE_USER_CRONS=1 to enable)")
 
     @app.on_event("shutdown")
     async def _stop_scheduler() -> None:
@@ -97,20 +85,6 @@ def create_app(
     app.include_router(llm_router.router, prefix="/api/llm", tags=["llm-router"])
     app.include_router(local_actions.router, prefix="/api/local-actions", tags=["local-actions"])
     app.include_router(profile.router, prefix="/api/profile", tags=["profile"])
-
-    if internal_apis_enabled:
-        from backend.api.routes import (
-            autonomy_v2,
-            crons,
-            skills,
-            trace,
-        )
-
-        app.include_router(system.internal_router, prefix="/api/system", tags=["system-internal"])
-        app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
-        app.include_router(autonomy_v2.router, prefix="/api/autonomy/v2", tags=["autonomy-v2"])
-        app.include_router(trace.router, prefix="/api/trace", tags=["trace"])
-        app.include_router(crons.router, prefix="/api/crons", tags=["crons"])
 
     @app.get("/")
     async def root() -> dict[str, Any]:
@@ -136,18 +110,6 @@ def create_app(
             "/api/local-actions",
             "/api/profile",
         ]
-        if internal_apis_enabled:
-            routes.extend([
-                "/api/skills",
-                "/api/system/events",
-                "/api/system/capabilities",
-                "/api/system/execution-monitor",
-                "/api/system/tools/{name}",
-                "/api/system/scheduler",
-                "/api/autonomy/v2",
-                "/api/trace",
-                "/api/crons",
-            ])
         return {
             "status": "ok",
             "internal_apis_enabled": internal_apis_enabled,
