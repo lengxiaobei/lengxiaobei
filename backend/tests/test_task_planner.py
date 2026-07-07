@@ -1,0 +1,362 @@
+from __future__ import annotations
+
+from backend.core.agent_types import AgentConfig
+from backend.core.commander import Commander
+from backend.core.task_contract import infer_task_contract
+from backend.tests.helpers import MemoryStub
+
+
+class _Dispatcher:
+    async def dispatch(self, name, args):
+        return {"ok": True, "tool": name, "args": args}
+
+
+def _make_commander() -> Commander:
+    return Commander(
+        dispatcher=_Dispatcher(),
+        memory=MemoryStub(),
+        logger=None,
+        tools={},
+        config=AgentConfig(max_tool_rounds=4),
+    )
+
+
+def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
+    cmd = _make_commander()
+
+    plan = cmd._plan("优化聊天 UI，让任务结果更容易看懂")
+
+    assert plan.intent == "code_engineer_task"
+    assert plan.tool == "code_engineer"
+    assert len(plan.args["target_files"]) <= 6
+    assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
+    assert "backend/core/task_run.py" in plan.args["target_files"]
+    assert "backend/core/task_feedback.py" in plan.args["target_files"]
+    assert "backend/core/prompting.py" not in plan.args["target_files"]
+    assert "用户原话" in plan.args["task"]
+
+
+def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources():
+    cmd = _make_commander()
+
+    plan = cmd._plan("把冷小北朝着工作搭子的方向更改，回复不要那么弱智")
+
+    assert plan.intent == "code_engineer_task"
+    assert "backend/core/commander.py" in plan.args["target_files"]
+    assert "backend/core/response_formatting.py" in plan.args["target_files"]
+    assert "backend/core/prompting.py" in plan.args["target_files"]
+    assert "backend/core/static_intents.py" not in plan.args["target_files"]
+    assert "不要塞进正文" in plan.args["task"]
+
+
+def test_planner_routes_static_intent_cleanup_to_source_files():
+    cmd = _make_commander()
+
+    plan = cmd._plan("所以进行静态意图清理工作")
+
+    assert plan.intent == "code_engineer_task"
+    assert "backend/core/static_intents.py" in plan.args["target_files"]
+    assert "backend/core/deterministic_replies.py" in plan.args["target_files"]
+    assert "backend/core/intent_router.py" in plan.args["target_files"]
+    assert "backend/core/task_contract.py" in plan.args["target_files"]
+
+
+def test_architecture_opinion_about_static_intents_stays_chat():
+    cmd = _make_commander()
+    text = "智能体的设计上我感觉静态意图是最大的问题，模型已经考虑清楚很多东西了"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert plan.intent == "chat"
+
+
+def test_project_complaint_without_action_stays_chat():
+    cmd = _make_commander()
+    text = "main 项目之前都不能用，明白吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert plan.intent == "chat"
+
+
+def test_agent_feedback_stays_plain_conversation():
+    cmd = _make_commander()
+    samples = (
+        "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
+        "让你处理项目膨胀，结果你越修越大",
+        "别打补丁了有问题找源头",
+        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+        "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert contract.capabilities == ["conversation"], text
+        assert plan.intent == "chat", text
+
+
+def test_user_frustration_stays_plain_conversation():
+    cmd = _make_commander()
+    for text in ("我很无语，你知道吗", "我很烦", "真的服了"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert contract.capabilities == ["conversation"], text
+        assert plan.intent == "chat", text
+
+
+def test_evidence_packaging_complaint_stays_plain_conversation():
+    cmd = _make_commander()
+    samples = (
+        "普通的聊天都要证据是不是有点离谱了",
+        "你把原文收起来做什么",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert contract.capabilities == ["conversation"], text
+        assert plan.intent == "chat", text
+
+
+def test_assistant_design_question_stays_plain_conversation():
+    cmd = _make_commander()
+    text = "你感觉你被设计的合理吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert contract.capabilities == ["conversation"]
+    assert plan.intent == "chat"
+
+
+def test_reply_quality_review_with_look_verb_stays_analysis():
+    cmd = _make_commander()
+    for text in (
+        "你看看你这回复正常吗",
+        "你看下你刚才回复的问题",
+        "看看你这回复哪里不对",
+    ):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert plan.intent == "chat", text
+
+
+def test_reply_source_location_still_routes_to_work():
+    cmd = _make_commander()
+    text = "找一个导致回复僵硬的源头文件"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert plan.intent == "general_task"
+
+
+def test_planner_understands_pronoun_followup_for_current_ui():
+    cmd = _make_commander()
+
+    plan = cmd._plan("我让你优化他")
+
+    assert plan.intent == "code_engineer_task"
+    assert "frontend/src/pages/ChatPage.tsx" in plan.args["target_files"]
+
+
+def test_planner_keeps_generic_action_as_general_task_not_chat():
+    cmd = _make_commander()
+
+    plan = cmd._plan("继续改造吧")
+
+    assert plan.intent == "general_task"
+    assert plan.args["kind"] == "local_work"
+    assert plan.args["objective"] == "继续改造吧"
+
+
+def test_reply_rigidity_source_request_is_code_work():
+    cmd = _make_commander()
+    text = "别把问题推回给我。你现在直接去找导致回复僵硬的源头，找一个最可能的文件名。"
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert "code_work" in contract.capabilities
+    assert "code_search" in contract.preferred_tools
+    assert plan.intent == "general_task"
+    assert plan.args["kind"] == "code_work"
+
+
+def _split_small_prompt() -> str:
+    return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
+
+原目标：修复 backend/core/commander.py 里的工具调用问题
+上一轮状态：卡住了
+失败点：code_engineer: no changes
+已有改动/相关文件：backend/core/commander.py；frontend/src/pages/ChatPage.tsx
+已有检查：pytest backend/tests/test_task_contract.py -q
+原验收条件：
+- 代码修改必须产生真实源码文件变更
+
+要求：
+- 不要写长报告。
+- 只选一个最小动作执行。
+- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。
+- 如果还是不能执行，直接说阻塞点。"""
+
+
+def test_split_small_prompt_routes_to_recovery_task():
+    cmd = _make_commander()
+
+    plan = cmd._plan(_split_small_prompt())
+
+    assert plan.intent == "split_small_task"
+    assert plan.args["original_objective"] == "修复 backend/core/commander.py 里的工具调用问题"
+    assert plan.args["previous_status"] == "卡住了"
+    assert plan.args["failures"] == ["code_engineer: no changes"]
+    assert plan.args["target_files"] == [
+        "backend/core/commander.py",
+        "frontend/src/pages/ChatPage.tsx",
+    ]
+    assert plan.args["kind"] == "code_work"
+
+
+def _verify_prompt() -> str:
+    return """补一次检查，确认上一次处理真的可用。
+
+原目标：修复 backend/core/commander.py 里的工具调用问题
+上一轮状态：已执行，待检查
+相关文件/产物：backend/core/commander.py
+已有命令：python3 scripts/check_python_syntax.py backend
+
+要求：
+- 必须实际运行检查命令或文件存在性检查。
+- 只汇报检查结果，不要写长报告。
+- 如果无法检查，直接说缺少什么。"""
+
+
+def test_verify_prompt_routes_to_verify_previous_task():
+    cmd = _make_commander()
+
+    plan = cmd._plan(_verify_prompt())
+
+    assert plan.intent == "verify_previous_task"
+    assert plan.args["original_objective"] == "修复 backend/core/commander.py 里的工具调用问题"
+    assert plan.args["previous_status"] == "已执行，待检查"
+    assert plan.args["related_files"] == ["backend/core/commander.py"]
+    assert plan.args["previous_commands"] == ["python3 scripts/check_python_syntax.py backend"]
+    assert plan.args["target_files"] == ["backend/core/commander.py"]
+    assert plan.args["kind"] == "code_work"
+
+
+def test_pasted_dialogue_about_news_does_not_trigger_fast_research():
+    cmd = _make_commander()
+    text = """看看这段对话哪里不对：
+用户：帮我查今天 AI 资讯
+助手：我查了一轮，先给你整理 4 条，来源放在证据里
+"""
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "analysis"
+    assert contract.requires_tools is False
+    assert "analyze_provided_context" in contract.capabilities
+    assert plan.intent == "chat"
+
+
+def test_temporal_small_talk_does_not_become_research():
+    cmd = _make_commander()
+    for text in ("今天怎么样", "最近怎么样", "你今天怎么样", "今天状态怎么样"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert plan.intent == "chat", text
+
+
+def test_weather_requires_tool_lookup_without_news_research():
+    cmd = _make_commander()
+    contract = infer_task_contract("今天北京天气怎么样")
+    plan = cmd._plan("今天北京天气怎么样")
+
+    assert contract.kind == "local_work"
+    assert contract.requires_tools is True
+    assert "weather_lookup" in contract.capabilities
+    assert "shell_readonly" in contract.preferred_tools
+    assert plan.intent == "general_task"
+    assert plan.args["kind"] == "local_work"
+
+
+def test_fast_research_needs_news_topic_not_bare_today():
+    cmd = _make_commander()
+
+    assert cmd._plan("查一下今天最新 AI 资讯").intent == "fast_research"
+    assert cmd._plan("今日热点帮我挑 5 条").intent == "fast_research"
+    assert cmd._plan("看看今天怎么样").intent == "chat"
+
+
+def test_frontend_verification_does_not_require_file_change():
+    cmd = _make_commander()
+    for text in ("你去做下前端验证吧", "那个会话在查后端，你去看看前端吧"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "code_work", text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is False, text
+        assert contract.verification_required is True, text
+        assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks, text
+        assert "运行匹配的项目检查或测试" in contract.acceptance_checks, text
+        assert "修改前定位相关文件" not in contract.acceptance_checks, text
+        assert plan.intent == "project_check", text
+        assert plan.args["mode"] == "frontend", text
+
+
+def test_backend_verification_does_not_require_file_change():
+    cmd = _make_commander()
+    for text in (
+        "你去做下后端验证吧",
+        "检查后端",
+        "看看后端现在有没有问题",
+        "那个会话在查前端，你去看看后端吧",
+    ):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "code_work", text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is False, text
+        assert contract.verification_required is True, text
+        assert "代码修改必须产生真实源码文件变更" not in contract.acceptance_checks, text
+        assert "运行匹配的项目检查或测试" in contract.acceptance_checks, text
+        assert plan.intent == "project_check", text
+        assert plan.args["mode"] == "backend", text
+
+
+def test_project_refactor_request_routes_to_code_engineer_not_demo_artifact():
+    cmd = _make_commander()
+
+    plan = cmd._plan("帮我改造项目里的前端工具页面")
+
+    assert plan.intent == "code_engineer_task"
+    assert plan.tool == "code_engineer"
+    assert plan.args["task"] == "帮我改造项目里的前端工具页面"
+    assert plan.args["max_iterations"] == 2

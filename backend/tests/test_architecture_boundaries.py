@@ -49,7 +49,11 @@ def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
 
 
 def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
-    source = _read("backend/tests/test_commander_fallback.py")
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "backend/tests").rglob("*.py")
+        if path.name != "test_architecture_boundaries.py"
+    )
 
     forbidden = [
         "test_sparse_analysis_reply_stays_on_provided_material",
@@ -57,6 +61,12 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
         "test_provided_context_analysis_closes_without_tools_or_llm",
         "现在想从哪",
         "手头没有具体场景",
+        "test_plain_feedback_loop",
+        "test_plain_chat_quality_loop",
+        "plain_feedback_quality_warned",
+        "plain_chat_quality_warned",
+        "直接补一个具体判断",
+        "把问题交还给用户要材料",
     ]
 
     for marker in forbidden:
@@ -110,6 +120,16 @@ def test_text_loop_does_not_grow_static_feedback_fallbacks():
         "_hands_plain_turn_back_to_user",
         "_plain_close_warning",
         "不是任务交接",
+        "_plain_feedback_reply_needs_reprompt",
+        "_plain_feedback_reply_needs_substance",
+        "_plain_feedback_reply_hands_back_to_user",
+        "_plain_feedback_quality_warning",
+        "_plain_feedback_substance_warning",
+        "_plain_feedback_handoff_warning",
+        "_plain_feedback_quality_warned",
+        "_plain_chat_reply_needs_retry",
+        "_plain_chat_quality_warning",
+        "_plain_chat_quality_warned",
     ]
 
     for marker in forbidden:
