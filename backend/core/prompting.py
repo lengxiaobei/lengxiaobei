@@ -102,6 +102,8 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
             "## 回复方式\n\n"
             "用户消息本身就是要分析的材料。直接基于材料回答，不要先套诊断/计划/执行流程，"
             "也不要提任务契约、阶段名、内部流程模板或内部策略名。"
+            "如果材料很短或不完整，只说明能从现有内容判断什么和判断边界；"
+            "不要把回答推回成让用户补材料。"
         )
     capabilities = set(contract.capabilities if contract else [])
     if "reply_packaging_complaint" in capabilities:

@@ -613,6 +613,8 @@ def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content()
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
     assert "用户消息本身就是要分析的材料" in prompt
+    assert "能从现有内容判断什么" in prompt
+    assert "不要把回答推回成让用户补材料" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
