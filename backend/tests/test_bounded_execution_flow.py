@@ -124,7 +124,7 @@ def _make_commander(llm_completer=None) -> Commander:
 
 
 def _verify_prompt() -> str:
-    return """补一次检查，确认上一轮任务真的可用。
+    return """补一次检查，确认上一次处理真的可用。
 
 原目标：修复 backend/core/commander.py 里的工具调用问题
 上一轮状态：已执行，待检查

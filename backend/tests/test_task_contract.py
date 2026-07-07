@@ -342,10 +342,10 @@ def test_general_task_source_file_request_summarizes_from_evidence_when_model_st
 
 
 def _split_small_prompt() -> str:
-    return """把上一轮任务拆成一个最小可验证动作，然后只执行第一步。
+    return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
 
 原目标：修复 backend/core/commander.py 里的工具调用问题
-上一轮状态：这轮卡住了
+上一轮状态：卡住了
 失败点：code_engineer: no changes
 已有改动/相关文件：backend/core/commander.py；frontend/src/pages/ChatPage.tsx
 已有检查：pytest backend/tests/test_task_contract.py -q
@@ -366,7 +366,7 @@ def test_split_small_prompt_routes_to_recovery_task():
 
     assert plan.intent == "split_small_task"
     assert plan.args["original_objective"] == "修复 backend/core/commander.py 里的工具调用问题"
-    assert plan.args["previous_status"] == "这轮卡住了"
+    assert plan.args["previous_status"] == "卡住了"
     assert plan.args["failures"] == ["code_engineer: no changes"]
     assert plan.args["target_files"] == [
         "backend/core/commander.py",
@@ -404,7 +404,7 @@ def test_split_small_task_reply_is_compacted_with_recovery_wording():
 
 
 def _verify_prompt() -> str:
-    return """补一次检查，确认上一轮任务真的可用。
+    return """补一次检查，确认上一次处理真的可用。
 
 原目标：修复 backend/core/commander.py 里的工具调用问题
 上一轮状态：已执行，待检查

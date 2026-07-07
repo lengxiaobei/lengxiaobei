@@ -69,7 +69,7 @@ export function TaskOutcomePanel({
             className="trace-link task-outcome-primary-action"
             onClick={onSplitSmall}
             disabled={retryDisabled}
-            title="把原目标改写成一个更小、更容易验证的下一步任务"
+            title="把原目标缩成一个更小、更容易验证的下一步"
           >
             <ListChecks size={12} />
             拆小再试
@@ -91,7 +91,7 @@ export function TaskOutcomePanel({
             className="trace-link"
             onClick={onSplitSmall}
             disabled={retryDisabled}
-            title="把原目标改写成一个更小、更容易验证的下一步任务"
+            title="把原目标缩成一个更小、更容易验证的下一步"
           >
             <ListChecks size={12} />
             拆小再试
@@ -115,7 +115,7 @@ export function buildVerifyPrompt(message: ChatMessage): string {
   const assessment = message.taskAssessment;
   const evidence = assessment?.evidence;
   const status = normalizeTaskStatus(assessment?.status || "unknown", message.text);
-  const objective = contract?.objective?.trim() || "上一轮任务";
+  const objective = contract?.objective?.trim() || "上一次处理";
   const changed = uniqueStrings([
     ...(evidence?.files_changed ?? []),
     ...(evidence?.artifacts ?? []),
@@ -124,7 +124,7 @@ export function buildVerifyPrompt(message: ChatMessage): string {
   const failures = uniqueStrings(evidence?.failures ?? []).slice(0, 3);
 
   const lines = [
-    "补一次检查，确认上一轮任务真的可用。",
+    "补一次检查，确认上一次处理真的可用。",
     "",
     `原目标：${objective}`,
     `上一轮状态：${taskStatusLabel(status, assessment)}`,
@@ -152,7 +152,7 @@ export function compactUserActionText(text: string): string | null {
   const firstLine = raw.split(/\n+/).find((line) => line.trim())?.trim() || "";
   const title = extractPromptLabel(raw, "标题")
     || extractPromptLabel(raw, "原目标")
-    || "上一轮任务";
+    || "上一次处理";
   const path = extractPromptLabel(raw, "产物路径")
     || extractPromptLabel(raw, "桌面入口")
     || extractPromptLabel(raw, "相关文件/产物")
@@ -184,14 +184,14 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   const assessment = message.taskAssessment;
   const evidence = assessment?.evidence;
   const status = normalizeTaskStatus(assessment?.status || "unknown", message.text);
-  const objective = contract?.objective?.trim() || "上一轮任务";
+  const objective = contract?.objective?.trim() || "上一次处理";
   const checks = (contract?.acceptance_checks || []).slice(0, 4);
   const failures = uniqueStrings(evidence?.failures ?? []).slice(0, 3);
   const changed = uniqueStrings(evidence?.files_changed ?? []).slice(0, 5);
   const verification = uniqueStrings(evidence?.verification ?? []).slice(0, 3);
 
   const lines = [
-    "把上一轮任务拆成一个最小可验证动作，然后只执行第一步。",
+    "把上一次处理拆成一个最小可验证动作，然后只执行第一步。",
     "",
     `原目标：${objective}`,
     `上一轮状态：${taskStatusLabel(status, assessment)}`,
@@ -236,7 +236,7 @@ export function taskStatusLabel(
     answered: "已回答",
     completed_unverified: "做了，待检查",
     incomplete: "没做完整",
-    blocked: "这轮卡住",
+    blocked: "卡住了",
     stalled: "没有动手",
   };
   return labels[status] || status;
@@ -255,12 +255,12 @@ export function shouldShowTaskOutcomePanel(
 
 export function taskOutcomeTitle(status: string): string {
   const labels: Record<string, string> = {
-    blocked: "这轮卡住了",
-    stalled: "这轮没有真正动手",
+    blocked: "卡住了",
+    stalled: "没有真正动手",
     incomplete: "事情没做完整",
     completed_unverified: "做了，但还没验证",
   };
-  return labels[status] || "这轮需要你确认";
+  return labels[status] || "需要你确认";
 }
 
 export function taskOutcomeTone(status: string): "warn" | "error" {
@@ -272,7 +272,7 @@ export function taskOutcomeTone(status: string): "warn" | "error" {
 export function humanOutcomeReason(reason: string, status: string, failures: string[]): string {
   const raw = (reason || "").trim();
   if (raw === "task required tools but no tool was executed") {
-    return "这类事需要它实际动手，但这一轮没有开始执行。";
+    return "这类事需要它实际动手，但刚才没有开始执行。";
   }
   if (raw === "final reply indicates the loop stalled or hit repeated tool calls") {
     return "它在同一步附近打转，最后只给了一个不可靠的总结。";
@@ -292,8 +292,8 @@ export function humanOutcomeReason(reason: string, status: string, failures: str
   if (failures.length) {
     return `失败点：${humanFailureDetail(failures[0])}`;
   }
-  if (raw) return "这轮没有完成，具体原因已记录。";
-  if (status === "completed_unverified") return "这轮有进展，但还没确认结果可用。";
+  if (raw) return "刚才没有完成，具体原因已记录。";
+  if (status === "completed_unverified") return "已经有进展，但还没确认结果可用。";
   return "现在还不能确认这件事已经办完。";
 }
 
@@ -347,7 +347,7 @@ function taskOutcomeNextAction(
     return "优先拆小再试，避免它继续原地空转。";
   }
   if (failures.length) {
-    return "按失败点缩小范围，再重试或拆成更小任务。";
+    return "按失败点缩小范围，再重试或拆成更小一步。";
   }
   return "重试前先把目标拆成一个更小、更明确的动作。";
 }
