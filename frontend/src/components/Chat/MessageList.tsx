@@ -4,7 +4,6 @@ import { recordFailureFeedback } from "../../api/failureFeedback";
 import type { FailureFeedbackSource } from "../../api/failureFeedback";
 import type { ChatMessage } from "../../stores/chatStore";
 import { useChatStore } from "../../stores/chatStore";
-import { InternalExecutionDetails } from "./InternalExecutionDetails";
 import { AssistantMetaBadges } from "./MessageMetaBadges";
 import { MarkdownText } from "./MarkdownText";
 import { TaskBrief, presentationTone, type CompactTaskReply } from "./TaskBrief";
@@ -145,7 +144,6 @@ function MessageBubble({
   const plainAnswerRun = message.role === "assistant" && isPlainAnswerRun(message.taskRun);
   const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
-  const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
   const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
@@ -175,14 +173,6 @@ function MessageBubble({
       (hasTaskAssessment && shouldShowTaskOutcomePanel(message.taskAssessment!, message.text))
       || shouldShowTaskRunOutcomePanel(message.taskRun)
     );
-  const showRawToolDetails =
-    message.role === "assistant"
-    && !hasUserFacingGeneralTaskReply
-    && !inlineAnswerIntent
-    && hasToolCalls
-    && !hasTaskRun
-    && (!hasTaskAssessment || showOutcomePanel);
-
   const previewText = useMemo(() => {
     if (!isLong || expanded) return null;
     const slice = renderText.slice(0, PREVIEW_LENGTH);
@@ -432,8 +422,6 @@ function MessageBubble({
       {showEvidencePanel && (
         <TaskEvidencePanel assessment={message.taskAssessment!} intent={message.plan?.intent} />
       )}
-
-      {showRawToolDetails && <InternalExecutionDetails toolCalls={message.toolCalls!} />}
 
       {/* Expand/collapse */}
       {showCollapseToggle && (
