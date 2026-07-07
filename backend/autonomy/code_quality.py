@@ -16,6 +16,7 @@ All checks are read-only or self-contained; no external network calls.
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,12 +63,13 @@ def run_all_checks(project_root: Path) -> dict[str, Any]:
 
 
 def _compile_check(project_root: Path) -> QualityCheck:
-    """Run python3 -m compileall on the project."""
+    """Compile Python source without writing bytecode caches."""
     try:
         result = subprocess.run(
-            ["python3", "-m", "compileall", "-q", str(project_root / "backend")],
+            ["python3", "scripts/check_python_syntax.py", "backend"],
             capture_output=True,
             text=True,
+            cwd=str(project_root),
             timeout=60,
         )
         ok = result.returncode == 0
@@ -86,6 +88,7 @@ def _test_check(project_root: Path) -> QualityCheck:
             ["python3", "-m", "pytest", str(project_root / "backend" / "tests"), "-q", "--tb=short"],
             capture_output=True,
             text=True,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             timeout=120,
         )
         ok = result.returncode == 0

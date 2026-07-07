@@ -1,7 +1,7 @@
 """Conversation API.
 
 参考来源：OpenClaw 将所有渠道消息规范化为 conversation input，再交由 Commander 处理。
-记忆召回由 Commander/AgentLoop 注入系统上下文，不能拼进用户原文。
+记忆召回由 Commander 注入系统上下文，不能拼进用户原文。
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from backend.api.routes import runtime
-from backend.api.schemas import ConversationInput
+from backend.api.schemas import ConversationInput, FailureFeedbackInput
+from backend.autonomy.failure_event import FailureEventJournal
 from backend.core.stream_events import set_event_sink, reset_event_sink
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,108 @@ def _new_assistant_client_id() -> str:
     return f"a-{uuid.uuid4().hex}"
 
 
+def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> dict[str, Any]:
+    """Persist structured turn data so refreshed chat history keeps evidence."""
+    return {
+        "client_id": _new_assistant_client_id(),
+        "parent_user_id": parent_user_id,
+        "plan": result.get("plan"),
+        "task_contract": result.get("task_contract"),
+        "task_assessment": result.get("task_assessment"),
+        "task_run": result.get("task_run"),
+        "tool_calls": result.get("tool_calls"),
+        "iterations": result.get("iterations"),
+        "elapsed_ms": result.get("elapsed_ms"),
+        "run_id": result.get("run_id"),
+        "skill_hits": result.get("skill_hits") or [],
+    }
+
+
+def _build_session_context(history: list[dict[str, Any]]) -> str:
+    """Build compact recent context, including the latest local artifact.
+
+    The plain message snippets keep conversational continuity.  The
+    structured artifact line lets follow-up turns like "把刚才那个改快点"
+    target the exact local file without making the LLM guess from prose.
+    """
+    if len(history) <= 1:
+        return ""
+
+    lines = [
+        f"[{m.get('role')}] {str(m.get('content') or '')[:200]}"
+        for m in history[-5:-1]
+    ]
+    artifact = _latest_local_artifact_context(history[:-1])
+    if artifact:
+        lines.append(f"[recent_local_artifact] {json.dumps(artifact, ensure_ascii=False)}")
+    return "\n".join(line for line in lines if line.strip())
+
+
+def _latest_local_artifact_context(history: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for message in reversed(history):
+        if message.get("role") != "assistant":
+            continue
+        meta = message.get("metadata") if isinstance(message.get("metadata"), dict) else {}
+        plan = meta.get("plan") if isinstance(meta.get("plan"), dict) else {}
+        intent = str(plan.get("intent") or "")
+        if intent not in {"local_html_artifact", "local_markdown_artifact", "install_recent_artifact"}:
+            continue
+        args = plan.get("args") if isinstance(plan.get("args"), dict) else {}
+        path = str(args.get("path") or "").strip()
+        if not path:
+            path = _artifact_path_from_tool_calls(meta.get("tool_calls"))
+        if not path or not path.lower().endswith((".html", ".htm", ".md", ".markdown")):
+            continue
+        title = str(args.get("title") or "").strip()
+        if not title:
+            parts = path.replace("\\", "/").split("/")
+            title = parts[-2] if len(parts) >= 2 else "冷小北小工具"
+        launcher_path = str(args.get("launcher_path") or "").strip()
+        if not launcher_path:
+            launcher_path = _launcher_path_from_tool_calls(meta.get("tool_calls"))
+        return {
+            "intent": intent if intent != "install_recent_artifact" else "local_html_artifact",
+            "title": title,
+            "kind": str(args.get("kind") or "generic"),
+            "path": path,
+            "launcher_path": launcher_path,
+            "open_after_create": bool(args.get("open_after_create")),
+        }
+    return None
+
+
+def _artifact_path_from_tool_calls(tool_calls: Any) -> str:
+    if not isinstance(tool_calls, list):
+        return ""
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        name = str(call.get("name") or "")
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        if name == "filesystem_write":
+            path = str(args.get("path") or "").strip()
+            if path:
+                return path
+    return ""
+
+
+def _launcher_path_from_tool_calls(tool_calls: Any) -> str:
+    if not isinstance(tool_calls, list):
+        return ""
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        name = str(call.get("name") or "")
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        if name != "filesystem_write":
+            continue
+        path = str(args.get("path") or "").strip()
+        lower = path.replace("\\", "/").lower()
+        if lower.endswith(".command") or lower.endswith(".app") or ".app/" in lower:
+            return path
+    return ""
+
+
 @router.post("")
 async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dict:
     rt.touch_activity(source=payload.channel)
@@ -98,12 +201,11 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
                 session.id, "user", bare_user_text,
                 metadata={"client_id": user_client_id},
             )
-            history = rt.session_manager.get_messages(session.id, limit=20)
-            # Build session context from recent history
-            if len(history) > 1:
-                session_context = "\n".join(
-                    f"[{m['role']}] {m['content'][:200]}" for m in history[-5:-1]
-                )
+            if hasattr(rt.session_manager, "get_history"):
+                history = rt.session_manager.get_history(session.id, limit=20)
+            else:
+                history = rt.session_manager.get_messages(session.id, limit=20)
+            session_context = _build_session_context(history)
         except HTTPException:
             raise
         except Exception as exc:
@@ -128,7 +230,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
             response_text = result.get("text", "")
             rt.session_manager.add_message(
                 session.id, "assistant", response_text,
-                metadata={"client_id": _new_assistant_client_id(), "parent_user_id": user_client_id},
+                metadata=_assistant_message_metadata(result, user_client_id),
             )
         except Exception as exc:
             logger.warning("Failed to store assistant response in session: %s", exc)
@@ -161,6 +263,9 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         "result": {
             "text": result.get("text", "没有返回内容"),
             "plan": result.get("plan"),
+            "task_contract": result.get("task_contract"),
+            "task_assessment": result.get("task_assessment"),
+            "task_run": result.get("task_run"),
             "tool_calls": result.get("tool_calls"),
             "iterations": result.get("iterations"),
             "elapsed_ms": result.get("elapsed_ms"),
@@ -169,6 +274,34 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
             "skill_hits": result.get("skill_hits") or [],
         },
     }
+
+
+@router.post("/failure-events")
+async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime)) -> dict:
+    """Record user-visible failure feedback for later self-improvement."""
+    journal = FailureEventJournal(rt.data_dir / "failure_events.jsonl")
+    event = journal.append(
+        source=payload.source,
+        session_id=payload.session_id or "",
+        message_id=payload.message_id or "",
+        user_signal=payload.user_signal or payload.source,
+        assistant_text=payload.assistant_text,
+    )
+    try:
+        rt.emit(
+            "failure_event.recorded",
+            {
+                "id": event.id,
+                "source": event.source,
+                "session_id": event.session_id,
+                "message_id": event.message_id,
+                "suspected_area": event.suspected_area,
+                "severity": event.severity,
+            },
+        )
+    except Exception:
+        logger.debug("Runtime did not accept failure_event.recorded", exc_info=True)
+    return {"ok": True, "event": event.to_dict()}
 
 
 @router.post("/stream")
@@ -221,11 +354,11 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                 session.id, "user", bare_user_text,
                 metadata={"client_id": user_client_id},
             )
-            history = rt.session_manager.get_messages(session.id, limit=20)
-            if len(history) > 1:
-                session_context = "\n".join(
-                    f"[{m['role']}] {m['content'][:200]}" for m in history[-5:-1]
-                )
+            if hasattr(rt.session_manager, "get_history"):
+                history = rt.session_manager.get_history(session.id, limit=20)
+            else:
+                history = rt.session_manager.get_messages(session.id, limit=20)
+            session_context = _build_session_context(history)
         except HTTPException:
             raise
         except Exception as exc:
@@ -322,10 +455,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                     s = session or rt.session_manager.get_or_create()
                     rt.session_manager.add_message(
                         s.id, "assistant", result.get("text", ""),
-                        metadata={
-                            "client_id": _new_assistant_client_id(),
-                            "parent_user_id": user_client_id,
-                        },
+                        metadata=_assistant_message_metadata(result, user_client_id),
                     )
                 except Exception as exc:
                     logger.warning("Failed to store assistant response: %s", exc)
@@ -343,6 +473,9 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
             done_payload = {
                 "text": result.get("text", "没有返回内容"),
                 "plan": result.get("plan"),
+                "task_contract": result.get("task_contract"),
+                "task_assessment": result.get("task_assessment"),
+                "task_run": result.get("task_run"),
                 "tool_calls": result.get("tool_calls"),
                 "iterations": result.get("iterations"),
                 "elapsed_ms": result.get("elapsed_ms"),

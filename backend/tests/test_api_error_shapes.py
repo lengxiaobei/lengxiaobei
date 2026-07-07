@@ -1,0 +1,75 @@
+"""HTTP error shape tests — every consumer-facing API should return
+either 2xx with structured body, 4xx with detail, or 404; never 5xx."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.gateway.server import create_app
+
+
+@pytest.fixture(scope="module")
+def client():
+    app = create_app(include_internal_apis=True)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_internal_routes_are_hidden_by_default():
+    app = create_app()
+    with TestClient(app) as c:
+        assert not hasattr(app.state.runtime, "autonomy")
+        assert c.get("/api/skills/does-not-exist-12345").status_code == 404
+        assert c.get("/api/crons").status_code == 404
+        assert c.post("/api/system/tools/system_status", json={"args": {}}).status_code == 404
+        assert c.post("/api/system/reflect", json={"topic": "system"}).status_code == 404
+        assert c.get("/api/system/burn").status_code == 404
+        api_index = c.get("/api").json()
+        assert api_index["internal_apis_enabled"] is False
+        assert "/api/skills" not in api_index["routes"]
+        assert "/api/system/tools/{name}" not in api_index["routes"]
+        assert "/api/conversations" in api_index["routes"]
+
+
+def test_internal_routes_expose_microtask_not_legacy_autonomy():
+    app = create_app(include_internal_apis=True)
+    with TestClient(app) as c:
+        assert not hasattr(app.state.runtime, "autonomy")
+        api_index = c.get("/api").json()
+        assert "/api/autonomy" not in api_index["routes"]
+        assert "/api/autonomy/v2" in api_index["routes"]
+        assert c.get("/api/autonomy/status").status_code == 404
+        assert c.get("/api/autonomy/v2/stats").status_code == 200
+
+
+def test_chat_empty_message_returns_422(client):
+    """Empty message is rejected by pydantic with a 422, not a 500."""
+    r = client.post("/api/conversations", json={"message": ""})
+    assert r.status_code == 422
+
+
+def test_unknown_memory_node_returns_404_not_405(client):
+    """Regression: GET /api/memory/{id} on a missing id used to 405
+    because no GET handler was registered.  Now 404 with detail."""
+    r = client.get("/api/memory/does-not-exist-12345")
+    assert r.status_code == 404
+    assert "not found" in r.json().get("detail", "").lower()
+
+
+def test_skill_view_missing_returns_404(client):
+    r = client.get("/api/skills/does-not-exist-12345")
+    assert r.status_code == 404
+
+
+def test_legacy_skill_export_route_removed(client):
+    r = client.get("/api/skills/legacy/does-not-exist/export")
+    assert r.status_code == 404
+    assert "legacy skill" not in r.text.lower()
+
+
+def test_session_history_unknown_returns_empty(client):
+    """Unknown session returns empty message list, not 500."""
+    r = client.get("/api/sessions/unknown_session_id/history")
+    assert r.status_code == 200
+    assert r.json().get("messages") == []

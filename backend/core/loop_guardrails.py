@@ -1,0 +1,144 @@
+"""Pure guardrail helpers for the LLM execution loop.
+
+The Commander runtime owns state and side effects.  This module only
+answers small deterministic questions used by that runtime, such as
+"did the model promise an action without doing it?" or "should the
+fallback skill run text-only on round one?".
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from backend.core.agent_types import (
+    LEGACY_FUNCTION_TOOL_CALL_RE,
+    TOOL_CALL_RE,
+    XML_TOOL_CALL_RE,
+)
+from backend.core.tool_guardrails import ToolCallGuardrailConfig
+
+
+UNFULFILLED_INTENT_RE = re.compile(
+    r"(?:让\s*我|我\s*来|我\s*先|我\s*想|我\s*要)"
+    r"\s*(?:搜索|查|找|搜|看看|查查|检索|检查|查看|确认|验证|计算|跑|执行|读|看|打开|获取|抓|拉|读取|调|调用)"
+    r"|"
+    r"\b(?:let\s+me|i'?ll|i\s+will)\s+"
+    r"(?:check|search|look|find|read|run|fetch|verify)\b",
+    re.IGNORECASE,
+)
+
+
+def build_tool_guardrail_config(config: Any) -> ToolCallGuardrailConfig:
+    """Map ``AgentConfig``-style knobs onto the per-turn controller."""
+    return ToolCallGuardrailConfig(
+        max_tools_per_batch=config.max_tools_per_batch,
+        cumulative_tool_cap=config.cumulative_tool_cap,
+        max_tool_calls_per_turn=config.max_tool_calls_per_turn,
+        synthesize_nudge_threshold=config.synthesize_nudge_threshold,
+        # Legacy gates use the same cap for all tools.
+        mutating_threshold_multiplier=1.0,
+    )
+
+
+def strip_tool_tags(text: str) -> str:
+    """Remove all supported tool-call blocks from LLM-visible text."""
+    stripped = TOOL_CALL_RE.sub("", text)
+    stripped = XML_TOOL_CALL_RE.sub("", stripped)
+    stripped = LEGACY_FUNCTION_TOOL_CALL_RE.sub("", stripped)
+    return stripped.strip()
+
+
+def looks_like_unfulfilled_intent(text: str) -> bool:
+    """True when text announces a tool/action step but never completes it."""
+    if not text:
+        return False
+    if not UNFULFILLED_INTENT_RE.search(text):
+        return False
+    if any(marker in text for marker in ("。", "?", "!", "\n\n")):
+        return False
+    return True
+
+
+def looks_like_deferred_tool_offer(text: str) -> bool:
+    """True when the assistant punts an available tool step to the user."""
+    if not text:
+        return False
+    compact = re.sub(r"\s+", "", text)
+    asks_permission = any(marker in compact for marker in (
+        "要不要我", "你说一声我就", "需要我继续", "是否需要我",
+        "我可以继续", "我可以接着", "下一步我可以",
+    ))
+    if not asks_permission:
+        return False
+    return any(marker in text for marker in (
+        "browser_fetch_text", "web_search", "web_fetch",
+        "filesystem_read", "shell_readonly", "Playwright",
+        "继续抓", "接着抓", "继续查", "深挖", "点开",
+    ))
+
+
+def should_force_text_only(matched_skills: list, user_text: str = "") -> bool:
+    """Return True when the fallback skill should not be allowed tools."""
+    from backend.skills import FALLBACK_SKILL_NAME
+
+    def _name(skill: Any) -> str:
+        return skill.name if hasattr(skill, "name") else skill.get("name", "")
+
+    if not matched_skills:
+        return False
+    if [_name(skill) for skill in matched_skills] != [FALLBACK_SKILL_NAME]:
+        return False
+    if is_action_verb_phrase(user_text or ""):
+        return False
+    return True
+
+
+def is_action_verb_phrase(text: str) -> bool:
+    """Heuristic: does the user message contain a concrete action verb?"""
+    if not text:
+        return False
+    phrases = (
+        "帮我", "看一下", "看下", "看看", "看看看", "查一下",
+        "跑一下", "找一下", "改一下", "写一下", "删一下",
+        "运行", "执行", "运行一下", "执行一下", "跑命令",
+        "运行命令", "执行命令", "终端",
+    )
+    lowered = text.lower()
+    for phrase in phrases:
+        if phrase in text or phrase.lower() in lowered:
+            return True
+
+    verbs = (
+        "看", "查", "找", "跑", "改", "写", "读", "删", "修",
+        "测", "列", "搜", "抓", "分", "打", "执", "开", "关",
+        "look", "check", "find", "show", "list", "run", "open",
+        "fix", "write", "read", "delete", "search", "fetch",
+        "test", "inspect", "analyze", "summarize", "view",
+        "give", "scan",
+    )
+    for verb in verbs:
+        if verb.isascii():
+            if re.search(rf"\b{re.escape(verb)}\b", lowered):
+                return True
+        elif verb in text:
+            return True
+    return False
+
+
+def is_blind_tool_batch(
+    tool_calls: list[dict[str, Any]],
+    reasoning_text: str,
+    round_num: int,
+    matched_skills: list,
+) -> bool:
+    """Return True if round one starts with multiple tools and no plan."""
+    if round_num != 1:
+        return False
+    if len(tool_calls) < 2:
+        return False
+    if reasoning_text.strip():
+        return False
+    if matched_skills:
+        return False
+    return True

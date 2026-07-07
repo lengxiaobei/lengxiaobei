@@ -13,15 +13,15 @@ frontend:
 	./scripts/start_frontend.sh
 
 test:
-	pytest backend/tests -q
+	PYTHONDONTWRITEBYTECODE=1 pytest backend/tests -q
 
 check:
-	python3 -m compileall -q backend
+	python3 scripts/check_python_syntax.py backend
 	cd frontend && ./node_modules/.bin/tsc --noEmit
 
 sync:
 	python3 scripts/sync_all_services.py
 
 clean-generated:
-	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +
-	rm -rf frontend/dist
+	find backend scripts -type d -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf .pytest_cache .ruff_cache data/pytest_cache frontend/dist

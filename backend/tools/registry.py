@@ -13,11 +13,35 @@ from typing import Any, Awaitable, Callable
 
 from backend.agents.local import LocalAgentHub
 from backend.tools.builtin import browser, filesystem, web
-from backend.tools.builtin.clarify import make_clarify_tool
 from backend.tools.builtin.code_engineer import CodeEngineer, search_files
 from backend.tools.builtin.send_message import send_message as builtin_send_message
 from backend.tools.builtin.shell import run_project_command, run_readonly
 from backend.tools.builtin.todo import make_todo_tool
+
+
+_USER_VISIBLE_TOOL_NAMES = frozenset({
+    "system_status",
+    "memory_search",
+    "filesystem_read",
+    "filesystem_write",
+    "filesystem_append",
+    "filesystem_delete",
+    "filesystem_edit",
+    "shell_readonly",
+    "shell_exec",
+    "code_search",
+    "list_files",
+    "code_engineer",
+    "web_search",
+    "web_fetch",
+    "browser",
+    "browser_open",
+    "browser_search",
+    "browser_fetch_text",
+    "browser_screenshot",
+    "todo",
+    "send_message",
+})
 
 
 class ToolRegistry:
@@ -27,21 +51,15 @@ class ToolRegistry:
         self,
         project_root: Path,
         memory: Any | None = None,
-        reflector: Any | None = None,
         skill_library: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
         llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
-        # Back-compat: tests + a couple of call sites still pass
-        # ``skill_store=`` from the retired YAML/SQLite system.  Accept
-        # and ignore so they don't crash; SKILL.md is the real surface.
-        skill_store: Any | None = None,
     ):
         self.project_root = Path(project_root)
         self.memory = memory
-        self.reflector = reflector
-        # Hermes-style SKILL.md library (replaces legacy SkillStore).
+        # Hermes-style SKILL.md playbook library.
         self.skill_library = skill_library
         self.vector_store = vector_store
         self.agent_hub = agent_hub or LocalAgentHub()
@@ -51,7 +69,6 @@ class ToolRegistry:
         self.register("system_status", self._system_status)
         self.register("memory_search", self._memory_search)
         self.register("memory_reindex", self._memory_reindex)
-        self.register("reflect", self._reflect)
         # New Hermes-parity SKILL.md interface.  ``skill_execute`` is
         # intentionally removed: skills are now playbooks read into the
         # model context, not callable step lists.
@@ -78,6 +95,7 @@ class ToolRegistry:
         self.register("local_agent_list", self._local_agent_list)
         self.register("local_agent_describe", self._local_agent_describe)
         self.register("local_agent_run", self._local_agent_run)
+        self.register("web_search", self._web_search)
         self.register("web_fetch", web.fetch)
         self.register("browser", browser.open_url)
         self.register("browser_open", browser.open_url)
@@ -86,23 +104,18 @@ class ToolRegistry:
         self.register("browser_screenshot", browser.screenshot)
         # Hermes-parity user-interaction tools
         self.register("todo", make_todo_tool(self.project_root))
-        self.register("clarify", make_clarify_tool(self.project_root))
         self.register("send_message", builtin_send_message)
 
     def bind(
         self,
         *,
         memory: Any | None = None,
-        reflector: Any | None = None,
         skill_library: Any | None = None,
         vector_store: Any | None = None,
         agent_hub: LocalAgentHub | None = None,
         dispatcher: Any | None = None,
-        # Back-compat (see __init__): silently ignored.
-        skill_store: Any | None = None,
     ) -> None:
         self.memory = memory or self.memory
-        self.reflector = reflector or self.reflector
         self.skill_library = skill_library or self.skill_library
         self.vector_store = vector_store or self.vector_store
         self.agent_hub = agent_hub or self.agent_hub
@@ -121,7 +134,8 @@ class ToolRegistry:
         return [{"name": name, "callable": getattr(func, "__name__", repr(func))} for name, func in sorted(self._tools.items())]
 
     def _system_status(self) -> dict[str, Any]:
-        return {"project_root": str(self.project_root), "time": time.time(), "tools": self.list()}
+        visible = [name for name in self.list() if name in _USER_VISIBLE_TOOL_NAMES]
+        return {"project_root": str(self.project_root), "time": time.time(), "tools": visible}
 
     def _memory_search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
         if self.vector_store:
@@ -130,9 +144,6 @@ class ToolRegistry:
 
     def _memory_reindex(self, limit: int = 1000) -> dict[str, Any]:
         return self.vector_store.reindex(limit=limit) if self.vector_store else {"status": "unavailable"}
-
-    def _reflect(self, topic: str = "system") -> dict[str, Any]:
-        return self.reflector.reflect(topic) if self.reflector else {"status": "unavailable"}
 
     def _skill_list(self) -> list[dict[str, Any]]:
         """Return summary (name/description/tags) of every loaded SKILL.md."""
@@ -269,8 +280,40 @@ class ToolRegistry:
     def _code_search(self, pattern: str, path: str = ".") -> dict[str, Any]:
         return search_files(pattern=pattern, path=path, root=self.project_root)
 
-    def _list_files(self, path: str = ".", recursive: bool = False) -> dict[str, Any]:
-        return filesystem.list_files(path=path, root=self.project_root, recursive=recursive)
+    def _list_files(
+        self,
+        path: str = ".",
+        recursive: bool = False,
+        max_depth: int | None = None,
+        limit: int = 300,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """List local files while tolerating common agent/UI parameters.
+
+        Older callers only sent ``recursive``.  Newer agent prompts and UI
+        smoke checks often send ``max_depth``/``limit``; accepting them here
+        keeps the public tool contract forgiving without weakening filesystem
+        permissions.
+        """
+        if max_depth is not None:
+            recursive = recursive or max_depth > 1
+        result = filesystem.list_files(path=path, root=self.project_root, recursive=recursive)
+        entries = result.get("entries")
+        if isinstance(entries, list):
+            if max_depth is not None and max_depth > 0:
+                base = str(result.get("path") or "").strip("/")
+
+                def within_depth(entry: dict[str, Any]) -> bool:
+                    entry_path = str(entry.get("path") or "").strip("/")
+                    rel = entry_path
+                    if base and (entry_path == base or entry_path.startswith(f"{base}/")):
+                        rel = entry_path[len(base):].strip("/")
+                    return (rel.count("/") + 1 if rel else 0) <= max_depth
+
+                entries = [entry for entry in entries if within_depth(entry)]
+            result["entries"] = entries[:max(1, int(limit or 300))]
+            result["truncated"] = len(entries) > len(result["entries"])
+        return result
 
     async def _code_engineer(self, task: str, target_files: list[str] | None = None, max_iterations: int = 3) -> dict[str, Any]:
         """Execute a code modification task using the CodeEngineer workflow."""
@@ -292,6 +335,12 @@ class ToolRegistry:
 
     def _shell_exec(self, command: list[str], timeout: int = 60) -> dict[str, Any]:
         return run_project_command(command=command, cwd=self.project_root, timeout=timeout)
+
+    async def _web_search(self, query: str, **_: Any) -> dict[str, Any]:
+        """Canonical web_search wrapper used by Commander tool calls."""
+        from backend.autonomy import tools as autonomy_tools
+
+        return await autonomy_tools.web_search({"query": query})
 
     def _local_agent_list(self, refresh: bool = True) -> list[dict[str, Any]]:
         return self.agent_hub.list_agents(refresh=refresh)

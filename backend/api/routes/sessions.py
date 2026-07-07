@@ -5,8 +5,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from typing import Optional
 
 from backend.api.routes import runtime
@@ -24,6 +24,16 @@ class AddMessageRequest(BaseModel):
     role: str
     content: str
     token_count: int = 0
+
+
+# Hard cap so a runaway frontend can't blow up the session list with
+# an 8 MB name.  80 chars fits a couple of Chinese sentences and is
+# well under any reasonable display width.
+_RENAME_NAME_MAX = 80
+
+
+class RenameSessionRequest(BaseModel):
+    name: str = Field(..., max_length=_RENAME_NAME_MAX)
 
 
 @router.post("")
@@ -120,6 +130,24 @@ async def set_active(session_id: str, rt=Depends(runtime)) -> dict:
         return {"error": "session manager not available"}
     ok = sm.set_active(session_id)
     return {"ok": ok}
+
+
+@router.patch("/{session_id}")
+async def rename_session(session_id: str, payload: RenameSessionRequest, rt=Depends(runtime)) -> dict:
+    """Rename a session — the new name is persisted to sqlite so it
+    survives a backend restart.  Empty / whitespace-only names are
+    rejected at the route layer (the SessionManager rename primitive
+    is a pure setter and would happily store an empty string)."""
+    sm = rt.session_manager
+    if not sm:
+        raise HTTPException(status_code=503, detail="session manager not available")
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="name cannot be empty")
+    ok = sm.rename_session(session_id, name)
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"session not found: {session_id}")
+    return {"status": "renamed", "id": session_id, "name": name}
 
 
 @router.get("/stats/overview")

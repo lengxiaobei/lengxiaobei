@@ -17,6 +17,10 @@ export type MemoryNode = {
   last_recalled_at?: number;
   recall_count?: number;
   archived?: boolean | number;
+  // Explainability fields populated by /api/memory/search.
+  score?: number;
+  vector_backend?: string;
+  match_terms?: string[];
 };
 
 type MemoryStore = {
@@ -34,6 +38,8 @@ type MemoryStore = {
   loadMore: () => Promise<void>;
   add: (content: string, type?: string, parentId?: string) => Promise<void>;
   importText: (service: string, content: string) => Promise<void>;
+  updateNode: (id: string, changes: Record<string, unknown>) => Promise<void>;
+  deleteNode: (id: string) => Promise<void>;
 };
 
 export const useMemoryStore = create<MemoryStore>((set, get) => ({
@@ -108,5 +114,43 @@ export const useMemoryStore = create<MemoryStore>((set, get) => ({
     }, apiBase);
     set({ syncStatus: payload });
     await get().loadTree(true);
+  },
+  updateNode: async (id, changes) => {
+    const apiBase = useSystemStore.getState().apiBase;
+    // Optimistic update on the local list so the edit feels instant.
+    // Roll back + reload on failure (the server is authoritative).
+    const before = get().tree;
+    const apply = (n: MemoryNode): MemoryNode => ({ ...n, ...changes });
+    set({
+      tree: before.map((n) => (n.id === id ? apply(n) : n)),
+      items: get().items.map((n) => (n.id === id ? apply(n) : n)),
+    });
+    try {
+      await apiJson<unknown>(`/api/memory/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(changes),
+      }, apiBase);
+    } catch (err) {
+      set({ tree: before, items: before });
+      throw err;
+    }
+  },
+  deleteNode: async (id) => {
+    const apiBase = useSystemStore.getState().apiBase;
+    const before = get().tree;
+    const beforeItems = get().items;
+    // Optimistic remove — both lists may contain the node.
+    set({
+      tree: before.filter((n) => n.id !== id),
+      items: beforeItems.filter((n) => n.id !== id),
+    });
+    try {
+      await apiJson<unknown>(`/api/memory/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }, apiBase);
+    } catch (err) {
+      set({ tree: before, items: beforeItems });
+      throw err;
+    }
   }
 }));

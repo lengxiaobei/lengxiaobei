@@ -1,0 +1,618 @@
+"""Task contracts for the foreground agent loop.
+
+The contract is a small, deterministic description of what kind of
+work the user is asking for.  It is not a hard-coded task list; it is
+the bridge between free-form chat and general capabilities such as web
+research, local file work, code work, browser work, and verification.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass
+class TaskContract:
+    """The execution contract inferred from a user message."""
+
+    objective: str
+    kind: str = "chat"
+    capabilities: list[str] = field(default_factory=list)
+    requires_tools: bool = False
+    artifact_expected: bool = False
+    verification_required: bool = False
+    browser_expected: bool = False
+    acceptance_checks: list[str] = field(default_factory=list)
+    preferred_tools: list[str] = field(default_factory=list)
+    reason: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class TaskEvidence:
+    """Evidence collected from actual tool observations."""
+
+    tools_used: list[str] = field(default_factory=list)
+    files_read: list[str] = field(default_factory=list)
+    files_changed: list[str] = field(default_factory=list)
+    commands_run: list[str] = field(default_factory=list)
+    web_queries: list[str] = field(default_factory=list)
+    browser_actions: list[str] = field(default_factory=list)
+    artifacts: list[str] = field(default_factory=list)
+    verification: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class TaskAssessment:
+    """Outcome assessment based on evidence, not model self-report."""
+
+    status: str
+    productive: bool
+    reason: str
+    evidence: TaskEvidence
+
+    def as_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["evidence"] = self.evidence.as_dict()
+        return data
+
+
+_ACTION_WORDS_CN = (
+    "帮我", "看一下", "看下", "看看", "查一下", "搜一下", "找一下",
+    "跑一下", "执行", "运行", "打开", "关闭", "写", "改", "修",
+    "优化", "改进", "改造", "删除", "整理", "生成", "创建", "做一个",
+    "做个", "安装", "配置", "测试", "验证", "提交", "打包", "保存", "放到桌面",
+)
+_ACTION_WORDS_EN_RE = re.compile(
+    r"\b(?:help|check|look|inspect|search|find|run|execute|open|write|"
+    r"fix|patch|edit|delete|create|build|generate|install|configure|"
+    r"test|verify|commit|package|save)\b",
+    re.IGNORECASE,
+)
+_CODE_TARGET_RE = re.compile(
+    r"(\.(?:py|ts|tsx|js|jsx|css|html|md|json|yaml|yml|toml|sh)\b|"
+    r"\b(?:bug|test|tests|pytest|npm|make|build|frontend|backend|api|"
+    r"function|class|component|repo|project|ui|interface|chat|message)\b)",
+    re.IGNORECASE,
+)
+_PASTED_DATA_MARKERS = (
+    "traceback", "error:", "warning:", "exception", "```", "stack trace",
+    "stdout", "stderr", "日志", "报错", "错误", "输出", "粘贴",
+)
+_RESEARCH_MARKERS = (
+    "最新", "今天", "最近", "新闻", "资讯", "官网", "价格", "费用",
+    "套餐", "支持什么", "能不能用", "国内能用", "注册", "政策",
+    "latest", "today", "recent", "news", "price", "pricing",
+    "official", "release", "support",
+)
+_ARTIFACT_MARKERS = (
+    "生成", "创建", "新建", "做一个", "做个", "写一个", "写个", "产物",
+    "放到桌面", "保存到", "保存成", "保存为", "写入", "写到", "导出", "输出为",
+    "打包", "小游戏", "网页", "脚本", "app", "tool", "game", "page", "script",
+    "artifact", "export", "package",
+)
+_BROWSER_MARKERS = (
+    "打开浏览器", "浏览器", "网页里", "页面上", "点击", "搜索页",
+    "browser", "chrome", "open the page", "click",
+)
+_LOCAL_FILE_MARKERS = (
+    "桌面", "文件", "目录", "文档", "本地", "路径", "下载", "保存",
+    "desktop", "file", "folder", "directory", "local path",
+)
+_LOCAL_FILE_PATH_RE = re.compile(
+    r"(?:~?/|[A-Za-z0-9_.-]+/)[^\s，。；;`'\"“”‘’]+"
+    r"\.(?:py|ts|tsx|js|jsx|css|html|htm|md|markdown|txt|json|yaml|yml|toml|sh|csv|log)\b|"
+    r"\b[A-Za-z0-9_.-]+\.(?:py|ts|tsx|js|jsx|css|html|htm|md|markdown|txt|json|yaml|yml|toml|sh|csv|log)\b",
+    re.IGNORECASE,
+)
+_CODE_MUTATION_MARKERS_CN = (
+    "修改", "改一下", "改造", "修复", "修一下", "重构", "实现",
+    "添加", "增加", "删除", "删掉", "接入", "配置", "升级",
+    "优化", "改进", "补上", "补一个", "写代码", "改代码",
+)
+_CODE_MUTATION_MARKERS_EN_RE = re.compile(
+    r"\b(?:fix|patch|edit|modify|change|refactor|implement|add|remove|"
+    r"delete|wire|configure|upgrade|optimize)\b",
+    re.IGNORECASE,
+)
+_NON_MUTATING_CHECK_MARKERS = (
+    "检查项目", "项目检查", "跑测试", "运行测试", "执行测试", "全量测试",
+    "跑检查", "运行检查", "测试状态", "看下测试", "看看测试",
+    "run tests", "run check", "run checks",
+)
+_DELETE_ARTIFACT_MARKERS = (
+    "删除", "删掉", "删了", "移除", "卸载", "清理掉", "不要了",
+    "delete", "remove", "uninstall", "clean up",
+)
+_VERIFY_COMMAND_HINT_RE = re.compile(
+    r"\b(?:pytest|npm\s+run|make\s+check|make\s+test|compileall|check_python_syntax|"
+    r"tsc|ruff|eslint|vitest|playwright|curl|test\s+-s|wc\s+-c|"
+    r"read_text|path\.stat)\b",
+    re.IGNORECASE,
+)
+
+
+def infer_task_contract(text: str) -> TaskContract:
+    """Infer a general execution contract from user text.
+
+    The function intentionally detects capability families, not specific
+    demos.  A request for a snake game and a request for a timer both
+    become "code/local work with an artifact and verification".
+    """
+
+    raw = text or ""
+    compact = re.sub(r"\s+", "", raw.lower())
+    lowered = raw.lower()
+    objective = raw.strip()[:240] or "用户请求"
+
+    has_action = _has_action(raw)
+    has_pasted_data = _has_pasted_data(raw)
+    wants_research = any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS)
+    wants_browser = any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS)
+    wants_artifact = any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS)
+    wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
+    wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
+    wants_explicit_local_read = _asks_to_read_local_file(raw)
+    wants_code = bool(_CODE_TARGET_RE.search(raw)) or any(
+        marker in compact for marker in (
+            "代码", "项目", "前端", "后端", "测试", "修复", "重构", "实现",
+            "网页", "页面", "界面", "聊天", "对话", "回复", "小游戏",
+            "脚本", "应用", "工具", "app", "ui",
+        )
+    )
+    wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
+    if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
+        wants_code = False
+        wants_code_mutation = False
+
+    capabilities: list[str] = []
+    preferred_tools: list[str] = []
+    checks: list[str] = []
+    kind = "chat"
+    reason = "ordinary conversational turn"
+    requires_tools = False
+    verification_required = False
+
+    # Pasted logs/code/content can often be answered directly.  This
+    # prevents "the user gave me the data, I still searched the repo"
+    # loops.  Explicit edit/run/open requests below can still override.
+    if has_pasted_data and not _asks_to_mutate_or_open(raw):
+        return TaskContract(
+            objective=objective,
+            kind="analysis",
+            capabilities=["analyze_provided_context"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接基于用户粘贴内容回答，不先调用工具"],
+            preferred_tools=[],
+            reason="user supplied analyzable data in the message",
+        )
+
+    if wants_research:
+        kind = "research"
+        capabilities.append("web_research")
+        preferred_tools.extend(["web_search", "web_fetch", "browser_fetch_text"])
+        checks.extend(["至少基于一次真实搜索或抓取结果", "回答中说明来源或搜索结果依据"])
+        requires_tools = True
+        verification_required = True
+        reason = "current or external information requires tool-backed research"
+
+    if wants_browser:
+        kind = "browser_work" if kind == "chat" else kind
+        capabilities.append("browser_work")
+        preferred_tools.extend(["browser_search", "browser_open", "browser_fetch_text"])
+        checks.append("如果用户要求打开浏览器，必须产生真实浏览器动作")
+        requires_tools = True
+        reason = "user requested visible browser interaction"
+
+    if wants_code and not wants_explicit_local_read:
+        kind = "code_work"
+        capabilities.append("code_work")
+        preferred_tools.extend([
+            "code_search", "filesystem_read", "filesystem_edit",
+            "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
+        ])
+        checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
+        if wants_code_mutation:
+            checks.append("代码修改必须产生真实源码文件变更")
+        requires_tools = True
+        verification_required = True
+        reason = "code/project work requires local tools and verification"
+
+    if wants_artifact or wants_local_file or wants_explicit_local_read:
+        if kind == "chat":
+            kind = "local_work"
+        capabilities.append("local_work")
+        preferred_tools.extend(["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"])
+        if wants_artifact:
+            checks.append("产物必须落到真实路径")
+            if kind == "code_work":
+                checks.append("回复中给出产物路径和验证方式")
+                verification_required = True
+            else:
+                checks.append("回复中用用户能懂的话说明产物放在哪里")
+        elif wants_explicit_local_read:
+            checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
+        else:
+            checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
+        requires_tools = True
+        reason = "user expects local file or artifact work"
+
+    if has_action and kind == "chat":
+        kind = "local_work"
+        capabilities.append("local_work")
+        preferred_tools.extend(["filesystem_read", "shell_readonly", "web_search"])
+        checks.append("如果能直接执行就调用工具；不能执行时说明缺少什么")
+        requires_tools = True
+        reason = "action verb implies the user wants work done, not a pure chat answer"
+
+    if not capabilities:
+        capabilities.append("conversation")
+        checks.append("直接回答用户问题")
+
+    return TaskContract(
+        objective=objective,
+        kind=kind,
+        capabilities=_dedupe(capabilities),
+        requires_tools=requires_tools,
+        artifact_expected=(wants_artifact or wants_code_mutation) and not wants_delete_artifact,
+        verification_required=verification_required,
+        browser_expected=wants_browser,
+        acceptance_checks=_dedupe(checks),
+        preferred_tools=_dedupe(preferred_tools),
+        reason=reason,
+    )
+
+
+def format_task_contract_for_prompt(contract: TaskContract | None) -> str:
+    """Render the current contract as compact model-facing instructions."""
+
+    if not contract:
+        return ""
+    lines = [
+        "## 本轮任务契约",
+        f"- 目标: {contract.objective}",
+        f"- 类型: {contract.kind}",
+        f"- 能力: {', '.join(contract.capabilities)}",
+        f"- 必须调用工具: {'是' if contract.requires_tools else '否'}",
+        f"- 需要产物: {'是' if contract.artifact_expected else '否'}",
+        f"- 需要验证: {'是' if contract.verification_required else '否'}",
+    ]
+    if contract.preferred_tools:
+        lines.append(f"- 优先工具: {', '.join(contract.preferred_tools)}")
+    if contract.acceptance_checks:
+        lines.append("- 验收条件:")
+        lines.extend(f"  - {item}" for item in contract.acceptance_checks)
+    if contract.requires_tools:
+        lines.append(
+            "- 如果你无法执行，直接说明阻塞原因；不要用“我来处理/稍等”结束回合。"
+        )
+    return "\n".join(lines)
+
+
+def assess_task_result(
+    contract: TaskContract,
+    tool_observations: list[dict[str, Any]],
+    final_reply: str = "",
+) -> TaskAssessment:
+    """Assess whether the turn produced real work."""
+
+    evidence = collect_task_evidence(tool_observations)
+
+    if contract.requires_tools and not evidence.tools_used:
+        return TaskAssessment(
+            status="stalled",
+            productive=False,
+            reason="task required tools but no tool was executed",
+            evidence=evidence,
+        )
+
+    if _reply_indicates_blocked(final_reply):
+        return TaskAssessment(
+            status="blocked",
+            productive=False,
+            reason="final reply indicates the loop stalled or hit repeated tool calls",
+            evidence=evidence,
+        )
+
+    if evidence.failures and not _has_successful_progress(evidence):
+        return TaskAssessment(
+            status="blocked",
+            productive=False,
+            reason="all observed tool activity failed or produced no usable progress",
+            evidence=evidence,
+        )
+
+    if contract.artifact_expected and not evidence.artifacts:
+        return TaskAssessment(
+            status="incomplete",
+            productive=bool(evidence.tools_used),
+            reason="artifact was expected but no created/changed file was observed",
+            evidence=evidence,
+        )
+
+    if contract.verification_required and not evidence.verification:
+        return TaskAssessment(
+            status="completed_unverified",
+            productive=bool(evidence.tools_used),
+            reason="work progressed but no verification command/result was observed",
+            evidence=evidence,
+        )
+
+    if contract.browser_expected and not evidence.browser_actions:
+        return TaskAssessment(
+            status="incomplete",
+            productive=bool(evidence.tools_used),
+            reason="browser action was expected but not observed",
+            evidence=evidence,
+        )
+
+    if evidence.tools_used:
+        return TaskAssessment(
+            status="completed",
+            productive=True,
+            reason="tool-backed work completed with available evidence",
+            evidence=evidence,
+        )
+
+    return TaskAssessment(
+        status="answered",
+        productive=bool((final_reply or "").strip()),
+        reason="no external action was required",
+        evidence=evidence,
+    )
+
+
+def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEvidence:
+    """Collect user-visible work evidence from tool observations."""
+
+    evidence = TaskEvidence()
+    for obs in tool_observations or []:
+        tool = str(obs.get("tool") or "")
+        args = obs.get("args") if isinstance(obs.get("args"), dict) else {}
+        result = _unwrap_result(obs.get("result"))
+        ok = _result_ok(result)
+        if tool:
+            evidence.tools_used.append(tool)
+        if not ok:
+            evidence.failures.append(_failure_text(tool, result))
+
+        path = _extract_path(args, result)
+        command = _extract_command(args, result)
+
+        if tool in {"filesystem_read", "code_search", "list_files"}:
+            if path:
+                evidence.files_read.append(path)
+        if tool in {"filesystem_write", "filesystem_append", "filesystem_edit", "filesystem_delete"}:
+            if path:
+                evidence.files_changed.append(path)
+                if ok and tool != "filesystem_delete":
+                    evidence.artifacts.append(path)
+        if tool == "code_engineer":
+            for item in _extract_code_engineer_files(result):
+                evidence.files_changed.append(item)
+                evidence.artifacts.append(item)
+            if ok:
+                evidence.verification.append("code_engineer completed")
+        if tool == "microtask_run":
+            action = str(result.get("action") or "") if isinstance(result, dict) else ""
+            test_status = str(result.get("test_status") or "") if isinstance(result, dict) else ""
+            if ok and action == "passed":
+                evidence.verification.append(
+                    f"microtask verified:{test_status or 'passed'}"
+                )
+        if tool == "microtask_preview":
+            if path:
+                evidence.files_changed.append(path)
+                evidence.artifacts.append(path)
+            if ok:
+                evidence.verification.append(f"microtask preview:{path or 'available'}")
+        if tool in {"shell_readonly", "shell_exec"} and command:
+            evidence.commands_run.append(command)
+            if _VERIFY_COMMAND_HINT_RE.search(command):
+                evidence.verification.append(command)
+        if tool == "web_search":
+            query = str(args.get("query") or "")
+            if query:
+                evidence.web_queries.append(query)
+            if ok:
+                evidence.verification.append(f"web_search:{query[:80]}")
+        if tool in {"web_fetch", "browser_fetch_text"}:
+            url = str(args.get("url") or "")
+            if url:
+                evidence.web_queries.append(url)
+                if ok:
+                    evidence.verification.append(f"{tool}:{url[:80]}")
+        if tool in {"browser", "browser_open", "browser_search", "browser_fetch_text", "browser_screenshot"}:
+            label = str(args.get("query") or args.get("url") or path or tool)
+            if ok:
+                evidence.browser_actions.append(label)
+                result_url = str(result.get("url") or "") if isinstance(result, dict) else ""
+                if result_url:
+                    evidence.web_queries.append(result_url)
+            if ok and tool in {"browser_fetch_text", "browser_screenshot"}:
+                evidence.verification.append(f"{tool}:{label[:80]}")
+            if ok and tool == "browser_screenshot" and path:
+                evidence.files_changed.append(path)
+                evidence.artifacts.append(path)
+
+    evidence.tools_used = _dedupe(evidence.tools_used)
+    evidence.files_read = _dedupe(evidence.files_read)
+    evidence.files_changed = _dedupe(evidence.files_changed)
+    evidence.commands_run = _dedupe(evidence.commands_run)
+    evidence.web_queries = _dedupe(evidence.web_queries)
+    evidence.browser_actions = _dedupe(evidence.browser_actions)
+    evidence.artifacts = _dedupe(evidence.artifacts)
+    evidence.verification = _dedupe(evidence.verification)
+    evidence.failures = _dedupe(evidence.failures)
+    return evidence
+
+
+def _has_action(text: str) -> bool:
+    if any(word in text for word in _ACTION_WORDS_CN):
+        return True
+    return _ACTION_WORDS_EN_RE.search(text or "") is not None
+
+
+def _has_pasted_data(text: str) -> bool:
+    if not text:
+        return False
+    lowered = text.lower()
+    if any(marker in lowered for marker in _PASTED_DATA_MARKERS):
+        return True
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) >= 6 and len(text) > 500:
+        return True
+    return False
+
+
+def _asks_to_mutate_or_open(text: str) -> bool:
+    compact = re.sub(r"\s+", "", text.lower())
+    return any(marker in compact for marker in (
+        "修改", "修复", "写入", "保存", "删除", "运行", "执行",
+        "打开", "安装", "配置", "提交", "生成", "创建", "改一下",
+    ))
+
+
+def _asks_to_mutate_code(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    if any(marker in compact or marker in lowered for marker in _NON_MUTATING_CHECK_MARKERS):
+        # Pure verification/check requests should not require a source diff.
+        return False
+    if any(marker in compact for marker in _CODE_MUTATION_MARKERS_CN):
+        return True
+    return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
+
+
+def _asks_to_read_local_file(text: str) -> bool:
+    raw = text or ""
+    lowered = raw.lower()
+    compact = re.sub(r"\s+", "", lowered)
+    read_marker = any(marker in compact or marker in lowered for marker in (
+        "看下", "看看", "看一下", "读取", "读一下", "阅读", "总结", "分析",
+        "read", "show", "inspect", "explain", "summarize",
+    ))
+    if not read_marker or not _LOCAL_FILE_PATH_RE.search(raw):
+        return False
+    return not _asks_to_mutate_code(raw)
+
+
+def _unwrap_result(result: Any) -> Any:
+    if isinstance(result, dict) and "result" in result and (
+        "tool" in result or "elapsed_ms" in result or "ok" in result
+    ):
+        return result.get("result")
+    return result
+
+
+def _result_ok(result: Any) -> bool:
+    if not isinstance(result, dict):
+        return True
+    returncode = result.get("returncode")
+    if isinstance(returncode, int) and returncode != 0:
+        return False
+    if result.get("error"):
+        return False
+    if result.get("ok") is False:
+        return False
+    status = str(result.get("status") or "").lower()
+    return status not in {"error", "failed", "failure", "not_found", "unavailable"}
+
+
+def _failure_text(tool: str, result: Any) -> str:
+    if isinstance(result, dict):
+        return f"{tool}: {result.get('error') or result.get('status') or 'failed'}"
+    return f"{tool}: failed"
+
+
+def _extract_path(args: dict[str, Any], result: Any) -> str:
+    for source in (args, result if isinstance(result, dict) else {}):
+        for key in ("path", "file", "target", "output", "output_path"):
+            value = source.get(key)
+            if value:
+                return str(value)
+    return ""
+
+
+def _extract_command(args: dict[str, Any], result: Any) -> str:
+    command = args.get("command")
+    if isinstance(command, list):
+        return " ".join(str(part) for part in command)
+    if command:
+        return str(command)
+    if isinstance(result, dict) and result.get("command"):
+        return str(result["command"])
+    return ""
+
+
+def _extract_code_engineer_files(result: Any) -> list[str]:
+    if not isinstance(result, dict):
+        return []
+    candidates: list[str] = []
+    for key in ("files_changed", "modified_files", "created_files", "target_files"):
+        value = result.get(key)
+        if isinstance(value, list):
+            candidates.extend(str(item) for item in value if item)
+    for item in result.get("execution_log") or []:
+        if isinstance(item, dict):
+            path = item.get("file") or item.get("path")
+            if path:
+                candidates.append(str(path))
+    for iteration in result.get("iterations") or []:
+        if not isinstance(iteration, dict):
+            continue
+        for item in iteration.get("execution") or []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("action") not in {"edit", "write"}:
+                continue
+            path = item.get("file") or item.get("path")
+            if path:
+                candidates.append(str(path))
+    return _dedupe(candidates)
+
+
+def _has_successful_progress(evidence: TaskEvidence) -> bool:
+    return bool(
+        evidence.files_changed
+        or evidence.artifacts
+        or evidence.verification
+        or evidence.web_queries
+        or evidence.browser_actions
+    )
+
+
+def _reply_indicates_blocked(text: str) -> bool:
+    if not text:
+        return False
+    markers = (
+        "工具调用陷入重复",
+        "模型未能收敛",
+        "被标记为 stalled",
+        "任务被标记为 stalled",
+        "没有把结果综合成最终答案",
+    )
+    return any(marker in text for marker in markers)
+
+
+def _dedupe(items: list[str]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        value = str(item).strip()
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        out.append(value)
+    return out

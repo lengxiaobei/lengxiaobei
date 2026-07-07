@@ -1,9 +1,14 @@
 """User-defined cron jobs — Hermes-parity scheduled tasks.
 
-A user-defined cron is a `(prompt, interval_seconds, delivery_target)`
-tuple.  The runtime scheduler runs each enabled cron on its interval;
-each run invokes `Commander.handle_message(prompt)` and (optionally)
-delivers the reply text via `send_message` to a target channel.
+A user-defined cron is a `(prompt, schedule, delivery_target)` tuple
+where ``schedule`` is either:
+
+* ``interval_seconds`` (int ≥ 60, ≤ 30 days)   — fire every N seconds
+* ``cron_expr`` (str, classic 5-field crontab)  — fire on cron schedule
+
+The runtime scheduler runs each enabled cron; each run invokes
+`Commander.handle_message(prompt)` and (optionally) delivers the reply
+text via `send_message` to a target channel.
 
 Storage is a JSON file at `data/user_crons.json` to keep startup paths
 predictable and avoid schema migrations for the v1.  At backend startup
@@ -27,6 +32,14 @@ logger = logging.getLogger(__name__)
 _PREFIX = "user-cron-"
 _MIN_INTERVAL = 60       # 1 minute minimum to avoid runaway loops
 _MAX_INTERVAL = 60 * 60 * 24 * 30  # 30 days
+_DEFAULT_CRON_POLL = 60  # how often the scheduler ticks for cron jobs
+
+# Optional dep — install via `pip install croniter`.  When missing we
+# silently disable cron_expr support; user can still use interval_seconds.
+try:
+    from croniter import croniter as _croniter
+except ImportError:
+    _croniter = None
 
 
 def _store_path(project_root: Path) -> Path:
@@ -53,19 +66,81 @@ def save(project_root: Path, items: list[dict[str, Any]]) -> None:
     )
 
 
+def _validate_cron_expr(expr: str) -> str:
+    """Validate + canonicalise a 5-field crontab expression.
+
+    Raises ValueError when ``croniter`` isn't installed (so the user
+    learns up front rather than waiting for the first scheduled run)
+    or when the expression is malformed.
+    """
+    expr = expr.strip()
+    if not expr:
+        raise ValueError("cron_expr is empty")
+    if _croniter is None:
+        raise ValueError(
+            "cron_expr support requires the `croniter` package "
+            "(`pip install croniter`)"
+        )
+    if not _croniter.is_valid(expr):
+        raise ValueError(f"invalid cron expression: {expr!r}")
+    return expr
+
+
+def next_run_for(cron: dict[str, Any], base: float | None = None) -> float:
+    """Compute the next fire time for a cron entry.
+
+    Prefers ``cron_expr`` when present.  Falls back to
+    ``base + interval_seconds`` otherwise.  ``base`` defaults to *now*.
+    """
+    base = float(base) if base is not None else time.time()
+    expr = (cron.get("cron_expr") or "").strip()
+    if expr and _croniter is not None:
+        try:
+            return float(_croniter(expr, base).get_next())
+        except Exception:
+            # Falls through to interval path — better to reschedule
+            # roughly than to freeze the job on a transient crash.
+            logger.warning("croniter failed for %r, using interval fallback", expr, exc_info=True)
+    interval = int(cron.get("interval_seconds") or _DEFAULT_CRON_POLL)
+    return base + max(1, interval)
+
+
 def validate(payload: dict, existing: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Validate + normalize a cron payload.  Raises ValueError on invalid."""
+    """Validate + normalize a cron payload.  Raises ValueError on invalid.
+
+    Schedule kind:
+        - Pass ``cron_expr`` (5-field crontab) for non-uniform schedules.
+        - Pass ``interval_seconds`` (≥60, ≤30 days) for flat cadence.
+        - **Exactly one** is required.  We refuse both-or-neither so
+          there's no ambiguity about which one the scheduler obeys.
+    """
     name = str(payload.get("name") or "").strip()
     prompt = str(payload.get("prompt") or "").strip()
-    interval = int(payload.get("interval_seconds") or 0)
+    interval_raw = payload.get("interval_seconds")
+    cron_expr_raw = str(payload.get("cron_expr") or "").strip()
+
     if not name:
         raise ValueError("name is required")
     if not prompt:
         raise ValueError("prompt is required")
-    if interval < _MIN_INTERVAL:
-        raise ValueError(f"interval_seconds must be ≥ {_MIN_INTERVAL}")
-    if interval > _MAX_INTERVAL:
-        raise ValueError(f"interval_seconds must be ≤ {_MAX_INTERVAL}")
+
+    has_interval = interval_raw not in (None, "", 0)
+    has_cron = bool(cron_expr_raw)
+    if has_interval and has_cron:
+        raise ValueError("provide either interval_seconds OR cron_expr, not both")
+    if not has_interval and not has_cron:
+        raise ValueError("provide one of interval_seconds or cron_expr")
+
+    interval = 0
+    cron_expr = ""
+    if has_cron:
+        cron_expr = _validate_cron_expr(cron_expr_raw)
+    else:
+        interval = int(interval_raw or 0)
+        if interval < _MIN_INTERVAL:
+            raise ValueError(f"interval_seconds must be ≥ {_MIN_INTERVAL}")
+        if interval > _MAX_INTERVAL:
+            raise ValueError(f"interval_seconds must be ≤ {_MAX_INTERVAL}")
 
     target = str(payload.get("target") or "web").lower()
     if target not in {"web", "telegram", "whatsapp", "slack", "none"}:
@@ -80,6 +155,7 @@ def validate(payload: dict, existing: list[dict[str, Any]] | None = None) -> dic
         "name": name,
         "prompt": prompt,
         "interval_seconds": interval,
+        "cron_expr": cron_expr,
         "target": target,
         "target_chat_id": str(payload.get("target_chat_id") or "") or None,
         "enabled": bool(payload.get("enabled", True)),
@@ -126,17 +202,37 @@ def _make_runner(cron: dict[str, Any], commander: Any, send_msg: Callable[..., A
 
 
 def schedule_cron(scheduler: Any, cron: dict[str, Any], commander: Any, send_msg: Callable[..., Any], project_root: Path) -> None:
-    """Add or refresh a cron in the scheduler."""
+    """Add or refresh a cron in the scheduler.
+
+    Routes to ``next_run_calculator`` when ``cron_expr`` is set so the
+    scheduler fires on the right wall-clock time (e.g. 9am daily)
+    instead of treating it as a flat interval.  Falls through to
+    ``interval_seconds`` for legacy / simple recurring jobs.
+    """
     job_id = _PREFIX + cron["id"]
     if scheduler.has_job(job_id):
         scheduler.remove_job(job_id)
     if not cron.get("enabled"):
         return
-    scheduler.add_interval_job(
-        job_id,
-        int(cron["interval_seconds"]),
-        _make_runner(cron, commander, send_msg, project_root),
-    )
+    runner = _make_runner(cron, commander, send_msg, project_root)
+    expr = (cron.get("cron_expr") or "").strip()
+    if expr and _croniter is not None:
+        # Cron-driven: the scheduler still needs a fall-back interval
+        # in case the calculator ever fails.  We pick the polling
+        # cadence rather than 0 so the loop has a sane wait.
+        calc = lambda now, _e=expr: float(_croniter(_e, now).get_next())  # noqa: E731
+        scheduler.add_interval_job(
+            job_id,
+            _DEFAULT_CRON_POLL,
+            runner,
+            next_run_calculator=calc,
+        )
+    else:
+        scheduler.add_interval_job(
+            job_id,
+            int(cron.get("interval_seconds") or _DEFAULT_CRON_POLL),
+            runner,
+        )
 
 
 def unschedule_cron(scheduler: Any, cron_id: str) -> None:

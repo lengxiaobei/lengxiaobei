@@ -8,6 +8,7 @@ session history、session listing。
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -15,6 +16,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+def _safe_json(blob: Any) -> dict[str, Any]:
+    if not blob:
+        return {}
+    if isinstance(blob, dict):
+        return blob
+    try:
+        loaded = json.loads(blob)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
 
 
 @dataclass
@@ -58,6 +71,12 @@ class SessionManager:
     - Context pruning via TTL-based cache expiry
     - Compaction: summarize old messages to stay within token budget
     - Session history retrieval
+    - **Persistence**: when a sqlite backend is provided, every
+      create / add_message / delete / set_active is mirrored into the
+      ``chat_sessions`` and ``chat_session_messages`` tables, and the
+      manager hydrates from those tables on construction so chat
+      history survives a backend restart.  Without sqlite the manager
+      behaves as a pure in-memory store (kept for unit tests).
     """
 
     def __init__(
@@ -66,6 +85,8 @@ class SessionManager:
         default_max_context: int = 200000,
         compaction_threshold: float = 0.7,
         cache_ttl_seconds: int = 900,  # 15 minutes
+        sqlite: Any | None = None,
+        hydrate_message_limit: int = 200,
     ) -> None:
         self._sessions: dict[str, Session] = {}
         self._active_session_id: str | None = None
@@ -73,6 +94,103 @@ class SessionManager:
         self.default_max_context = default_max_context
         self.compaction_threshold = compaction_threshold
         self.cache_ttl_seconds = cache_ttl_seconds
+        self.sqlite = sqlite
+        self.hydrate_message_limit = hydrate_message_limit
+        if sqlite is not None:
+            self._hydrate_from_sqlite()
+
+    # ── Persistence helpers (no-op when self.sqlite is None) ─────────
+
+    def _hydrate_from_sqlite(self) -> None:
+        """Load recent sessions + their messages from sqlite into memory.
+
+        Loads at most ``max_sessions`` rows (most-recent first).  For each
+        session we re-attach up to ``hydrate_message_limit`` messages so
+        the UI sees real history right after restart without paying for
+        unbounded growth.  The most-recently-active row becomes the
+        default ``active_session``.
+        """
+        try:
+            rows = self.sqlite.list_chat_sessions(limit=self.max_sessions)
+        except Exception as exc:
+            logger.warning("session hydrate failed (list_chat_sessions): %s", exc)
+            return
+        active_candidate: str | None = None
+        for row in rows:
+            sid = str(row["id"])
+            session = Session(
+                id=sid,
+                name=str(row.get("name") or ""),
+                agent_id=str(row.get("agent_id") or "main"),
+                created_at=float(row.get("created_at") or time.time()),
+                updated_at=float(row.get("updated_at") or time.time()),
+                max_context_tokens=int(row.get("max_context_tokens") or self.default_max_context),
+                compaction_count=int(row.get("compaction_count") or 0),
+            )
+            try:
+                msg_rows = self.sqlite.get_chat_messages(sid, limit=self.hydrate_message_limit)
+            except Exception as exc:
+                logger.warning("session hydrate failed (messages for %s): %s", sid, exc)
+                msg_rows = []
+            for m in msg_rows:
+                session.messages.append(Message(
+                    role=str(m.get("role") or "user"),
+                    content=str(m.get("content") or ""),
+                    timestamp=float(m.get("timestamp") or time.time()),
+                    token_count=int(m.get("token_count") or 0),
+                    metadata=_safe_json(m.get("metadata")),
+                ))
+                session.context_tokens += int(m.get("token_count") or 0)
+            self._sessions[sid] = session
+            if int(row.get("is_active") or 0) == 1 and active_candidate is None:
+                active_candidate = sid
+        # If no explicit active flag survived, fall back to the
+        # most-recently-updated session so UI doesn't see "no session" on boot.
+        if active_candidate is None and rows:
+            active_candidate = str(rows[0]["id"])
+        self._active_session_id = active_candidate
+        if self._sessions:
+            logger.info("session hydrate: loaded %d sessions, active=%s",
+                        len(self._sessions), self._active_session_id)
+
+    def _persist_session(self, session: Session) -> None:
+        if not self.sqlite:
+            return
+        try:
+            self.sqlite.upsert_chat_session(
+                session.id,
+                name=session.name,
+                agent_id=session.agent_id,
+                max_context_tokens=session.max_context_tokens,
+                metadata=session.metadata,
+                is_active=(session.id == self._active_session_id),
+            )
+        except Exception as exc:
+            logger.warning("session persist failed (%s): %s", session.id, exc)
+
+    def _persist_message(self, session_id: str, msg: Message) -> None:
+        if not self.sqlite:
+            return
+        try:
+            self.sqlite.append_chat_message(
+                session_id,
+                role=msg.role,
+                content=msg.content,
+                token_count=msg.token_count,
+                metadata=msg.metadata,
+                timestamp=msg.timestamp,
+            )
+        except Exception as exc:
+            logger.warning("message persist failed (%s/%s): %s",
+                           session_id, msg.role, exc)
+
+    def _persist_active(self) -> None:
+        if not self.sqlite:
+            return
+        try:
+            self.sqlite.set_chat_session_active(self._active_session_id)
+        except Exception as exc:
+            logger.warning("active flag persist failed: %s", exc)
 
     # ── Session CRUD ─────────────────────────────────────────────────
 
@@ -98,6 +216,8 @@ class SessionManager:
             self._cleanup_old_sessions()
 
         logger.info("Created session: %s (%s)", session_id, session.name)
+        self._persist_session(session)
+        self._persist_active()
         return session
 
     def get_session(self, session_id: str) -> Session | None:
@@ -140,6 +260,12 @@ class SessionManager:
             del self._sessions[session_id]
             if self._active_session_id == session_id:
                 self._active_session_id = None
+            if self.sqlite:
+                try:
+                    self.sqlite.delete_chat_session(session_id)
+                except Exception as exc:
+                    logger.warning("delete persist failed: %s", exc)
+            self._persist_active()
             return True
         return False
 
@@ -147,8 +273,27 @@ class SessionManager:
         if session_id in self._sessions:
             self._active_session_id = session_id
             self._sessions[session_id].updated_at = time.time()
+            self._persist_session(self._sessions[session_id])
+            self._persist_active()
             return True
         return False
+
+    def rename_session(self, session_id: str, name: str) -> bool:
+        """Rename a session in-place.  Returns False if not found.
+
+        The name is trimmed; empty / whitespace-only input is rejected
+        at the route layer so this stays a pure rename primitive.  The
+        in-memory Session is updated and the row is re-persisted, so
+        the new name survives a backend restart (sessions hydrate from
+        sqlite on boot).
+        """
+        if session_id not in self._sessions:
+            return False
+        session = self._sessions[session_id]
+        session.name = name.strip()
+        session.updated_at = time.time()
+        self._persist_session(session)
+        return True
 
     @property
     def active_session(self) -> Session | None:
@@ -185,6 +330,10 @@ class SessionManager:
         if session.context_tokens > session.max_context_tokens * self.compaction_threshold:
             self._prune_context(session)
 
+        # Persist after pruning so the on-disk row reflects the latest
+        # in-memory shape (updated_at + any pruning side effects).
+        self._persist_message(session_id, msg)
+        self._persist_session(session)
         return msg
 
     def get_messages(
@@ -226,8 +375,40 @@ class SessionManager:
                 "timestamp": msg.timestamp,
                 "token_count": msg.token_count,
                 "metadata": msg.metadata,
+                "client_id": msg.metadata.get("client_id") if isinstance(msg.metadata, dict) else None,
             })
         return history
+
+    def find_message_by_client_id(
+        self,
+        session_id: str,
+        client_id: str,
+    ) -> dict[str, Any] | None:
+        """Look up a stored message by its client-side id.
+
+        The frontend tags each message it renders with a stable
+        ``client_id`` (stored in ``Message.metadata``).  When the user
+        quotes / references a previous message, the route hands back
+        that id and we resolve it here — never trust client-supplied
+        content.  Returns the same dict shape as ``get_history`` items.
+        """
+        if not client_id or not session_id:
+            return None
+        session = self._sessions.get(session_id)
+        if not session:
+            return None
+        for msg in session.messages:
+            meta = msg.metadata if isinstance(msg.metadata, dict) else {}
+            if meta.get("client_id") == client_id:
+                return {
+                    "role": msg.role,
+                    "content": msg.content,
+                    "timestamp": msg.timestamp,
+                    "token_count": msg.token_count,
+                    "metadata": msg.metadata,
+                    "client_id": client_id,
+                }
+        return None
 
     # ── Context pruning ──────────────────────────────────────────────
 
@@ -344,7 +525,19 @@ _manager: SessionManager | None = None
 
 
 def get_session_manager(**kwargs: Any) -> SessionManager:
+    """Return the process-wide SessionManager.
+
+    First caller wins on construction kwargs (notably ``sqlite=...``),
+    so the runtime factory must initialise this before any route does.
+    """
     global _manager
     if _manager is None:
         _manager = SessionManager(**kwargs)
     return _manager
+
+
+def reset_session_manager() -> None:
+    """Test-only: clear the singleton so the next get_session_manager
+    call rebuilds with fresh kwargs (e.g. a tmp_path sqlite)."""
+    global _manager
+    _manager = None

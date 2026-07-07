@@ -1,18 +1,24 @@
 """Persistent memory backend using SQLite.
 
 Stores conversation nodes, facts, goals, and skill metadata.
-Used by AgentLoop and Commander for long-term recall.
+Used by Commander and API routes for long-term recall.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Iterator
+
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class MemoryNode:
@@ -47,7 +53,7 @@ class MemoryNode:
 class SQLiteMemoryBackend:
     """Thin wrapper that delegates to :class:`SQLiteBackend`.
 
-    Preserves the legacy public API used by AgentLoop and other callers
+    Preserves the legacy public API used by older memory callers
     while sharing the richer ``memory_nodes`` schema from ``SQLiteBackend``.
     """
 
@@ -168,14 +174,21 @@ class SQLiteMemoryBackend:
         limit: int = 8,
         node_types: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Keyword + recency search.  Returns most recent matching nodes."""
-        query = (query or "").strip()
+        """Keyword + recency search.  Returns most recent matching nodes.
+
+        ``LIKE`` on SQLite is case-insensitive only for ASCII by default;
+        any byte > 127 (CJK, accents) makes it case-sensitive — which
+        silently lost most of our matches.  Lowercase both sides so
+        ``"hermes"`` finds ``"Hermes"`` and ``"PyTHon"`` finds ``"python"``.
+        """
+        query = (query or "").strip().lower()
         with self._backend.connect() as conn:
             if node_types:
                 placeholders = ", ".join("?" * len(node_types))
                 sql = (
                     f"SELECT * FROM memory_nodes"
-                    f" WHERE (content LIKE ? OR summary LIKE ? OR path LIKE ? OR metadata LIKE ?)"
+                    f" WHERE (LOWER(content) LIKE ? OR LOWER(summary) LIKE ?"
+                    f" OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?)"
                     f" AND type IN ({placeholders})"
                     f" ORDER BY updated_at DESC LIMIT ?"
                 )
@@ -184,7 +197,8 @@ class SQLiteMemoryBackend:
             else:
                 sql = (
                     "SELECT * FROM memory_nodes"
-                    " WHERE content LIKE ? OR summary LIKE ? OR path LIKE ? OR metadata LIKE ?"
+                    " WHERE LOWER(content) LIKE ? OR LOWER(summary) LIKE ?"
+                    " OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?"
                     " ORDER BY updated_at DESC LIMIT ?"
                 )
                 like = f"%{query}%"
@@ -310,6 +324,55 @@ class SQLiteBackend:
                 );
                 CREATE INDEX IF NOT EXISTS idx_conversations_session ON conversations(session_id);
                 CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at);
+                -- Durable session state — survives backend restart.  The
+                -- in-memory SessionManager hydrates from these tables at
+                -- startup so chat history doesn't vanish when the process
+                -- reboots (the previous behaviour was a major UX hole).
+                CREATE TABLE IF NOT EXISTS chat_sessions (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    max_context_tokens INTEGER NOT NULL,
+                    metadata TEXT DEFAULT '{}',
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    compaction_count INTEGER DEFAULT 0,
+                    is_active INTEGER DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS chat_session_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    metadata TEXT DEFAULT '{}',
+                    token_count INTEGER DEFAULT 0,
+                    timestamp REAL NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_chatmsg_session ON chat_session_messages(session_id);
+                CREATE INDEX IF NOT EXISTS idx_chatmsg_timestamp ON chat_session_messages(timestamp);
+                -- FTS5 over each user/assistant turn.  Populated by
+                -- record_conversation_turn; queried via search_sessions.
+                -- `content_id` is the parent conversations.id so we can
+                -- snippet a result back to its full row.  `role` lets us
+                -- filter user/assistant if needed.
+                --
+                -- Tokenizer: `trigram` indexes overlapping 3-character
+                -- n-grams, which is the only built-in option that works
+                -- correctly for CJK (the default `unicode61` keeps each
+                -- whitespace-separated run as a single token, so an
+                -- entire Chinese sentence becomes one token and `MATCH
+                -- "权限"` misses it).  Cost: queries shorter than 3
+                -- characters need a LIKE fallback (handled in
+                -- search_sessions).
+                CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+                    content,
+                    session_id UNINDEXED,
+                    content_id UNINDEXED,
+                    role UNINDEXED,
+                    channel UNINDEXED,
+                    tokenize='trigram'
+                );
                 CREATE TABLE IF NOT EXISTS memory_nodes (
                     id TEXT PRIMARY KEY,
                     parent_id TEXT,
@@ -327,20 +390,6 @@ class SQLiteBackend:
                 );
                 CREATE INDEX IF NOT EXISTS idx_memory_parent ON memory_nodes(parent_id);
                 CREATE INDEX IF NOT EXISTS idx_memory_type ON memory_nodes(type);
-                CREATE TABLE IF NOT EXISTS skills (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL UNIQUE,
-                    trigger TEXT,
-                    body TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    success_count INTEGER DEFAULT 0,
-                    fail_count INTEGER DEFAULT 0,
-                    version INTEGER DEFAULT 1,
-                    source_run_id TEXT,
-                    last_used_at REAL,
-                    created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
-                );
                 CREATE TABLE IF NOT EXISTS failure_patterns (
                     id TEXT PRIMARY KEY,
                     pattern TEXT NOT NULL,
@@ -396,10 +445,14 @@ class SQLiteBackend:
                     total_steps INTEGER DEFAULT 0,
                     elapsed_ms REAL DEFAULT 0,
                     created_at REAL NOT NULL,
-                    finished_at REAL
+                    finished_at REAL,
+                    session_id TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_agent_runs_created ON agent_runs(created_at);
                 CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status);
+                -- idx_agent_runs_session is created in _migrate_agent_runs()
+                -- below — running it here would fail on a pre-migration DB
+                -- whose legacy schema lacks the session_id column.
 
                 CREATE TABLE IF NOT EXISTS agent_steps (
                     id TEXT PRIMARY KEY,
@@ -443,32 +496,64 @@ class SQLiteBackend:
                     FOREIGN KEY (run_id) REFERENCES agent_runs(id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_reflections_run ON reflections(run_id);
+
+                -- Microtasks: concrete, falsifiable units the autonomy
+                -- engine actually runs.  Replaces the old abstract goals
+                -- table.  Each row encodes (source, target, verification)
+                -- so a tick has a single bound task and an unambiguous
+                -- pass/fail signal.  See backend/autonomy/microtask.py.
+                CREATE TABLE IF NOT EXISTS microtasks (
+                    id TEXT PRIMARY KEY,
+                    source_type TEXT NOT NULL,
+                    priority INTEGER NOT NULL,
+                    target_file TEXT NOT NULL,
+                    verifiable_by TEXT NOT NULL,
+                    acceptance TEXT NOT NULL,
+                    error_hash TEXT NOT NULL,
+                    error_message TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    last_run_id TEXT,
+                    last_test_status TEXT,
+                    last_test_output TEXT,
+                    branch_name TEXT,
+                    worktree_path TEXT,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_microtasks_status ON microtasks(status);
+                CREATE INDEX IF NOT EXISTS idx_microtasks_priority ON microtasks(priority);
+                CREATE INDEX IF NOT EXISTS idx_microtasks_updated ON microtasks(updated_at);
+
+                -- Microtask tick history: durable proof of what each runner
+                -- cycle did.  Runtime counters are useful for live UI, but
+                -- this table survives reloads and supports impact metrics.
+                CREATE TABLE IF NOT EXISTS microtask_ticks (
+                    id TEXT PRIMARY KEY,
+                    task_id TEXT,
+                    action TEXT NOT NULL,
+                    detail TEXT,
+                    test_status TEXT,
+                    branch TEXT,
+                    sha TEXT,
+                    elapsed_ms REAL NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_microtask_ticks_created ON microtask_ticks(created_at);
+                CREATE INDEX IF NOT EXISTS idx_microtask_ticks_task ON microtask_ticks(task_id);
+                CREATE INDEX IF NOT EXISTS idx_microtask_ticks_action ON microtask_ticks(action);
                 """
             )
-            # Migration: add columns to existing skills table if missing
-            self._migrate_skills_table(conn)
             # Migration: add recall/archived columns to memory_nodes
             self._migrate_memory_nodes(conn)
             # Migration: split session_id off conversations.id so multi-turn
             # sessions can accumulate without PK conflicts (see record_conversation_turn).
             self._migrate_conversations(conn)
+            # Migration: link agent_runs to chat sessions so the trace
+            # console can scope a view to a single session.
+            self._migrate_agent_runs(conn)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_archived ON memory_nodes(archived)")
-
-    def _migrate_skills_table(self, conn: sqlite3.Connection) -> None:
-        """Add new columns to skills table if they don't exist."""
-        cursor = conn.execute("PRAGMA table_info(skills)")
-        existing = {row[1] for row in cursor.fetchall()}
-        migrations = [
-            ("version", "INTEGER DEFAULT 1"),
-            ("source_run_id", "TEXT"),
-            ("last_used_at", "REAL"),
-        ]
-        for col_name, col_type in migrations:
-            if col_name not in existing:
-                try:
-                    conn.execute(f"ALTER TABLE skills ADD COLUMN {col_name} {col_type}")
-                except Exception:
-                    pass  # Column may already exist from concurrent migration
 
     def _migrate_memory_nodes(self, conn: sqlite3.Connection) -> None:
         """Add curator columns to memory_nodes if they don't exist."""
@@ -506,6 +591,25 @@ class SQLiteBackend:
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at)"
+        )
+
+    def _migrate_agent_runs(self, conn: sqlite3.Connection) -> None:
+        """Add session_id column to agent_runs so the console can scope
+        a trace view to a single chat session.
+
+        Older builds only stored (status, user_message, channel); adding
+        a session link closes the loop between "the run that produced
+        this reply" and "the chat session it was born from".
+        """
+        cursor = conn.execute("PRAGMA table_info(agent_runs)")
+        existing = {row[1] for row in cursor.fetchall()}
+        if "session_id" not in existing:
+            try:
+                conn.execute("ALTER TABLE agent_runs ADD COLUMN session_id TEXT")
+            except Exception:
+                pass
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id)"
         )
 
     def bump_recall(self, node_ids: list[str]) -> None:
@@ -816,7 +920,7 @@ class SQLiteBackend:
         return row["c"] if row else 0
 
     def search_memory_nodes(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        query = (query or "").strip()
+        query = (query or "").strip().lower()
         with self.connect() as conn:
             if not query:
                 rows = conn.execute("SELECT * FROM memory_nodes ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
@@ -825,7 +929,8 @@ class SQLiteBackend:
                 rows = conn.execute(
                     """
                     SELECT * FROM memory_nodes
-                    WHERE content LIKE ? OR summary LIKE ? OR path LIKE ? OR metadata LIKE ?
+                    WHERE LOWER(content) LIKE ? OR LOWER(summary) LIKE ?
+                       OR LOWER(path) LIKE ? OR LOWER(metadata) LIKE ?
                     ORDER BY updated_at DESC
                     LIMIT ?
                     """,
@@ -847,8 +952,11 @@ class SQLiteBackend:
         conditions: list[str] = []
         params: list[Any] = []
         for kw in keywords:
-            like = f"%{kw}%"
-            conditions.append("(content LIKE ? OR summary LIKE ? OR path LIKE ?)")
+            # Same case-insensitive treatment as ``search_memory_nodes``.
+            like = f"%{kw.lower()}%"
+            conditions.append(
+                "(LOWER(content) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(path) LIKE ?)"
+            )
             params.extend([like, like, like])
         where_clause = " OR ".join(conditions)
         sql = (
@@ -875,135 +983,6 @@ class SQLiteBackend:
             else:
                 rows = conn.execute("SELECT * FROM memory_nodes ORDER BY path LIMIT ?", (limit,)).fetchall()
         return [self._decode_memory_row(row) for row in rows]
-
-    def upsert_skill(self, name: str, trigger: str, body: dict[str, Any], status: str = "pending") -> dict[str, Any]:
-        now = time.time()
-        skill_id = uuid.uuid5(uuid.NAMESPACE_URL, name).hex
-        payload = json.dumps(body, ensure_ascii=False)
-        with self.connect() as conn:
-            # Preserve existing stats (success_count, fail_count, version, last_used_at) on update
-            existing = conn.execute(
-                "SELECT success_count, fail_count, version, last_used_at, status FROM skills WHERE name=?",
-                (name,),
-            ).fetchone()
-            conn.execute("DELETE FROM skills WHERE name = ?", (name,))
-            if existing:
-                # Preserve execution stats (success/fail counts, version, last_used_at)
-                # but use the INCOMING status — new steps need re-review
-                conn.execute(
-                    """INSERT INTO skills (id, name, trigger, body, status, success_count, fail_count, version, last_used_at, source_run_id, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        skill_id, name, trigger, payload, status,
-                        existing["success_count"], existing["fail_count"],
-                        existing["version"], existing["last_used_at"],
-                        body.get("source_run_id"),
-                        now - 1, now,  # created_at slightly in past to preserve ordering
-                    ),
-                )
-            else:
-                conn.execute(
-                    """INSERT INTO skills (id, name, trigger, body, status, success_count, fail_count, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)""",
-                    (skill_id, name, trigger, payload, status, now, now),
-                )
-        return self.get_skill(name) or {}
-
-    def get_skill(self, name: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
-            row = conn.execute("SELECT * FROM skills WHERE name=?", (name,)).fetchone()
-        return self._decode_skill_row(row) if row else None
-
-    def list_skills(self, status: str | None = None) -> list[dict[str, Any]]:
-        with self.connect() as conn:
-            if status:
-                rows = conn.execute("SELECT * FROM skills WHERE status=? ORDER BY updated_at DESC", (status,)).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM skills ORDER BY updated_at DESC").fetchall()
-        return [self._decode_skill_row(row) for row in rows]
-
-    def record_skill_result(self, name: str, ok: bool) -> None:
-        field = "success_count" if ok else "fail_count"
-        with self.connect() as conn:
-            conn.execute(
-                f"UPDATE skills SET {field}={field}+1, last_used_at=?, updated_at=? WHERE name=?",
-                (time.time(), time.time(), name),
-            )
-
-    def get_skill_stats(self, name: str) -> dict[str, Any] | None:
-        """Get skill with calculated success rate."""
-        with self.connect() as conn:
-            row = conn.execute("SELECT * FROM skills WHERE name=?", (name,)).fetchone()
-        if not row:
-            return None
-        data = dict(row)
-        total = data.get("success_count", 0) + data.get("fail_count", 0)
-        data["total_uses"] = total
-        data["success_rate"] = round(data["success_count"] / total * 100, 1) if total > 0 else 0
-        data["body"] = self._loads(data.get("body"), {})
-        return data
-
-    def list_skills_with_stats(self, status: str | None = None) -> list[dict[str, Any]]:
-        """List skills with calculated success rates."""
-        with self.connect() as conn:
-            if status:
-                rows = conn.execute("SELECT * FROM skills WHERE status=? ORDER BY updated_at DESC", (status,)).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM skills ORDER BY updated_at DESC").fetchall()
-        result = []
-        for row in rows:
-            data = dict(row)
-            total = data.get("success_count", 0) + data.get("fail_count", 0)
-            data["total_uses"] = total
-            data["success_rate"] = round(data["success_count"] / total * 100, 1) if total > 0 else 0
-            data["body"] = self._loads(data.get("body"), {})
-            result.append(data)
-        return result
-
-    def auto_demote_skills(self, min_uses: int = 5, min_success_rate: float = 30.0) -> list[str]:
-        """Auto-demote skills with low success rate. Returns list of demoted skill names."""
-        demoted = []
-        with self.connect() as conn:
-            rows = conn.execute(
-                """SELECT name, success_count, fail_count FROM skills
-                   WHERE status='approved' AND (success_count + fail_count) >= ?""",
-                (min_uses,),
-            ).fetchall()
-            for row in rows:
-                total = row["success_count"] + row["fail_count"]
-                rate = row["success_count"] / total * 100 if total > 0 else 0
-                if rate < min_success_rate:
-                    conn.execute(
-                        "UPDATE skills SET status='demoted', updated_at=? WHERE name=?",
-                        (time.time(), row["name"]),
-                    )
-                    demoted.append(row["name"])
-        return demoted
-
-    def upgrade_skill_version(self, name: str) -> int:
-        """Increment skill version. Returns new version."""
-        with self.connect() as conn:
-            conn.execute(
-                "UPDATE skills SET version=version+1, updated_at=? WHERE name=?",
-                (time.time(), name),
-            )
-            row = conn.execute("SELECT version FROM skills WHERE name=?", (name,)).fetchone()
-        return row["version"] if row else 0
-
-    def find_skills_by_trigger(self, trigger: str, status: str | None = None) -> list[dict[str, Any]]:
-        """Find skills matching a trigger, optionally filtered by status."""
-        with self.connect() as conn:
-            if status:
-                rows = conn.execute(
-                    "SELECT * FROM skills WHERE trigger=? AND status=? ORDER BY updated_at DESC",
-                    (trigger, status),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM skills WHERE trigger=? ORDER BY updated_at DESC",
-                    (trigger,),
-                ).fetchall()
-        return [self._decode_skill_row(row) for row in rows]
 
     # ── Failure Patterns ──────────────────────────────────────────
 
@@ -1165,28 +1144,80 @@ class SQLiteBackend:
         return result
 
     def search_sessions(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        like = f"%{query.strip()}%"
+        """Search past conversation turns via FTS5 with bm25 ranking.
+
+        Strategy:
+        - Tokenize the query with the same regex used to build the index.
+        - If every token has ≥3 characters, run a real FTS5 MATCH with
+          bm25 ordering and snippet highlighting.  The trigram tokenizer
+          we use needs ≥3-char tokens to match anything.
+        - Otherwise (or if MATCH errors out, or returns nothing) drop to
+          a LIKE scan on conversations.messages so short CJK queries
+          like "吃" still find their hits.
+        Both paths return the same row shape so the UI doesn't branch.
+        """
+        query = (query or "").strip()
+        if not query:
+            return []
+
+        results: list[dict[str, Any]] = []
         with self.connect() as conn:
+            fts_count = conn.execute("SELECT count(*) FROM messages_fts").fetchone()[0]
+            tokens = [t for t in re.findall(r"[\w一-鿿]+", query, re.UNICODE) if t]
+            tokens_long = [t for t in tokens if len(t) >= 3]
+            if fts_count > 0 and tokens_long:
+                match_expr = " OR ".join(f'"{t}"' for t in tokens_long)
+                try:
+                    rows = conn.execute(
+                        """
+                        SELECT fts.content_id, fts.session_id, fts.role, fts.channel,
+                               snippet(messages_fts, 0, '<<', '>>', '…', 16) AS snippet,
+                               bm25(messages_fts) AS rank,
+                               c.created_at, c.messages
+                        FROM messages_fts AS fts
+                        JOIN conversations AS c ON c.id = fts.content_id
+                        WHERE messages_fts MATCH ?
+                        ORDER BY rank LIMIT ?
+                        """,
+                        (match_expr, limit),
+                    ).fetchall()
+                    for row in rows:
+                        item = dict(row)
+                        try:
+                            item["messages"] = json.loads(item.get("messages") or "[]")
+                        except (json.JSONDecodeError, TypeError):
+                            item["messages"] = []
+                        item["id"] = item.pop("content_id")
+                        results.append(item)
+                    if results:
+                        return results
+                except sqlite3.OperationalError as exc:
+                    logger.debug("FTS MATCH failed (%s); falling back to LIKE", exc)
+
+            # LIKE fallback — covers empty FTS table, short-token queries,
+            # and MATCH syntax errors.  Builds the same snippet shape.
+            # ``LIKE`` on SQLite is case-insensitive for ASCII by default
+            # but case-sensitive once any byte > 127 is involved — which
+            # silently lost every CJK / mixed-case match.  Lowercase
+            # both sides so ``"hermes"`` finds ``"Hermes"`` and
+            # ``"PyTHon"`` finds ``"python"``.
+            like = f"%{query.lower()}%"
             rows = conn.execute(
                 """
                 SELECT * FROM conversations
-                WHERE messages LIKE ?
+                WHERE LOWER(messages) LIKE ?
                 ORDER BY created_at DESC LIMIT ?
                 """,
                 (like, limit),
             ).fetchall()
-        results: list[dict[str, Any]] = []
         for row in rows:
             item = dict(row)
-            # Materialize messages back into a list and surface a short
-            # snippet around the matched term so the UI can render hits.
             raw = item.get("messages") or "[]"
             try:
                 parsed = json.loads(raw) if isinstance(raw, str) else (raw or [])
             except (json.JSONDecodeError, TypeError):
                 parsed = []
             item["messages"] = parsed if isinstance(parsed, list) else []
-            # Cheap snippet: first message whose content contains the query.
             q = query.strip().lower()
             snippet = ""
             for m in item["messages"]:
@@ -1197,6 +1228,8 @@ class SQLiteBackend:
                     snippet = ("…" if start > 0 else "") + content[start:start + 200]
                     break
             item["snippet"] = snippet
+            item.setdefault("rank", None)
+            item.setdefault("role", None)
             results.append(item)
         return results
 
@@ -1216,7 +1249,8 @@ class SQLiteBackend:
 
         Each turn gets a fresh row id; the caller's ``session_id`` (if any)
         is stored in its own column so multiple turns under the same
-        session accumulate instead of colliding on the PK.
+        session accumulate instead of colliding on the PK.  Also fans the
+        two messages out into ``messages_fts`` for ranked full-text search.
         Returns the row id.
         """
         row_id = uuid.uuid4().hex
@@ -1234,18 +1268,147 @@ class SQLiteBackend:
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (row_id, user_id, channel or "web", payload, session_id, now),
             )
+            # Fan each message into FTS5 so search_sessions can rank.
+            conn.executemany(
+                """INSERT INTO messages_fts (content, session_id, content_id, role, channel)
+                   VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (user_message or "", session_id, row_id, "user", channel or "web"),
+                    (assistant_message or "", session_id, row_id, "assistant", channel or "web"),
+                ],
+            )
         return row_id
+
+    # ── Chat sessions (SessionManager persistence) ────────────────
+
+    def upsert_chat_session(
+        self,
+        session_id: str,
+        *,
+        name: str,
+        agent_id: str = "main",
+        max_context_tokens: int = 200_000,
+        metadata: dict[str, Any] | None = None,
+        is_active: bool = False,
+    ) -> None:
+        """Insert or update a chat session row.
+
+        Idempotent — used by SessionManager.create_session and on every
+        add_message (`updated_at` bump) so the durable snapshot is always
+        a reflection of in-memory state.
+        """
+        now = time.time()
+        meta_json = json.dumps(metadata or {}, ensure_ascii=False)
+        with self.connect() as conn:
+            existing = conn.execute(
+                "SELECT created_at FROM chat_sessions WHERE id=?", (session_id,)
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    """INSERT INTO chat_sessions
+                       (id, name, agent_id, max_context_tokens, metadata,
+                        created_at, updated_at, is_active)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (session_id, name, agent_id, max_context_tokens, meta_json,
+                     now, now, 1 if is_active else 0),
+                )
+            else:
+                conn.execute(
+                    """UPDATE chat_sessions
+                       SET name=?, agent_id=?, max_context_tokens=?, metadata=?,
+                           updated_at=?, is_active=?
+                       WHERE id=?""",
+                    (name, agent_id, max_context_tokens, meta_json,
+                     now, 1 if is_active else 0, session_id),
+                )
+
+    def append_chat_message(
+        self,
+        session_id: str,
+        *,
+        role: str,
+        content: str,
+        token_count: int = 0,
+        metadata: dict[str, Any] | None = None,
+        timestamp: float | None = None,
+    ) -> None:
+        """Append one message to a session.  Bumps the session's
+        `updated_at` so list_chat_sessions ordering stays correct."""
+        ts = timestamp if timestamp is not None else time.time()
+        meta_json = json.dumps(metadata or {}, ensure_ascii=False)
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT INTO chat_session_messages
+                   (session_id, role, content, metadata, token_count, timestamp)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (session_id, role, content, meta_json, token_count, ts),
+            )
+            conn.execute(
+                "UPDATE chat_sessions SET updated_at=? WHERE id=?",
+                (ts, session_id),
+            )
+
+    def list_chat_sessions(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT * FROM chat_sessions
+                   ORDER BY updated_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_chat_session(self, session_id: str) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM chat_sessions WHERE id=?", (session_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_chat_messages(
+        self, session_id: str, limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            if limit is not None:
+                rows = conn.execute(
+                    """SELECT * FROM chat_session_messages
+                       WHERE session_id=? ORDER BY timestamp ASC, id ASC LIMIT ?""",
+                    (session_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT * FROM chat_session_messages
+                       WHERE session_id=? ORDER BY timestamp ASC, id ASC""",
+                    (session_id,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_chat_session(self, session_id: str) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM chat_sessions WHERE id=?", (session_id,))
+            # FK cascade handles chat_session_messages
+            return cur.rowcount > 0
+
+    def set_chat_session_active(self, session_id: str | None) -> None:
+        """Clear all is_active flags, then set one (or none).  Lets the
+        UI ask 'which session was the user last on'."""
+        with self.connect() as conn:
+            conn.execute("UPDATE chat_sessions SET is_active=0")
+            if session_id:
+                conn.execute(
+                    "UPDATE chat_sessions SET is_active=1 WHERE id=?",
+                    (session_id,),
+                )
 
     # ── Trace: Agent Runs ─────────────────────────────────────────
 
-    def trace_start_run(self, user_message: str, channel: str = "web") -> str:
+    def trace_start_run(self, user_message: str, channel: str = "web", session_id: str | None = None) -> str:
         """Create a new agent run. Returns run_id."""
         run_id = uuid.uuid4().hex
         with self.connect() as conn:
             conn.execute(
-                """INSERT INTO agent_runs (id, user_message, channel, status, created_at)
-                   VALUES (?, ?, ?, 'running', ?)""",
-                (run_id, user_message, channel, time.time()),
+                """INSERT INTO agent_runs (id, user_message, channel, status, created_at, session_id)
+                   VALUES (?, ?, ?, 'running', ?, ?)""",
+                (run_id, user_message, channel, time.time(), session_id),
             )
         return run_id
 
@@ -1265,6 +1428,32 @@ class SQLiteBackend:
                    total_steps=?, elapsed_ms=?, finished_at=? WHERE id=?""",
                 (status, final_reply, total_tool_calls, total_steps, elapsed_ms, time.time(), run_id),
             )
+
+    def trace_reap_stale_runs(self, max_age_seconds: float = 600.0) -> int:
+        """Flip runs stuck in ``running`` past the threshold to ``timeout``.
+
+        The commander wraps its loop in try/except so finish_run normally
+        runs even on exceptions, but server crashes / kills mid-turn can
+        still leave rows orphaned.  Called once on startup and periodically
+        by the scheduler.  Returns the number of rows reaped.
+        """
+        cutoff = time.time() - max_age_seconds
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT id FROM agent_runs WHERE status='running' AND created_at < ?",
+                (cutoff,),
+            ).fetchall()
+            if not rows:
+                return 0
+            ids = [r["id"] for r in rows]
+            placeholders = ",".join("?" * len(ids))
+            conn.execute(
+                f"UPDATE agent_runs SET status='timeout', "
+                f"final_reply='reaped by watchdog (no finish_run within window)', "
+                f"finished_at=? WHERE id IN ({placeholders})",
+                (time.time(), *ids),
+            )
+        return len(ids)
 
     # ── Trace: Steps ─────────────────────────────────────────────
 
@@ -1337,18 +1526,39 @@ class SQLiteBackend:
 
     # ── Trace: Queries ────────────────────────────────────────────
 
-    def trace_list_runs(self, limit: int = 20, status: str | None = None) -> list[dict[str, Any]]:
+    def trace_list_runs(
+        self,
+        limit: int = 20,
+        status: str | None = None,
+        session_id: str | None = None,
+        q: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List recent agent runs, optionally filtered.
+
+        ``status``     — exact match (running / completed / failed / …)
+        ``session_id`` — exact match, lets the console scope a view to
+                         one chat session
+        ``q``          — free-text LIKE on ``user_message`` (no FTS
+                         because runs are short and the column is plain
+                         text; the LIKE index lookup is plenty fast for
+                         a few hundred rows)
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if session_id:
+            clauses.append("session_id = ?")
+            params.append(session_id)
+        if q:
+            clauses.append("LOWER(user_message) LIKE ?")
+            params.append(f"%{q.lower()}%")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
+        sql = f"SELECT * FROM agent_runs {where} ORDER BY created_at DESC LIMIT ?"
         with self.connect() as conn:
-            if status:
-                rows = conn.execute(
-                    "SELECT * FROM agent_runs WHERE status=? ORDER BY created_at DESC LIMIT ?",
-                    (status, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
+            rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
     def trace_get_run(self, run_id: str) -> dict[str, Any] | None:
@@ -1407,11 +1617,6 @@ class SQLiteBackend:
         data = dict(row)
         data["metadata"] = self._loads(data.get("metadata"), {})
         data["embedding"] = self._loads(data.get("embedding"), None)
-        return data
-
-    def _decode_skill_row(self, row: sqlite3.Row) -> dict[str, Any]:
-        data = dict(row)
-        data["body"] = self._loads(data.get("body"), {})
         return data
 
     def _loads(self, value: Any, default: Any) -> Any:

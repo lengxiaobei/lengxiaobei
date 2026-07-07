@@ -3,7 +3,7 @@
 参考来源：
 - OpenClaw：把入口、会话、工具注册表和收束到一个 runtime boundary。
 - OpenHuman：把 memory tree / vector / graph / sync 作为长期记忆血脉挂入上下文。
-- Hermes：把 reflector / skill store / evaluator 作为持续学习与技能进化组件挂入上下文。
+- Hermes：把反思和 SKILL.md playbook 边界收束到明确的内部接口，避免散落全局状态。
 """
 
 from __future__ import annotations
@@ -16,15 +16,12 @@ from typing import Any
 if False:  # TYPE_CHECKING
     from backend.autonomy.context_compressor import ContextCompressor
     from backend.autonomy.fact_extractor import FactExtractor
-    from backend.autonomy.loop import AutonomyEngine
-    from backend.autonomy.review_engine import ReviewEngine
+    from backend.autonomy.task_runner import TaskRunner
     from backend.core.commander import Commander
     from backend.core.dispatcher import Dispatcher
     from backend.core.llm.router import ProviderRouter
     from backend.core.session import SessionManager
-    from backend.evolution.brain_hooks import BrainHooks
-    from backend.evolution.reflector import Reflector
-    from backend.evolution.skill_store import SkillStore
+    from backend.skills import SkillLibrary
     from backend.memory.curator import MemoryCurator
     from backend.memory.graph_store import GraphStore
     from backend.memory.hooks import MemoryHooks
@@ -34,7 +31,6 @@ if False:  # TYPE_CHECKING
     from backend.memory.vector_store import VectorStore
     from backend.tools.mcp_client import MCPManager
     from backend.tools.registry import ToolRegistry
-    from backend.tools.skills_loader import SkillLoader
     from backend.utils.task_queue import RuntimeScheduler
 
 
@@ -65,9 +61,6 @@ class RuntimeContext:
     tools: ToolRegistry
     dispatcher: Dispatcher
     commander: Commander
-    autonomy: AutonomyEngine
-    reflector: Reflector
-    skill_store: SkillStore
     scheduler: RuntimeScheduler
     started_at: float
     logger: logging.Logger
@@ -75,13 +68,15 @@ class RuntimeContext:
     mcp_manager: MCPManager | None = None
     memory_hooks: MemoryHooks | None = None
     session_manager: SessionManager | None = None
-    skill_loader: SkillLoader | None = None
-    brain_hooks: BrainHooks | None = None
     context_compressor: ContextCompressor | None = None
     fact_extractor: FactExtractor | None = None
-    review_engine: ReviewEngine | None = None
     memory_curator: MemoryCurator | None = None
     user_profile: Any | None = None
+    # Hermes-style SKILL.md library — the only active skill system.
+    skill_library: "SkillLibrary | None" = None
+    # v2 autonomy MicroTask runner.  Optional so legacy deploys that
+    # don't wire it still construct a RuntimeContext cleanly.
+    task_runner: "TaskRunner | None" = None
     last_activity_at: float = 0.0
     events: list[RuntimeEvent] = field(default_factory=list)
 

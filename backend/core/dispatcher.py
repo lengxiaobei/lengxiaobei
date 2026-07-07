@@ -78,8 +78,8 @@ class Dispatcher:
         """Honor business-level failure payloads from tools.
 
         A tool call is not successful merely because the Python function
-        returned. Tools such as skill_execute report semantic failure as
-        {"ok": false}; dispatcher traces and autonomy must preserve that.
+        returned. Tools can report semantic failure as {"ok": false};
+        dispatcher traces and autonomy must preserve that.
         """
         if not isinstance(result, dict):
             return True

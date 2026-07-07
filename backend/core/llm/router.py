@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -16,7 +15,8 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from backend.config import get_settings
+from backend.config import PROJECT_ROOT, _load_dotenv, get_settings
+from backend.core.llm.error_classifier import FailoverReason, classify_api_error
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +48,11 @@ class ProviderConfig:
     timeout: float = 60.0
     max_retries: int = 2
     enabled: bool = True
-    _healthy: bool = True
+    _healthy: bool = False
     _last_check: float = 0.0
     _fail_count: int = 0
+    _last_error: str = ""
+    _last_error_reason: str = ""
 
     @property
     def default_model(self) -> ModelSpec | None:
@@ -90,6 +92,26 @@ class ProviderRouter:
     def set_fallbacks(self, provider_names: list[str]) -> None:
         self._fallbacks = provider_names
 
+    def select_primary(self, provider_name: str, model_id: str | None = None) -> dict[str, Any]:
+        """Switch primary provider at runtime.
+
+        Selection is intentionally limited to providers that have already
+        proven usable.  The UI should not let a bad key or unknown model become
+        the active path just because it exists in config.
+        """
+        provider = self._providers.get(provider_name)
+        if not provider:
+            raise ValueError(f"unknown provider: {provider_name}")
+        if not self._provider_usable(provider):
+            raise RuntimeError(f"provider is not usable: {provider_name}")
+        if model_id:
+            model = provider.get_model(model_id)
+            if not model:
+                raise ValueError(f"unknown model for {provider_name}: {model_id}")
+            provider.models = [model, *[m for m in provider.models if m.id != model_id]]
+        self._primary = provider_name
+        return self.get_status()
+
     def load_from_config(self) -> None:
         """Load provider chain from settings / env.
 
@@ -105,44 +127,57 @@ class ProviderRouter:
         import os
 
         settings = get_settings()
+        dot_env = _load_dotenv(PROJECT_ROOT / ".env")
+
+        def env_get(name: str, default: str = "") -> str:
+            return os.getenv(name, dot_env.get(name, default)) or default
 
         # Primary provider from settings
         primary = settings.llm_provider
         self._primary = primary
 
         # Fallbacks from env
-        fallbacks_str = os.getenv("LLM_FALLBACKS", "")
+        fallbacks_str = env_get("LLM_FALLBACKS", "")
         self._fallbacks = [f.strip() for f in fallbacks_str.split(",") if f.strip()]
+
+        provider_env_name = primary.upper().replace("-", "_")
+        main_models_str = env_get(f"LLM_{provider_env_name}_MODELS") or env_get("LLM_MODELS", "")
+        main_models = [ModelSpec(id=m.strip()) for m in main_models_str.split(",") if m.strip()]
+        if not main_models:
+            main_models = [ModelSpec(id=settings.llm_model)]
 
         # Auto-register the main provider from settings
         main_provider = ProviderConfig(
             name=primary,
             base_url=settings.llm_base_url,
             api_key=settings.llm_api_key or "",
-            protocol=_resolve_protocol(primary),
-            models=[ModelSpec(id=settings.llm_model)],
-            priority=100,
+            protocol=env_get(f"LLM_{provider_env_name}_PROTOCOL", _resolve_protocol(primary)).lower(),
+            models=main_models,
+            priority=int(env_get(f"LLM_{provider_env_name}_PRIORITY", "100")),
         )
         self.register(main_provider)
 
         # Scan env for additional providers: LLM_<NAME>_BASE_URL
         prefix = "LLM_"
         seen_names: set[str] = {primary}
-        for key, value in os.environ.items():
+        merged_env = {**dot_env, **os.environ}
+        for key, value in merged_env.items():
             if not key.startswith(prefix) or not key.endswith("_BASE_URL"):
                 continue
             # Extract provider name: LLM_BAILIAN_BASE_URL -> bailian
             name_part = key[len(prefix):-len("_BASE_URL")]
+            if not name_part:
+                continue
             provider_name = name_part.lower().replace("_", "-")
             if provider_name in seen_names:
                 continue
             seen_names.add(provider_name)
 
             base_url = value
-            api_key = os.getenv(f"{prefix}{name_part}_API_KEY", "")
-            models_str = os.getenv(f"{prefix}{name_part}_MODELS", "")
-            protocol = os.getenv(f"{prefix}{name_part}_PROTOCOL", "openai").lower()
-            priority = int(os.getenv(f"{prefix}{name_part}_PRIORITY", "0"))
+            api_key = env_get(f"{prefix}{name_part}_API_KEY", "")
+            models_str = env_get(f"{prefix}{name_part}_MODELS", "")
+            protocol = env_get(f"{prefix}{name_part}_PROTOCOL", "openai").lower()
+            priority = int(env_get(f"{prefix}{name_part}_PRIORITY", "0"))
 
             models = [ModelSpec(id=m.strip()) for m in models_str.split(",") if m.strip()]
             if not models:
@@ -233,14 +268,19 @@ class ProviderRouter:
                 )
                 provider._fail_count = 0
                 provider._healthy = True
+                provider._last_error = ""
+                provider._last_error_reason = ""
                 return result
             except Exception as exc:
-                provider._fail_count += 1
+                classified = self._record_failure(provider, exc)
                 last_error = f"[{provider.name}] {exc}"
-                logger.warning("Provider %s failed (attempt %d): %s", provider.name, provider._fail_count, exc)
-                if provider._fail_count >= 3:
-                    provider._healthy = False
-                    logger.error("Provider %s marked unhealthy after %d failures", provider.name, provider._fail_count)
+                logger.warning(
+                    "Provider %s failed (attempt %d, %s): %s",
+                    provider.name,
+                    provider._fail_count,
+                    classified.reason.value,
+                    exc,
+                )
                 continue
 
         return {"content": "", "model": "", "provider": "", "usage": {}, "error": f"all providers failed: {last_error}"}
@@ -268,10 +308,19 @@ class ProviderRouter:
                 ):
                     yield chunk
                 provider._fail_count = 0
+                provider._healthy = True
+                provider._last_error = ""
+                provider._last_error_reason = ""
                 return
             except Exception as exc:
-                provider._fail_count += 1
-                logger.warning("Provider %s stream failed: %s", provider.name, exc)
+                classified = self._record_failure(provider, exc)
+                logger.warning(
+                    "Provider %s stream failed (attempt %d, %s): %s",
+                    provider.name,
+                    provider._fail_count,
+                    classified.reason.value,
+                    exc,
+                )
                 continue
 
     # -- Protocol handlers ---------------------------------------------------
@@ -326,6 +375,8 @@ class ProviderRouter:
         if choices:
             msg = choices[0].get("message") or {}
             content = msg.get("content") or ""
+            if isinstance(content, str):
+                content = _strip_reasoning_tags(content)
 
         return {
             "content": content,
@@ -436,33 +487,66 @@ class ProviderRouter:
         for p in targets:
             try:
                 client = await self._get_client()
-                # /models endpoint may return empty for some providers (MiMo)
-                # Fall back to a lightweight chat probe if /models fails
-                try:
-                    headers = {}
+                if p.protocol == "anthropic":
+                    headers = {
+                        "x-api-key": p.api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    }
+                    resp = await client.post(
+                        f"{p.base_url.rstrip('/')}/v1/messages",
+                        headers=headers,
+                        json={
+                            "model": p.models[0].id if p.models else "default",
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "max_tokens": 2,
+                        },
+                        timeout=10,
+                    )
+                else:
+                    headers = {"Content-Type": "application/json"}
                     if p.api_key:
                         headers["Authorization"] = f"Bearer {p.api_key}"
-                    resp = await client.get(f"{p.base_url.rstrip('/')}/models", headers=headers, timeout=10)
-                    if resp.status_code == 200:
-                        p._healthy = True
-                    else:
-                        resp2 = await client.post(
-                            f"{p.base_url.rstrip('/')}/chat/completions",
-                            headers={**headers, "Content-Type": "application/json"},
-                            json={"model": p.models[0].id if p.models else "default",
-                                  "messages": [{"role": "user", "content": "ping"}], "max_tokens": 2},
-                            timeout=10,
-                        )
-                        p._healthy = resp2.status_code in (200, 400, 422)
-                except Exception:
-                    # Last resort: always mark healthy if we can't check
+                    resp = await client.post(
+                        f"{p.base_url.rstrip('/')}/chat/completions",
+                        headers=headers,
+                        json={
+                            "model": p.models[0].id if p.models else "default",
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "max_tokens": 2,
+                        },
+                        timeout=10,
+                    )
+                if resp.status_code == 200:
                     p._healthy = True
+                    p._fail_count = 0
+                    p._last_error = ""
+                    p._last_error_reason = ""
+                    status = "ok"
+                else:
+                    try:
+                        resp.raise_for_status()
+                    except Exception as exc:
+                        self._record_failure(p, exc)
+                    status = "failed"
                 p._last_check = time.time()
-                results[p.name] = {"healthy": p._healthy, "status": "ok"}
+                results[p.name] = {
+                    "healthy": p._healthy,
+                    "usable": self._provider_usable(p),
+                    "status": status,
+                    "reason": p._last_error_reason or None,
+                    "error": p._last_error or None,
+                }
             except Exception as exc:
-                p._healthy = False
+                self._record_failure(p, exc)
                 p._last_check = time.time()
-                results[p.name] = {"healthy": False, "error": str(exc)}
+                results[p.name] = {
+                    "healthy": False,
+                    "usable": False,
+                    "status": "failed",
+                    "reason": p._last_error_reason or None,
+                    "error": p._last_error or str(exc),
+                }
         return results
 
     def get_status(self) -> dict[str, Any]:
@@ -475,13 +559,40 @@ class ProviderRouter:
                     "base_url": p.base_url,
                     "protocol": p.protocol,
                     "healthy": p._healthy,
+                    "usable": self._provider_usable(p),
+                    "credential_configured": bool(p.api_key) or p.protocol == "ollama",
                     "fail_count": p._fail_count,
+                    "last_error_reason": p._last_error_reason,
+                    "last_error": p._last_error,
+                    "last_check": p._last_check,
                     "models": [m.id for m in p.models],
                     "priority": p.priority,
                 }
                 for name, p in self._providers.items()
             },
         }
+
+    def _record_failure(self, provider: ProviderConfig, exc: Exception) -> Any:
+        classified = classify_api_error(exc, 0)
+        provider._fail_count += 1
+        provider._last_error = classified.message
+        provider._last_error_reason = classified.reason.value
+        if classified.reason in {
+            FailoverReason.AUTH,
+            FailoverReason.BILLING,
+            FailoverReason.MODEL_NOT_FOUND,
+        }:
+            provider._healthy = False
+            logger.error("Provider %s marked unusable: %s", provider.name, classified.reason.value)
+        elif provider._fail_count >= 3:
+            provider._healthy = False
+            logger.error("Provider %s marked unhealthy after %d failures", provider.name, provider._fail_count)
+        return classified
+
+    @staticmethod
+    def _provider_usable(provider: ProviderConfig) -> bool:
+        credential_ready = provider.protocol == "ollama" or bool(provider.api_key)
+        return provider.enabled and provider._healthy and credential_ready
 
     # -- Lifecycle ----------------------------------------------------------
 
@@ -544,3 +655,10 @@ def _resolve_protocol(provider: str) -> str:
         "anthropic": "anthropic",
     }
     return mapping.get(provider.lower().replace("_", "-"), "openai")
+
+
+def _strip_reasoning_tags(content: str) -> str:
+    """Hide provider-emitted reasoning blocks from user-facing replies."""
+    import re
+
+    return re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL | re.IGNORECASE).strip()

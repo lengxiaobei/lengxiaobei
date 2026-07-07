@@ -5,7 +5,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
 from backend.api.routes import runtime
 
@@ -38,18 +39,58 @@ async def health_check(provider: str | None = None, rt=Depends(runtime)) -> dict
     return {"results": results}
 
 
+class LLMTestRequest(BaseModel):
+    """JSON body for ``/api/llm/test``.
+
+    Previously the route declared ``prompt`` as a primitive default, which
+    FastAPI binds to the query string — so a curl ``-d '{"prompt": ...}'``
+    silently fell back to the default ``"say hi"``.  Using a pydantic
+    body model both fixes the binding bug and documents the contract.
+    """
+    prompt: str = "say hi"
+    model: str | None = None
+    max_tokens: int = 200
+
+
+class LLMSelectRequest(BaseModel):
+    provider: str
+    model: str | None = None
+
+
 @router.post("/test")
 async def test_chat(
-    prompt: str = "say hi",
+    payload: LLMTestRequest | None = None,
+    prompt: str | None = None,
     model: str | None = None,
     rt=Depends(runtime),
 ) -> dict:
-    """Test the LLM router with a simple message."""
+    """Test the LLM router with a real chat call.
+
+    Accepts either a JSON body (preferred) or query params for backwards
+    compatibility with the old call sites.  Query params win when both
+    are supplied, since they're the more explicit signal.
+    """
     if not rt.llm_router:
         return {"error": "LLM router not available"}
+    body = payload or LLMTestRequest()
+    effective_prompt = (prompt if prompt is not None else body.prompt) or "say hi"
+    effective_model = model if model is not None else body.model
     result = await rt.llm_router.chat(
-        messages=[{"role": "user", "content": prompt}],
-        model=model,
-        max_tokens=50,
+        messages=[{"role": "user", "content": effective_prompt}],
+        model=effective_model,
+        max_tokens=body.max_tokens,
     )
     return result
+
+
+@router.post("/select")
+async def select_provider(payload: LLMSelectRequest, rt=Depends(runtime)) -> dict:
+    """Switch the active provider/model, but only after it is verified usable."""
+    if not rt.llm_router:
+        return {"error": "LLM router not available"}
+    try:
+        return rt.llm_router.select_primary(payload.provider, payload.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

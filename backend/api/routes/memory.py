@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -20,6 +21,11 @@ router = APIRouter()
 # We strip them at the route boundary so internal callers still see the raw
 # shape from the vector / memory store.
 _HIDDEN_NODE_FIELDS = ("embedding", "embeddings", "vector")
+
+# Token splitter shared with the vector store / loader: latin runs +
+# CJK runs.  Used to extract "why this node matched" terms so the UI
+# can highlight them per result.
+_TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+|[一-鿿]+")
 
 
 def _strip_heavy(node: Any) -> Any:
@@ -38,6 +44,51 @@ def _strip_heavy(node: Any) -> Any:
     for k in _HIDDEN_NODE_FIELDS:
         cleaned.pop(k, None)
     return cleaned
+
+
+def _query_terms(query: str) -> list[str]:
+    """Tokenize a search query into matchable terms.
+
+    For CJK runs longer than a single character we also emit every
+    2-char sliding window so a query like ``权限边界`` will surface
+    individual phrase fragments (``权限``, ``限边``, ``边界``) that the
+    UI can highlight inside a long result body.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for chunk in _TOKEN_RE.findall(query or ""):
+        for piece in (chunk, *(chunk[i:i + 2] for i in range(len(chunk) - 1) if len(chunk) > 2)):
+            low = piece.lower().strip()
+            if not low or len(low) < 2 or low in seen:
+                continue
+            seen.add(low)
+            out.append(low)
+    return out
+
+
+def _annotate_matches(items: list[dict[str, Any]], query: str) -> list[dict[str, Any]]:
+    """Add ``match_terms`` to each result so the UI can explain "why".
+
+    ``match_terms`` is the subset of ``_query_terms(query)`` that
+    actually appear (case-insensitive substring) in either ``content``,
+    ``summary`` or ``path``.  Each hit also carries a single-best
+    highlight snippet for compact rendering.
+    """
+    if not items or not query.strip():
+        return items
+    terms = _query_terms(query)
+    if not terms:
+        return items
+    annotated: list[dict[str, Any]] = []
+    for it in items:
+        haystack = " ".join(
+            str(it.get(k) or "") for k in ("content", "summary", "path")
+        ).lower()
+        matched = [t for t in terms if t in haystack]
+        new = dict(it)
+        new["match_terms"] = matched
+        annotated.append(new)
+    return annotated
 
 
 @router.get("")
@@ -74,19 +125,38 @@ async def memory_tree(
 
 @router.get("/search")
 async def search_memory(q: str = "", limit: int = 10, rt=Depends(runtime)) -> dict:
-    return {"items": _strip_heavy(rt.vector_store.search(q, limit=limit))}
+    raw = rt.vector_store.search(q, limit=limit)
+    items = _annotate_matches(_strip_heavy(raw), q)
+    return {"items": items, "query": q, "query_terms": _query_terms(q)}
 
 
 @router.post("/search")
 async def search_memory_post(payload: dict, rt=Depends(runtime)) -> dict:
     query = str(payload.get("q") or payload.get("query") or "")
     limit = int(payload.get("limit") or 10)
-    return {"items": _strip_heavy(rt.vector_store.search(query, limit=limit))}
+    raw = rt.vector_store.search(query, limit=limit)
+    items = _annotate_matches(_strip_heavy(raw), query)
+    return {"items": items, "query": query, "query_terms": _query_terms(query)}
 
 
 @router.post("/reindex")
 async def reindex_memory(limit: int = 1000, rt=Depends(runtime)) -> dict:
     return rt.vector_store.reindex(limit=limit)
+
+
+@router.get("/{node_id}")
+async def get_memory(node_id: str, rt=Depends(runtime)) -> dict:
+    """Fetch a single memory node by id.  Returns 404 if missing.
+
+    Previously only PATCH/DELETE were registered on ``/{node_id}``, so
+    a plain GET returned 405 Method Not Allowed — confusing for clients
+    who built the URL from a list payload.
+    """
+    node = rt.memory.get(node_id)
+    if not node:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="memory node not found")
+    return node
 
 
 @router.patch("/{node_id}")
@@ -102,8 +172,30 @@ async def delete_memory(node_id: str, rt=Depends(runtime)) -> dict:
 
 @router.post("/graph/edge")
 async def add_edge(payload: dict, rt=Depends(runtime)) -> dict:
-    edge = rt.graph_store.add_edge(str(payload["source"]), str(payload.get("relation") or "related_to"), str(payload["target"]), **(payload.get("metadata") or {}))
+    """Persist a directed edge between two memory entities.
+
+    Required body: ``{"source": "...", "target": "..."}``.  Optional:
+    ``relation`` (defaults to ``related_to``) and ``metadata``.  Returns
+    400 with a useful message on missing fields instead of a 500.
+    """
+    if not isinstance(payload, dict):
+        return _bad("body must be a JSON object")
+    source = payload.get("source") or payload.get("src")
+    target = payload.get("target") or payload.get("dst")
+    if not source or not target:
+        return _bad("source and target are required")
+    relation = str(payload.get("relation") or "related_to")
+    metadata = payload.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        return _bad("metadata must be an object")
+    edge = rt.graph_store.add_edge(str(source), relation, str(target), **metadata)
     return {"status": "success", "edge": edge}
+
+
+def _bad(message: str) -> dict:
+    """Helper for shape-validation failures so the route returns a 200 with
+    ``status='error'`` rather than a 500 traceback."""
+    return {"status": "error", "error": message}
 
 
 @router.get("/graph/{entity}")

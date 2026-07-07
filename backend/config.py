@@ -56,9 +56,6 @@ _DEFAULTS: dict[str, object] = {
     "chroma_path": PROJECT_ROOT / "data" / "chroma",
     "database_url": "sqlite:///data/sqlite/agent.db",
     "redis_url": "redis://127.0.0.1:6379/0",
-    "llm_claude_enable_tools": False,
-    "llm_claude_enable_caching": False,
-    "llm_claude_thinking_budget": 0,
 }
 
 _ENV_MAP: dict[str, str] = {
@@ -89,15 +86,12 @@ _ENV_MAP: dict[str, str] = {
     "chroma_path": "CHROMA_PATH",
     "database_url": "DATABASE_URL",
     "redis_url": "REDIS_URL",
-    "llm_claude_enable_tools": "LLM_CLAUDE_ENABLE_TOOLS",
-    "llm_claude_enable_caching": "LLM_CLAUDE_ENABLE_CACHING",
-    "llm_claude_thinking_budget": "LLM_CLAUDE_THINKING_BUDGET",
 }
 
 _LIST_FIELDS = frozenset({"backend_cors_origins", "local_agent_roots"})
 _PATH_FIELDS = frozenset({"project_root", "data_dir", "local_agents_config", "chroma_path"})
-_INT_FIELDS = frozenset({"backend_port", "llm_claude_thinking_budget"})
-_BOOL_FIELDS = frozenset({"llm_claude_enable_tools", "llm_claude_enable_caching", "skill_require_approval"})
+_INT_FIELDS = frozenset({"backend_port"})
+_BOOL_FIELDS = frozenset({"skill_require_approval"})
 
 
 # -- try pydantic-settings first -----------------------------------------------
@@ -126,9 +120,6 @@ try:
         chroma_path: Path = _DEFAULTS["chroma_path"]  # type: ignore[assignment]
         database_url: str = "sqlite:///data/sqlite/agent.db"
         redis_url: str = "redis://127.0.0.1:6379/0"
-        llm_claude_enable_tools: bool = False
-        llm_claude_enable_caching: bool = False
-        llm_claude_thinking_budget: int = 0
         # Hermes-style mode: when False, skills that pass the quality gate are
         # auto-approved without manual review (only the quality gate decides).
         # Set to True to require human approval before execution.

@@ -49,8 +49,8 @@ lengxiaobei 将三个项目的核心思想吸收为自己的原生能力：
 
 - **模块解耦**：Gateway、Commander、Dispatcher、Memory、Evolution、Tools 之间通过明确接口协作。
 - **配置即代码**：技能、运行参数和同步边界尽量保持文件化、可审查、可回滚。
-- **本地优先**：核心聊天、记忆、技能生成与审核不依赖云服务。
-- **安全沙箱**：工具执行默认受限，Shell 工具偏只读，动态技能默认 pending，需审核后启用。
+- **本地优先**：核心聊天、记忆、SKILL.md playbook 与失败反馈不依赖云服务。
+- **可验证执行**：本地工具可以真实读写和运行检查；技能只作为 playbook 注入上下文，不再作为待审核 YAML 步骤执行。
 - **渐进式复杂**：从基础聊天开始，逐步启用同步、浏览器自动化、向量库和进化等高级能力。
 - **可选真实适配器**：Telegram、WhatsApp、Slack、Playwright Browser、Chroma 等均是可选真实适配边界；未安装依赖或未配置凭据时，系统使用本地 fallback 或返回明确错误。
 
@@ -66,8 +66,8 @@ flowchart TB
         Commander[Commander<br/>任务规划]
         Dispatcher[Dispatcher<br/>工具调度]
         Memory[MemoryTree + VectorStore + GraphStore]
-        Evolution[进化引擎<br/>SkillGen + Reflector + Evaluator]
-        Tools[工具层<br/>内置工具 + 动态技能]
+        Evolution[失败学习<br/>FailureEvent + Verified Tasks]
+        Tools[工具层<br/>内置工具 + SKILL.md Playbooks]
         Sync[数据同步器<br/>Sync Connectors]
     end
 
@@ -148,7 +148,7 @@ OpenClaw、Hermes、OpenHuman 在本项目中是能力参照，不是必须接�
 | 能力线 | 目标 | 当前落点 |
 |------|------|----------|
 | 通道与工具运行时 | 多渠道入口、工具调度、可审计执行、项目内自修改 | Gateway、Dispatcher、Tools、audit trace |
-| 反思与技能闭环 | 轨迹复盘、技能草稿、验证、回滚和评估 | Evolution、SkillStore、Reflector、Evaluator |
+| 失败学习与技能 playbook | 真实失败记录、分类归因、小修复任务、回归沉淀 | FailureEvent、TaskRun、TaskRunner、SKILL.md |
 | 记忆连续性 | 记忆树、画像、时间线、图谱、同步连接器 | MemoryTree、VectorStore、GraphStore、Sync |
 
 冷小北仍可扫描常见本地 agent 目录中的 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SOUL.md`、`BOOTSTRAP.md` 和 `IDENTITY.md`，这只是兼容发现层，不是能力成长主线。如果额外 agent 需要直接调用，把 `data/local_agents.example.json` 复制为 `data/local_agents.json`，为它配置 `command`：
@@ -188,7 +188,6 @@ docker compose up -d
 | `channels/telegram.py` | Telegram Bot 适配边界 | python-telegram-bot |
 | `channels/whatsapp.py` | WhatsApp 桥接边界 | Baileys bridge |
 | `channels/slack.py` | Slack Bot 适配边界 | Slack API |
-| `auth.py` | JWT、设备配对、allowlist 相关能力 | OpenClaw |
 
 ### `backend/core/` - 智能中枢
 
@@ -198,8 +197,8 @@ docker compose up -d
 | `dispatcher.py` | 工具调度、子任务分发、trace 记录 | OpenClaw Dispatcher |
 | `context.py` | 会话上下文管理和短期记忆 | - |
 | `runtime_factory.py` | 组装 SQLite、Memory、Tools、Evolution 等运行时依赖 | - |
-| `llm/ollama.py` | 本地 Ollama 模型适配 | - |
-| `llm/mlx.py` | Apple MLX 模型适配边界 | - |
+| `llm/router.py` | 多 provider 模型路由、健康检查和切换 | - |
+| `llm/ollama.py` | 本地 fallback 与兼容旧入口 | - |
 
 ### `backend/memory/` - 记忆系统
 
@@ -209,19 +208,8 @@ docker compose up -d
 | `vector_store.py` | 向量检索，默认本地 hash fallback，可选 Chroma/FAISS | OpenClaw Long-term |
 | `graph_store.py` | 图谱关系存储，基于 SQLite，可选 NetworkX 扩展 | OpenClaw Knowledge |
 | `sqlite_backend.py` | SQLite 主存储实现 | - |
-| `sync/manager.py` | 数据同步调度和连接器注册 | OpenHuman |
-| `sync/connectors/` | Gmail、Notion、Slack、GitHub 等同步边界 | OpenHuman |
+| `sync/manager.py` | 手动导入/同步调度边界 | OpenHuman |
 | `sync/cleaner.py` | HTML 到 Markdown、去噪、文本清洗 | OpenHuman |
-
-### `backend/evolution/` - 进化引擎
-
-| 文件 | 功能 | 参考 |
-|------|------|------|
-| `skill_gen.py` | 从执行轨迹生成 YAML 技能草稿 | Hermes |
-| `skill_store.py` | 技能存储，YAML + SQLite 索引 | - |
-| `reflector.py` | 主动反思引擎和改进建议 | Hermes |
-| `evaluator.py` | 技能成功率评估和计数 | Hermes |
-| `templates/skill_template.yaml` | 技能文件模板 | - |
 
 ### `backend/tools/` - 工具执行层
 
@@ -233,18 +221,23 @@ docker compose up -d
 | `builtin/shell.py` | Shell 命令执行，默认偏只读 | OpenClaw |
 | `builtin/web.py` | HTTP 请求和网页抓取 | OpenClaw |
 | `builtin/browser.py` | 浏览器自动化，Playwright 可选 | OpenClaw |
-| `skills/` | 动态生成的技能文件存放处 | Hermes |
+| `skills/` | 当前 SKILL.md playbook 加载、审计和使用记录 | Hermes |
 
 ### `backend/api/` - REST API
 
 | 路由 | 功能 |
 |------|------|
-| `/api/conversations` | 对话历史 CRUD |
-| `/api/memory` | 记忆树操作 |
-| `/api/skills` | 技能列表、审核、手动编辑 |
-| `/api/channels` | 渠道配置 |
-| `/api/evolution` | 进化事件、反思和评估数据 |
-| `/api/system` | 系统状态、日志、运行时信息 |
+| `/api/conversations` | 对话、流式回复、失败反馈和会话搜索 |
+| `/api/sessions` | 会话列表、重命名、删除和历史恢复 |
+| `/api/memory` | 记忆搜索、记录、整理和导入 |
+| `/api/profile` | 个人偏好与长期经验 |
+| `/api/llm` | 可用模型状态、健康检查和切换 |
+| `/api/local-actions` | 打开/预览本地产物 |
+| `/api/system/status` | 产品级系统状态 |
+
+Internal/debug routes are only mounted when `ENABLE_INTERNAL_APIS=1`.
+Unfinished wrappers for channels, evolution, MCP, and clarify are no longer
+registered as HTTP APIs.
 
 所有 API 返回 JSON，遵循 REST 风格。详细文档可访问 `http://127.0.0.1:8000/docs`。
 
@@ -265,28 +258,28 @@ docker compose up -d
 |------|------|------|
 | `ChatPage` | `/` | 主聊天界面，支持多渠道会话 |
 | `MemoryPage` | `/memory` | 记忆树可视化和节点编辑 |
-| `SkillsPage` | `/skills` | 技能列表、YAML 编辑、审核队列 |
-| `EvolutionPage` | `/evolution` | 实时事件流、反思记录、技能成功率趋势 |
-| `SettingsPage` | `/settings` | 渠道配置、模型参数、同步设置 |
+| `SkillsPage` | `/skills` | SKILL.md 技能列表和编辑 |
+| `AutonomyPage` | `/autonomy` | 自治目标、影响指标和暂停状态 |
+| `MicroTasksPage` | `/microtasks` | 微任务和用户定时任务 |
+| `TracePage` | `/trace` | 工具调用轨迹和调试记录 |
 
 ### 核心组件
 
 | 组件 | 功能 |
 |------|------|
-| `ThinkingPanel` | 展示 Agent 思考链路、任务拆解、工具调用和结果 |
-| `MemoryTreeView` | 记忆树图形化展示，支持展开、选择和编辑 |
-| `SkillEditor` | YAML 技能编辑器 |
-| `ReviewQueue` | 展示待人工审核的新生成技能 |
-| `SyncStatus` | 显示各数据源同步状态 |
+| `MessageList` | 对话消息、重试、编辑、复制和工具卡片 |
+| `InputArea` | 文本输入、发送和输入法处理 |
+| `ToolCallCard` | 工具调用摘要与展开详情 |
+| `MarkdownText` | 轻量 Markdown 渲染 |
+| `CronsPanel` | 用户定时任务列表和控制 |
 
 ### 状态管理
 
 ```text
 frontend/src/stores/chatStore.ts       # 对话消息、当前会话
 frontend/src/stores/memoryStore.ts     # 记忆树节点、展开状态
-frontend/src/stores/skillStore.ts      # 技能列表、待审核项
+frontend/src/stores/autonomyStore.ts   # 自治目标和状态
 frontend/src/stores/systemStore.ts     # 连接状态、系统资源
-frontend/src/stores/evolutionStore.ts  # 进化事件和评估状态
 ```
 
 ### WebSocket 通信
@@ -307,7 +300,7 @@ frontend/src/stores/evolutionStore.ts  # 进化事件和评估状态
 data/
 ├── sqlite/agent.db        # 主数据库
 ├── chroma/                # 可选向量数据库持久化
-├── skills/                # 待审核或已审核的技能 YAML
+├── skills/                # SKILL.md playbook 与使用审计
 ├── logs/                  # 应用日志
 └── uploads/               # 用户上传附件
 ```
@@ -318,8 +311,7 @@ data/
 |------|------|
 | `conversations` | 多渠道对话记录 |
 | `memory_nodes` | 记忆树节点、摘要、路径、嵌入和元数据 |
-| `skills` | 技能元数据、审核状态和成功失败计数 |
-| `tool_traces` | 工具执行轨迹，供 SkillGen 和 Evaluator 使用 |
+| `agent_runs` / `agent_steps` / `tool_calls` | 执行轨迹和工具调用证据 |
 | `graph_edges` | 记忆图谱关系 |
 | `user_profile` | 用户画像键值对 |
 | `sync_status` | 外部服务同步状态 |
@@ -353,30 +345,30 @@ async def execute(expression: str) -> str:
 
 ### 新增数据同步连接器
 
-1. 在 `backend/memory/sync/connectors/` 下新建连接器模块。
-2. 实现拉取更新的方法，返回清洗后的 Markdown 或结构化记录。
-3. 在 `backend/memory/sync/manager.py` 的连接器注册表中启用。
+1. 实现一个拥有 `fetch_updates(last_sync)` 方法的连接器对象。
+2. 返回文本或结构化记录，由 `backend/memory/sync/manager.py` 清洗并写入记忆。
+3. 在运行时通过 `SyncManager.register(name, connector)` 注册。
 
-### 自定义技能模板
+### 自定义 SKILL.md playbook
 
-修改 `backend/evolution/templates/skill_template.yaml`，或通过前端 `SkillEditor` 编辑生成后的技能 YAML。新生成技能默认处于 `pending` 状态，需要人工审核后才会被 Dispatcher 调用。
+在 `data/skills/<name>/SKILL.md` 中维护 playbook。运行时会按用户请求匹配相关 playbook，并把内容注入模型上下文；它不是可执行 YAML，不再经过旧的 `pending` 审核/SkillEditor 流程。
 
 ## FAQ
 
-**Q: 必须使用 Ollama 吗？**  
+**Q: 必须使用 Ollama 吗？**
 A: 不必须。系统支持 Ollama、MLX 边界和 OpenAI 兼容 API。配置 `.env` 中的 `LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_API_KEY` 即可。
 
-**Q: 记忆树与向量库的关系是什么？**  
+**Q: 记忆树与向量库的关系是什么？**
 A: 记忆树负责结构化、可编辑的长期记忆；向量库负责语义检索。未启用 Chroma/FAISS 时，系统使用本地 hash 向量 fallback，保证基础检索链路可运行。
 
-**Q: 技能自动生成的安全机制是什么？**  
-A: 新生成技能默认是 `pending`，需要用户在 `SkillsPage` 审核通过后才允许被 Dispatcher 调用。工具 trace 和成功率会持续写入 SQLite，供后续评估使用。
+**Q: 技能还会自动生成并执行吗？**
+A: 不会。旧的 SkillGen/SkillStore/YAML 技能执行链路已经移除。现在技能是 SKILL.md playbook，只提供操作策略；真实改动必须通过工具执行、验证和回归记录闭环。
 
-**Q: 可以完全离线运行吗？**  
-A: 可以。使用 Ollama 或本地 MLX 模型，并关闭外部同步服务。核心聊天、记忆、技能学习和本地工具均可离线工作。
+**Q: 可以完全离线运行吗？**
+A: 可以。使用 Ollama 或本地 MLX 模型，并关闭外部同步服务。核心聊天、记忆、SKILL.md playbook 和本地工具均可离线工作。
 
-**Q: 未安装 Playwright 或 Chroma 会怎样？**  
+**Q: 未安装 Playwright 或 Chroma 会怎样？**
 A: Playwright Browser 和 Chroma 都是可选真实适配器。未安装时，浏览器工具会返回明确错误或 fallback 提示；向量检索会退回本地实现。
 
-**Q: 如何备份数据？**  
+**Q: 如何备份数据？**
 A: 复制 `data/` 目录即可。恢复时替换该目录并重启后端。

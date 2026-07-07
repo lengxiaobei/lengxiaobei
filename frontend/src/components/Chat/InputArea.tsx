@@ -1,4 +1,4 @@
-import { Loader2, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 export function InputArea({ sending, onSend }: { sending: boolean; onSend: (text: string) => Promise<void> }) {
@@ -20,13 +20,14 @@ export function InputArea({ sending, onSend }: { sending: boolean; onSend: (text
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!text.trim() || sending) return;
-    await onSend(text);
+    const outgoing = text;
+    if (!outgoing.trim()) return;
     setText("");
     // Reset height after clearing
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
+    await onSend(outgoing);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -51,8 +52,8 @@ export function InputArea({ sending, onSend }: { sending: boolean; onSend: (text
         placeholder="输入任务或问题，Shift + Enter 换行"
         rows={1}
       />
-      <button disabled={sending || !text.trim()} title="发送">
-        {sending ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
+      <button disabled={!text.trim()} title={sending ? "发送到当前忙碌模式" : "发送"}>
+        <Send size={18} />
       </button>
     </form>
   );

@@ -1,105 +1,417 @@
-import { Copy, Check, ChevronDown, ChevronUp, Brain, Zap, RefreshCw, Route } from "lucide-react";
+import { Copy, Check, ChevronDown, ChevronUp, RotateCw, Pencil, Clock, X, AlertTriangle } from "lucide-react";
 import { useState, useCallback, useMemo } from "react";
+import { recordFailureFeedback } from "../../api/failureFeedback";
+import type { FailureFeedbackSource } from "../../api/failureFeedback";
 import type { ChatMessage } from "../../stores/chatStore";
+import { useChatStore } from "../../stores/chatStore";
+import { InternalExecutionDetails } from "./InternalExecutionDetails";
+import { AssistantMetaBadges } from "./MessageMetaBadges";
 import { MarkdownText } from "./MarkdownText";
-import { ToolCallCard } from "./ToolCallCard";
+import { TaskBrief, presentationTone, type CompactTaskReply } from "./TaskBrief";
+import {
+  TaskDeliveryCard,
+  buildDeliveryActionPrompt,
+  buildTaskDelivery,
+  deliveryActionRunningText,
+  type TaskDelivery,
+  type TaskDeliveryAction,
+  type TaskDeliveryActionState,
+} from "./TaskDeliveryCard";
+import {
+  TaskEvidencePanel,
+  shouldShowEvidencePanel,
+  taskAssessmentHasFailures,
+} from "./TaskEvidencePanel";
+import {
+  TaskOutcomePanel,
+  buildSplitSmallPrompt,
+  buildVerifyPrompt,
+  compactUserActionText,
+  humanOutcomeReason,
+  shouldShowTaskOutcomePanel,
+  taskOutcomeTitle,
+  taskOutcomeTone,
+  taskStatusLabel,
+} from "./TaskOutcomePanel";
+import {
+  TaskCodeChangeCard,
+  TaskResearchCard,
+  TaskWorkCard,
+  buildTaskCodeChange,
+  buildTaskResearch,
+  buildTaskWork,
+  type TaskCodeChange,
+  type TaskResearch,
+  type TaskWork,
+} from "./TaskResultCards";
+import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 const COLLAPSE_THRESHOLD = 500;
 const PREVIEW_LENGTH = 300;
 
+type FailureFeedbackState = {
+  source: Extract<FailureFeedbackSource, "bad_answer" | "didnt_act">;
+  status: "sending" | "sent" | "failed";
+} | null;
+
 export function MessageList({ messages }: { messages: ChatMessage[] }) {
+  // The "last" assistant message gets a regenerate button — earlier
+  // assistant replies are part of conversation history and re-running
+  // them would invalidate the messages after.
+  const lastAssistantId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant") return messages[i].id;
+    }
+    return null;
+  }, [messages]);
+
+  // The "last" user message gets an edit pencil — editing an earlier
+  // user turn in a multi-turn chat would orphan every reply after it.
+  const lastUserId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") return messages[i].id;
+    }
+    return null;
+  }, [messages]);
+
+  // Queued messages for the active session — Hermes-style "queue"
+  // mode.  Each is rendered as a dimmed placeholder row above the
+  // streaming draft so the user can see (and cancel) what's waiting.
+  const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const queued = useChatStore((s) =>
+    s.queueBySession[activeSessionId || ""] || [],
+  );
+  const removeQueued = useChatStore((s) => s.removeQueued);
+
   return (
     <>
       {messages.map((message) => (
-        <MessageBubble key={message.id} message={message} />
+        <MessageBubble
+          key={message.id}
+          message={message}
+          canRegenerate={message.id === lastAssistantId}
+          canEdit={message.role === "user" && message.id === lastUserId}
+        />
+      ))}
+      {queued.map((q, idx) => (
+        <QueuedRow
+          key={q.id}
+          queueId={q.id}
+          text={q.text}
+          position={idx + 1}
+          total={queued.length}
+          onCancel={() => removeQueued(q.id)}
+        />
       ))}
     </>
   );
 }
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessage; canRegenerate: boolean; canEdit: boolean }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [rawReplyOpen, setRawReplyOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(message.text);
+  const [deliveryActionState, setDeliveryActionState] = useState<TaskDeliveryActionState>(null);
+  const [feedbackState, setFeedbackState] = useState<FailureFeedbackState>(null);
+  const userActionSummary = message.role === "user" ? compactUserActionText(message.text) : null;
+  const renderText = userActionSummary || message.text;
+  const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const regenerate = useChatStore((s) => s.regenerate);
+  const editUserAndResend = useChatStore((s) => s.editUserAndResend);
+  const sendFollowup = useChatStore((s) => s.send);
+  const sending = useChatStore((s) => s.sending);
 
-  const isLong = message.text.length > COLLAPSE_THRESHOLD;
+  const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun);
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const hasPlan = !!message.plan && message.plan.intent !== "chat";
+  const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
+  const hasTaskContract = !!message.taskContract && message.taskContract.kind !== "chat" && !hasSpecificPlan && !hasTaskRun;
+  const hasTaskAssessment = !!message.taskAssessment;
+  const showPlanBadge = hasPlan && !hasTaskRun && !isCompactTaskReply(message.plan?.intent);
+  const showTaskKindBadge = hasTaskContract && !hasTaskAssessment;
+  const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun;
+  const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
+  const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
+  const delivery = message.role === "assistant" ? buildTaskDelivery(message) : null;
+  const codeChange = message.role === "assistant" && !delivery ? buildTaskCodeChange(message) : null;
+  const research = message.role === "assistant" && !delivery && !codeChange ? buildTaskResearch(message) : null;
+  const taskWork = message.role === "assistant" && !delivery && !codeChange && !research
+    ? buildTaskWork(message)
+    : null;
+  const compactReply = message.role === "assistant"
+    ? buildCompactTaskReply(message, { delivery, codeChange, research, taskWork })
+    : null;
+  const showEvidencePanel =
+    message.role === "assistant"
+    && !hasTaskRun
+    && shouldShowEvidencePanel(message.taskAssessment)
+    && (!delivery || taskAssessmentHasFailures(message.taskAssessment));
+  const hideTextBehindDeliveryCard = message.role === "assistant" && Boolean(delivery);
+  const showOutcomePanel =
+    message.role === "assistant"
+    && hasTaskAssessment
+    && shouldShowTaskOutcomePanel(message.taskAssessment!, message.text);
+  const showRawToolDetails =
+    message.role === "assistant"
+    && hasToolCalls
+    && !hasTaskRun
+    && (!hasTaskAssessment || showOutcomePanel);
 
   const previewText = useMemo(() => {
     if (!isLong || expanded) return null;
-    const slice = message.text.slice(0, PREVIEW_LENGTH);
+    const slice = renderText.slice(0, PREVIEW_LENGTH);
     const lastBreak = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf("。"), slice.lastIndexOf(". "));
     return lastBreak > PREVIEW_LENGTH * 0.6 ? slice.slice(0, lastBreak + 1) : slice;
-  }, [message.text, isLong, expanded]);
+  }, [expanded, isLong, renderText]);
+  const showCollapseToggle = isLong && (!compactReply || rawReplyOpen);
 
   const copyText = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(message.text);
+      await navigator.clipboard.writeText(renderText);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
       // ignore
     }
-  }, [message.text]);
+  }, [renderText]);
 
-  const displayText = expanded || !isLong ? message.text : (previewText ?? message.text);
+  const reportFailure = useCallback(async (source: Extract<FailureFeedbackSource, "bad_answer" | "didnt_act">) => {
+    if (feedbackState?.status === "sending") return;
+    setFeedbackState({ source, status: "sending" });
+    try {
+      await recordFailureFeedback({
+        source,
+        sessionId: activeSessionId,
+        messageId: message.id,
+        userSignal: `${source}_button`,
+        assistantText: message.text,
+      });
+      setFeedbackState({ source, status: "sent" });
+    } catch {
+      setFeedbackState({ source, status: "failed" });
+    }
+  }, [activeSessionId, feedbackState?.status, message.id, message.text]);
+
+  const displayText = expanded || !isLong ? renderText : (previewText ?? renderText);
+
+  const runDeliveryAction = useCallback(async (action: TaskDeliveryAction, item: TaskDelivery) => {
+    if (sending || deliveryActionState?.status === "running") return;
+    setDeliveryActionState({
+      action,
+      status: "running",
+      message: deliveryActionRunningText(action),
+    });
+    try {
+      await sendFollowup(buildDeliveryActionPrompt(item, action));
+      setDeliveryActionState({
+        action,
+        status: "done",
+        message: "结果已返回，见下方最新回复。",
+      });
+    } catch (err) {
+      setDeliveryActionState({
+        action,
+        status: "failed",
+        message: err instanceof Error ? err.message : "动作没有发出。",
+      });
+    }
+  }, [deliveryActionState?.status, sendFollowup, sending]);
 
   return (
-    <article className={`message ${message.role}`}>
+    <article
+      className={`message ${message.role}`}
+      data-message-id={message.id}
+    >
       {/* Meta row */}
       <div className="message-meta">
         <span>{message.role === "user" ? "你" : "冷小北"}</span>
         <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
         {message.role === "assistant" && (
           <>
-            {hasPlan && <PlanBadge plan={message.plan!} />}
-            {hasToolCalls && (
-              <span className="msg-stat">
-                <Zap size={11} />
-                {message.toolCalls!.length} 工具
-              </span>
-            )}
-            {message.iterations != null && message.iterations > 0 && (
-              <span className="msg-stat">
-                <RefreshCw size={11} />
-                {message.iterations} 轮
-              </span>
-            )}
-            {message.elapsedMs != null && (
-              <span className="msg-stat">
-                <ClockMini />
-                {message.elapsedMs < 1000
-                  ? `${message.elapsedMs}ms`
-                  : `${(message.elapsedMs / 1000).toFixed(1)}s`}
-              </span>
-            )}
+            <AssistantMetaBadges
+              message={message}
+              showPlanBadge={showPlanBadge}
+              showTaskKindBadge={showTaskKindBadge}
+              showMetaStats={showMetaStats}
+            />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
               {copied ? <Check size={13} /> : <Copy size={13} />}
             </button>
+            {canRegenerate && (
+              <button
+                className="copy-btn"
+                onClick={() => {
+                  if (sending) return;
+                  void regenerate();
+                }}
+                disabled={sending}
+                title="重试上一条消息"
+                aria-label="重试上一条消息"
+              >
+                <RotateCw size={13} />
+              </button>
+            )}
+            <button
+              className={`copy-btn ${feedbackState?.source === "didnt_act" ? `feedback-${feedbackState.status}` : ""}`}
+              onClick={() => {
+                void reportFailure("didnt_act");
+              }}
+              disabled={feedbackState?.status === "sending"}
+              title={feedbackState?.source === "didnt_act" && feedbackState.status === "sent" ? "已记录" : "标记没动手"}
+              aria-label="标记没动手"
+            >
+              <X size={13} />
+            </button>
+            <button
+              className={`copy-btn ${feedbackState?.source === "bad_answer" ? `feedback-${feedbackState.status}` : ""}`}
+              onClick={() => {
+                void reportFailure("bad_answer");
+              }}
+              disabled={feedbackState?.status === "sending"}
+              title={feedbackState?.source === "bad_answer" && feedbackState.status === "sent" ? "已记录" : "标记答非所问"}
+              aria-label="标记答非所问"
+            >
+              <AlertTriangle size={13} />
+            </button>
           </>
+        )}
+        {canEdit && message.role === "user" && !editing && (
+          <button
+            className="copy-btn"
+            onClick={() => {
+              if (sending) return;
+              setDraft(message.text);
+              setEditing(true);
+            }}
+            disabled={sending}
+            title="编辑并重发"
+            aria-label="编辑并重发"
+          >
+            <Pencil size={13} />
+          </button>
         )}
       </div>
 
-      {/* Tool calls — OpenClaw-style collapsible cards */}
-      {hasToolCalls && (
-        <div className="tool-calls-strip">
-          {message.toolCalls!.map((tc, i) => (
-            <ToolCallCard key={`${tc.name}-${i}`} call={tc} />
-          ))}
-        </div>
+      {compactReply && (
+        <TaskBrief
+          title={compactReply.title}
+          detail={compactReply.detail}
+          tone={compactReply.tone}
+          rawOpen={rawReplyOpen}
+          hasRaw={Boolean(message.text.trim())}
+          onToggleRaw={() => setRawReplyOpen((value) => !value)}
+        />
       )}
 
       {/* Text body */}
-      <div className="message-body">
-        {message.role === "assistant" ? (
-          <MarkdownText text={displayText} />
-        ) : (
-          <p>{displayText}</p>
-        )}
-      </div>
+      {!hideTextBehindDeliveryCard && (!compactReply || rawReplyOpen || message.role === "user") && (
+        <div className={`message-body ${compactReply ? "task-raw-reply" : ""}`}>
+          {message.role === "assistant" ? (
+            <MarkdownText text={displayText} />
+          ) : editing ? (
+          <textarea
+            autoFocus
+            value={draft}
+            disabled={sending}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => {
+              const trimmed = draft.trim();
+              if (!trimmed) {
+                setEditing(false);
+                setDraft(message.text);
+                return;
+              }
+              if (trimmed === message.text) {
+                setEditing(false);
+                return;
+              }
+              setEditing(false);
+              void editUserAndResend(message.id, trimmed);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                const trimmed = draft.trim();
+                if (!trimmed || trimmed === message.text) {
+                  setEditing(false);
+                  setDraft(message.text);
+                  return;
+                }
+                setEditing(false);
+                void editUserAndResend(message.id, trimmed);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setDraft(message.text);
+                setEditing(false);
+              }
+            }}
+            style={{
+              width: "100%",
+              minHeight: 60,
+              maxHeight: 240,
+              padding: "6px 8px",
+              fontFamily: "inherit",
+              fontSize: 14,
+              lineHeight: 1.5,
+              background: "var(--c-bg)",
+              color: "var(--c-text)",
+              border: "1px solid var(--c-accent)",
+              borderRadius: 4,
+              resize: "vertical",
+            }}
+          />
+          ) : (
+            <p>{displayText}</p>
+          )}
+        </div>
+      )}
+
+      {delivery && (
+        <TaskDeliveryCard
+          delivery={delivery}
+          disabled={sending || deliveryActionState?.status === "running"}
+          actionState={deliveryActionState}
+          onAction={(action) => {
+            void runDeliveryAction(action, delivery);
+          }}
+        />
+      )}
+      {codeChange && <TaskCodeChangeCard change={codeChange} />}
+      {research && <TaskResearchCard research={research} />}
+      {taskWork && <TaskWorkCard work={taskWork} />}
+
+      {showOutcomePanel && (
+        <TaskOutcomePanel
+          assessment={message.taskAssessment!}
+          messageText={message.text}
+          contract={message.taskContract}
+          canRetry={canRegenerate}
+          retryDisabled={sending}
+          onRetry={() => {
+            if (sending) return;
+            void regenerate();
+          }}
+          onSplitSmall={() => {
+            if (sending) return;
+            void sendFollowup(buildSplitSmallPrompt(message));
+          }}
+          onVerify={() => {
+            if (sending) return;
+            void sendFollowup(buildVerifyPrompt(message));
+          }}
+        />
+      )}
+
+      {showEvidencePanel && (
+        <TaskEvidencePanel assessment={message.taskAssessment!} intent={message.plan?.intent} />
+      )}
+
+      {showRawToolDetails && <InternalExecutionDetails toolCalls={message.toolCalls!} />}
 
       {/* Expand/collapse */}
-      {isLong && (
+      {showCollapseToggle && (
         <button
           className="collapse-toggle"
           onClick={() => setExpanded((v) => !v)}
@@ -113,45 +425,121 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         </button>
       )}
 
-      {/* Trace link */}
-      {message.role === "assistant" && message.runId && (
-        <button
-          className="trace-link"
-          onClick={() => {
-            // Switch to trace tab and select this run
-            const event = new CustomEvent("lengxiaobei:show-trace", { detail: { runId: message.runId } });
-            window.dispatchEvent(event);
-          }}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 4,
-            background: "none", border: "1px solid var(--c-border)", borderRadius: 4,
-            padding: "2px 8px", fontSize: 11, color: "var(--c-text-muted)",
-            cursor: "pointer", marginTop: 4,
-          }}
-          title="查看完整执行轨迹"
-        >
-          <Route size={11} />
-          查看轨迹
-        </button>
-      )}
     </article>
   );
 }
 
-function PlanBadge({ plan }: { plan: NonNullable<ChatMessage["plan"]> }) {
-  return (
-    <span className="plan-badge" title={plan.reason}>
-      <Brain size={11} />
-      {plan.intent === "agent_loop" ? "自主执行" : plan.intent}
-    </span>
-  );
+function buildCompactTaskReply(
+  message: ChatMessage,
+  cards: {
+    delivery: TaskDelivery | null;
+    codeChange: TaskCodeChange | null;
+    research: TaskResearch | null;
+    taskWork: TaskWork | null;
+  },
+): CompactTaskReply | null {
+  if (cards.delivery) {
+    return null;
+  }
+  if (message.taskRun?.presentation) {
+    return {
+      title: message.taskRun.presentation.headline,
+      detail: message.taskRun.presentation.detail,
+      tone: presentationTone(message.taskRun.presentation.tone),
+    };
+  }
+  if (cards.codeChange) {
+    return {
+      title: cards.codeChange.headline,
+      detail: cards.codeChange.detail,
+      tone: cards.codeChange.tone,
+    };
+  }
+  if (cards.taskWork) {
+    return {
+      title: cards.taskWork.headline,
+      detail: cards.taskWork.detail,
+      tone: cards.taskWork.tone,
+    };
+  }
+  if (cards.research?.tone === "browser") {
+    return {
+      title: cards.research.headline,
+      detail: cards.research.detail,
+      tone: cards.research.verified ? "ok" : "warn",
+    };
+  }
+  if (message.taskAssessment && shouldShowTaskOutcomePanel(message.taskAssessment, message.text)) {
+    const status = normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text);
+    const failures = uniqueStrings(message.taskAssessment.evidence?.failures ?? []);
+    return {
+      title: taskOutcomeTitle(status),
+      detail: humanOutcomeReason(message.taskAssessment.reason, status, failures),
+      tone: taskOutcomeTone(status),
+    };
+  }
+  return null;
 }
 
-function ClockMini() {
+function isCompactTaskReply(intent?: string): boolean {
+  return intent === "fast_research"
+    || intent === "project_check"
+    || intent === "local_html_artifact"
+    || intent === "local_markdown_artifact"
+    || intent === "code_engineer_task"
+    || intent === "split_small_task"
+    || intent === "verify_previous_task"
+    || intent === "open_recent_artifact"
+    || intent === "install_recent_artifact"
+    || intent === "remove_recent_artifact";
+}
+
+// ── Queued message row ────────────────────────────────────────────
+// A dimmed placeholder showing a message the user sent while another
+// stream is in flight (Hermes-style "queue" mode).  Shows position
+// in queue + a small × to cancel.  When the stream completes, the
+// queue drains and the head pops — a normal user message + draft
+// pair replaces this row via the regular send() flow.
+
+function QueuedRow({
+  queueId,
+  text,
+  position,
+  total,
+  onCancel,
+}: {
+  queueId: string;
+  text: string;
+  position: number;
+  total: number;
+  onCancel: () => void;
+}) {
   return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
+    <article
+      className="message user queued"
+      data-queue-id={queueId}
+      style={{ opacity: 0.55 }}
+    >
+      <div className="message-meta">
+        <span>你</span>
+        <time>
+          <Clock size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
+          排队中 {position}/{total}
+        </time>
+        <button
+          type="button"
+          className="copy-btn"
+          onClick={onCancel}
+          title="从队列移除"
+          aria-label="从队列移除"
+          style={{ marginLeft: "auto" }}
+        >
+          <X size={13} />
+        </button>
+      </div>
+      <div className="message-body">
+        <p>{text}</p>
+      </div>
+    </article>
   );
 }

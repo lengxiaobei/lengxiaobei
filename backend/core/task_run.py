@@ -1,0 +1,614 @@
+"""User-facing task run model for the execution kernel.
+
+This module is the boundary between internal agent machinery and the
+product UI.  Internal concepts such as trace IDs, raw tool payloads, and
+microtask IDs may be stored on ``internal`` for debugging, but the normal
+frontend contract should consume ``to_public_dict()``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, is_dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+
+TaskRunStatus = Literal[
+    "planned",
+    "running",
+    "completed",
+    "completed_unverified",
+    "blocked",
+    "failed",
+    "cancelled",
+]
+
+
+@dataclass(frozen=True)
+class TaskArtifact:
+    """A concrete user-visible result produced by a task."""
+
+    path: str
+    kind: str = "file"
+    label: str = ""
+    actions: list[str] = field(default_factory=list)
+    preview_path: str = ""
+
+
+@dataclass(frozen=True)
+class TaskVerification:
+    """Verification evidence for a task result."""
+
+    status: str
+    summary: str
+    checks: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class TaskFailure:
+    """Failure explanation that can later become a FailureEvent."""
+
+    layer: str
+    category: str
+    summary: str
+    next_step: str = ""
+    evidence: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class TaskPresentation:
+    """Frontend-ready wording derived from a TaskRun.
+
+    This is intentionally plain-language.  It lets the normal UI render what
+    happened without decoding raw evidence keys, tool payloads, or debug-only
+    concepts.
+    """
+
+    tone: str
+    headline: str
+    detail: str
+    status_label: str
+    progress_label: str
+    evidence_summary: list[str] = field(default_factory=list)
+    artifact_summary: list[str] = field(default_factory=list)
+    primary_action: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class TaskRun:
+    """Canonical product-facing result for one execution attempt."""
+
+    id: str
+    objective: str
+    kind: str
+    status: TaskRunStatus = "planned"
+    session_id: str = ""
+    plan: list[str] = field(default_factory=list)
+    actions: list[dict[str, Any]] = field(default_factory=list)
+    evidence: dict[str, list[str]] = field(default_factory=dict)
+    artifacts: list[TaskArtifact] = field(default_factory=list)
+    verification: TaskVerification | None = None
+    failure: TaskFailure | None = None
+    next_actions: list[dict[str, str]] = field(default_factory=list)
+    user_result: str = ""
+    internal: dict[str, Any] = field(default_factory=dict)
+
+    def to_public_dict(self) -> dict[str, Any]:
+        """Return the contract ordinary frontend code should render."""
+        return {
+            "id": self.id,
+            "session_id": self.session_id,
+            "objective": self.objective,
+            "kind": self.kind,
+            "status": self.status,
+            "plan": list(self.plan),
+            "actions": [_serialize(item) for item in self.actions],
+            "evidence": {key: list(values) for key, values in self.evidence.items()},
+            "artifacts": [_serialize(item) for item in self.artifacts],
+            "verification": _serialize(self.verification),
+            "failure": _serialize(self.failure),
+            "next_actions": [_serialize(item) for item in self.next_actions],
+            "user_result": self.user_result,
+            "presentation": _serialize(task_presentation(self)),
+        }
+
+    def to_debug_dict(self) -> dict[str, Any]:
+        """Return the public contract plus internal debug-only fields."""
+        data = self.to_public_dict()
+        data["internal"] = _serialize(self.internal)
+        return data
+
+
+def task_run_from_assessment(
+    *,
+    run_id: str,
+    session_id: str | None,
+    objective: str,
+    kind: str,
+    plan_steps: list[str],
+    assessment: Any,
+    user_result: str,
+    plan_intent: str = "",
+    plan_args: dict[str, Any] | None = None,
+    internal: dict[str, Any] | None = None,
+) -> TaskRun:
+    """Build the frontend-safe task result from evidence-based assessment.
+
+    ``TaskAssessment`` is still useful for debugging, but it exposes raw
+    evidence categories.  ``TaskRun`` is the product contract: what was
+    attempted, what result exists, how it was checked, and what the user can
+    do next.
+    """
+
+    evidence = _evidence_dict(_field(assessment, "evidence", {}))
+    status_raw = str(_field(assessment, "status", "") or "").strip()
+    productive = bool(_field(assessment, "productive", False))
+    failures = evidence.get("failures", [])
+    verification_checks = evidence.get("verification", [])
+    artifacts = _task_artifacts(evidence)
+    run_status = _task_run_status(status_raw, productive)
+    run_kind = _task_run_kind(plan_intent, kind)
+    verification = _task_verification(
+        status_raw=status_raw,
+        run_status=run_status,
+        assessment_reason=str(_field(assessment, "reason", "") or ""),
+        checks=verification_checks,
+        failures=failures,
+    )
+    failure = _task_failure(
+        status_raw=status_raw,
+        run_status=run_status,
+        assessment_reason=str(_field(assessment, "reason", "") or ""),
+        failures=failures,
+        checks=verification_checks,
+    )
+    args = plan_args or {}
+    merged_internal = {
+        "plan_intent": plan_intent,
+        "plan_args": _serialize(args),
+        **(internal or {}),
+    }
+
+    return TaskRun(
+        id=run_id,
+        session_id=session_id or "",
+        objective=objective,
+        kind=run_kind,
+        status=run_status,
+        plan=[step for step in plan_steps if str(step or "").strip()],
+        actions=_task_actions(evidence),
+        evidence=evidence,
+        artifacts=artifacts,
+        verification=verification,
+        failure=failure,
+        next_actions=_task_next_actions(
+            artifacts=artifacts,
+            status=run_status,
+            failures=failures,
+            verification_checks=verification_checks,
+        ),
+        user_result=user_result,
+        internal=merged_internal,
+    )
+
+
+def task_presentation(run: TaskRun) -> TaskPresentation:
+    """Create the user-facing presentation model for a TaskRun."""
+    tone = _presentation_tone(run.status, run.verification, run.failure)
+    headline = _presentation_headline(run, tone)
+    detail = _presentation_detail(run)
+    evidence_summary = _presentation_evidence(run)
+    artifact_summary = _presentation_artifacts(run.artifacts)
+    primary_action = _presentation_primary_action(run)
+    return TaskPresentation(
+        tone=tone,
+        headline=headline,
+        detail=detail,
+        status_label=_status_label(run.status, run.verification),
+        progress_label=_progress_label(run.status),
+        evidence_summary=evidence_summary,
+        artifact_summary=artifact_summary,
+        primary_action=primary_action,
+    )
+
+
+def _serialize(value: Any) -> Any:
+    if value is None:
+        return None
+    if is_dataclass(value):
+        return {key: _serialize(item) for key, item in asdict(value).items()}
+    if isinstance(value, dict):
+        return {str(key): _serialize(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_serialize(item) for item in value]
+    return value
+
+
+def _field(value: Any, key: str, default: Any = None) -> Any:
+    if isinstance(value, dict):
+        return value.get(key, default)
+    return getattr(value, key, default)
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return _dedupe(str(item).strip() for item in value if str(item or "").strip())
+
+
+def _evidence_dict(value: Any) -> dict[str, list[str]]:
+    keys = (
+        "tools_used",
+        "files_read",
+        "files_changed",
+        "commands_run",
+        "web_queries",
+        "browser_actions",
+        "artifacts",
+        "verification",
+        "failures",
+    )
+    return {key: _string_list(_field(value, key, [])) for key in keys}
+
+
+def _task_run_status(status: str, productive: bool) -> TaskRunStatus:
+    if status in {"completed", "completed_unverified", "blocked", "failed", "cancelled"}:
+        return status  # type: ignore[return-value]
+    if status in {"stalled", "incomplete"}:
+        return "blocked" if status == "stalled" else "failed"
+    if productive:
+        return "completed"
+    return "blocked"
+
+
+def _task_run_kind(plan_intent: str, contract_kind: str) -> str:
+    if plan_intent in {
+        "local_html_artifact",
+        "local_markdown_artifact",
+        "open_recent_artifact",
+        "install_recent_artifact",
+        "remove_recent_artifact",
+    }:
+        return "local_artifact"
+    if plan_intent in {"code_engineer_task", "split_small_task", "verify_previous_task"}:
+        return "code_work"
+    if plan_intent in {"fast_research", "browser_action"}:
+        return "research"
+    return contract_kind or "local_work"
+
+
+def _task_actions(evidence: dict[str, list[str]]) -> list[dict[str, Any]]:
+    actions: list[dict[str, Any]] = []
+    if evidence["files_read"]:
+        actions.append({"label": f"读取 {len(evidence['files_read'])} 个文件", "status": "done"})
+    if evidence["files_changed"]:
+        actions.append({"label": f"处理 {len(evidence['files_changed'])} 个文件", "status": "done"})
+    if evidence["commands_run"]:
+        actions.append({"label": f"运行 {len(evidence['commands_run'])} 项本地检查", "status": "done"})
+    if evidence["web_queries"]:
+        actions.append({"label": f"查阅 {len(evidence['web_queries'])} 个来源", "status": "done"})
+    if evidence["browser_actions"]:
+        actions.append({"label": f"完成 {len(evidence['browser_actions'])} 次浏览器操作", "status": "done"})
+    if evidence["failures"]:
+        actions.append({"label": f"发现 {len(evidence['failures'])} 个问题", "status": "failed"})
+    return actions
+
+
+def _task_artifacts(evidence: dict[str, list[str]]) -> list[TaskArtifact]:
+    paths = _dedupe([*evidence["artifacts"], *evidence["files_changed"]])
+    preview_path = next((path for path in paths if _artifact_kind(path) == "image"), "")
+    artifacts: list[TaskArtifact] = []
+    for path in paths:
+        kind = _artifact_kind(path)
+        actions = _artifact_actions(kind)
+        artifacts.append(
+            TaskArtifact(
+                path=path,
+                kind=kind,
+                label=_artifact_label(kind, path),
+                actions=actions,
+                preview_path=preview_path if preview_path and path != preview_path and kind != "image" else "",
+            )
+        )
+    return artifacts
+
+
+def _artifact_kind(path: str) -> str:
+    lower = path.lower()
+    if lower.endswith((".html", ".htm")):
+        return "html"
+    if lower.endswith((".md", ".markdown")):
+        return "markdown"
+    if lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
+        return "image"
+    normalized = lower.replace("\\", "/")
+    if normalized.endswith(".command") or normalized.endswith(".app") or ".app/" in normalized:
+        return "launcher"
+    return "file"
+
+
+def _artifact_actions(kind: str) -> list[str]:
+    if kind == "image":
+        return ["preview"]
+    if kind == "html":
+        return ["open", "install", "remove"]
+    if kind in {"markdown", "file", "launcher"}:
+        return ["open", "remove"]
+    return ["open"]
+
+
+def _artifact_label(kind: str, path: str) -> str:
+    labels = {
+        "html": "本地页面",
+        "markdown": "本地文档",
+        "image": "预览截图",
+        "launcher": "桌面入口",
+        "file": "本地文件",
+    }
+    if kind in labels:
+        return labels[kind]
+    return Path(path).name or "本地产物"
+
+
+def _task_verification(
+    *,
+    status_raw: str,
+    run_status: TaskRunStatus,
+    assessment_reason: str,
+    checks: list[str],
+    failures: list[str],
+) -> TaskVerification:
+    if checks and failures:
+        return TaskVerification(
+            status="warning",
+            summary=f"完成 {len(checks)} 项检查，但还有 {len(failures)} 个问题。",
+            checks=checks,
+        )
+    if checks:
+        return TaskVerification(
+            status="passed" if run_status == "completed" else "warning",
+            summary=f"已完成 {len(checks)} 项检查。",
+            checks=checks,
+        )
+    if status_raw == "completed_unverified":
+        return TaskVerification(
+            status="missing",
+            summary="已经有进展，但还没有完成可确认的检查。",
+            checks=[],
+        )
+    if run_status in {"blocked", "failed"}:
+        return TaskVerification(
+            status="failed",
+            summary=assessment_reason or "这轮没有通过完成度检查。",
+            checks=[],
+        )
+    return TaskVerification(
+        status="not_required",
+        summary=assessment_reason or "这轮不需要额外检查。",
+        checks=[],
+    )
+
+
+def _task_failure(
+    *,
+    status_raw: str,
+    run_status: TaskRunStatus,
+    assessment_reason: str,
+    failures: list[str],
+    checks: list[str],
+) -> TaskFailure | None:
+    if run_status not in {"blocked", "failed"} and not failures:
+        return None
+    if failures:
+        return TaskFailure(
+            layer="execution",
+            category="partial_failure" if run_status == "completed" else (status_raw or "failed"),
+            summary=failures[0],
+            next_step="按失败点补一次检查或重试对应动作。",
+            evidence=failures,
+        )
+    layer = "verification" if not checks else "execution"
+    return TaskFailure(
+        layer=layer,
+        category=status_raw or run_status,
+        summary=assessment_reason or "这轮没有形成可确认的结果。",
+        next_step="把目标拆成更小一步，重新执行并留下验证证据。",
+        evidence=[],
+    )
+
+
+def _task_next_actions(
+    *,
+    artifacts: list[TaskArtifact],
+    status: TaskRunStatus,
+    failures: list[str],
+    verification_checks: list[str],
+) -> list[dict[str, str]]:
+    primary = next((item for item in artifacts if item.kind not in {"image", "launcher"}), None)
+    launcher = next((item for item in artifacts if item.kind == "launcher"), None)
+    image = next((item for item in artifacts if item.kind == "image"), None)
+    actions: list[dict[str, str]] = []
+    if primary:
+        actions.append({"id": "open", "label": "打开", "path": primary.path})
+    elif launcher:
+        actions.append({"id": "open", "label": "打开", "path": launcher.path})
+    if image:
+        actions.append({"id": "preview", "label": "看预览", "path": image.path})
+    if primary and primary.kind == "html":
+        actions.append({"id": "install", "label": "装到桌面", "path": primary.path})
+    if primary or launcher:
+        actions.append({"id": "remove", "label": "删除", "path": (primary or launcher).path})
+    if status != "completed" or failures or not verification_checks:
+        actions.append({"id": "verify", "label": "补检查"})
+    return _dedupe_actions(actions)
+
+
+def _dedupe(items: Any) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        text = str(item or "").strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        out.append(text)
+    return out
+
+
+def _dedupe_actions(actions: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, str]] = []
+    for action in actions:
+        key = (action.get("id", ""), action.get("path", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(action)
+    return out
+
+
+def _presentation_tone(
+    status: TaskRunStatus,
+    verification: TaskVerification | None,
+    failure: TaskFailure | None,
+) -> str:
+    if status in {"blocked", "failed", "cancelled"}:
+        return "error"
+    if failure or status == "completed_unverified":
+        return "warn"
+    if status == "completed" and verification and verification.status == "passed":
+        return "ok"
+    if status == "completed" and (not verification or verification.status in {"not_required", "passed"}):
+        return "ok"
+    return "warn"
+
+
+def _presentation_headline(run: TaskRun, tone: str) -> str:
+    if run.kind == "local_artifact":
+        label = _primary_artifact_label(run.artifacts)
+        if tone == "ok":
+            return f"{label}已完成"
+        if tone == "warn":
+            return f"{label}已生成，待确认"
+        return f"{label}没完成"
+    if run.kind == "code_work":
+        if tone == "ok":
+            return "代码任务已处理"
+        if tone == "warn":
+            return "代码任务待确认"
+        return "代码任务没跑通"
+    if run.kind == "research":
+        if tone == "ok":
+            return "资料已查到"
+        if tone == "warn":
+            return "资料结果待确认"
+        return "资料任务没跑通"
+    if tone == "ok":
+        return "这轮已经动手处理"
+    if tone == "warn":
+        return "这轮已执行，但还没闭环"
+    return "这轮没跑通"
+
+
+def _presentation_detail(run: TaskRun) -> str:
+    if run.failure:
+        return run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。"
+    if run.verification:
+        return run.verification.summary
+    if run.user_result:
+        return run.user_result[:120]
+    return run.objective or "任务已有结果。"
+
+
+def _presentation_evidence(run: TaskRun) -> list[str]:
+    evidence = run.evidence or {}
+    lines = [
+        _count_line(evidence.get("files_changed"), "处理", "个文件"),
+        _count_line(evidence.get("files_read"), "读取", "个文件"),
+        _count_line(evidence.get("commands_run"), "运行", "项本地检查"),
+        _count_line(evidence.get("web_queries"), "查阅", "个来源"),
+        _count_line(evidence.get("browser_actions"), "完成", "次浏览器动作"),
+        _count_line(evidence.get("verification"), "完成", "项验证"),
+        _count_line(evidence.get("failures"), "发现", "个问题"),
+    ]
+    action_lines = [
+        str(item.get("label") or "").strip()
+        for item in run.actions
+        if isinstance(item, dict) and str(item.get("label") or "").strip()
+    ]
+    return _dedupe([*action_lines, *(line for line in lines if line)])
+
+
+def _presentation_artifacts(artifacts: list[TaskArtifact]) -> list[str]:
+    lines = []
+    for artifact in artifacts[:4]:
+        name = Path(artifact.path).name or artifact.path
+        label = artifact.label or _artifact_label(artifact.kind, artifact.path)
+        lines.append(f"{label}: {name}")
+    return lines
+
+
+def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
+    actions = run.next_actions
+    needs_verification = (
+        run.status != "completed"
+        or not run.verification
+        or run.verification.status in {"missing", "warning", "failed"}
+    )
+    preferred_order = (
+        ("verify", "preview", "open", "install", "remove")
+        if needs_verification
+        else ("open", "preview", "install", "remove", "verify")
+    )
+    if needs_verification and not any(action.get("id") == "verify" for action in actions):
+        return {"id": "verify", "label": "补检查"}
+    for preferred in preferred_order:
+        for action in actions:
+            if action.get("id") == preferred:
+                return dict(action)
+    return dict(actions[0]) if actions else None
+
+
+def _primary_artifact_label(artifacts: list[TaskArtifact]) -> str:
+    primary = next((item for item in artifacts if item.kind not in {"image", "launcher"}), None)
+    if primary:
+        return primary.label or _artifact_label(primary.kind, primary.path)
+    if artifacts:
+        return artifacts[0].label or _artifact_label(artifacts[0].kind, artifacts[0].path)
+    return "任务"
+
+
+def _status_label(status: TaskRunStatus, verification: TaskVerification | None) -> str:
+    if status == "completed" and verification and verification.status == "passed":
+        return "已完成并检查"
+    if status == "completed":
+        return "已完成"
+    if status == "completed_unverified":
+        return "已执行，待检查"
+    if status == "running":
+        return "正在执行"
+    if status == "planned":
+        return "已规划"
+    if status == "cancelled":
+        return "已取消"
+    if status == "blocked":
+        return "已卡住"
+    return "未完成"
+
+
+def _progress_label(status: TaskRunStatus) -> str:
+    labels: dict[str, str] = {
+        "planned": "准备开始",
+        "running": "正在处理",
+        "completed": "处理完成",
+        "completed_unverified": "等待检查",
+        "blocked": "需要下一步",
+        "failed": "执行失败",
+        "cancelled": "已取消",
+    }
+    return labels.get(status, "处理中")
+
+
+def _count_line(value: Any, prefix: str, suffix: str) -> str:
+    count = len(value) if isinstance(value, list) else 0
+    return f"{prefix} {count} {suffix}" if count else ""

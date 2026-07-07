@@ -3,26 +3,36 @@
 参考来源：
 - OpenClaw：Gateway 统一 HTTP/WebSocket/外部渠道入口，再交给 Commander/Dispatcher。
 - OpenHuman：Gateway 启动时挂载长期记忆树、向量检索、图谱和同步管理器。
-- Hermes：Gateway 挂载 reflector 和 skill_store，形成反思与技能生成闭环。
+- Hermes：Gateway 挂载 reflector 和 SKILL.md playbook library，形成可追踪执行边界。
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
+import os
 import time
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api.routes import autonomy, channels, clarify, conversations, crons, evolution, memory, mcp, llm_router, profile, sessions, skills, system, trace
+from backend.api.routes import conversations, local_actions, memory, llm_router, profile, sessions, system
 from backend.config import get_settings
 from backend.core.runtime_factory import build_runtime
 
 
-def create_app() -> FastAPI:
+def _flag_on(name: str, default: str = "0") -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def create_app(include_internal_apis: bool | None = None) -> FastAPI:
     """Create the canonical ASGI app, following OpenClaw's gateway boundary."""
+    internal_apis_enabled = (
+        _flag_on("ENABLE_INTERNAL_APIS")
+        if include_internal_apis is None
+        else include_internal_apis
+    )
     runtime = build_runtime()
     settings = get_settings()
     app = FastAPI(
@@ -68,17 +78,24 @@ def create_app() -> FastAPI:
     app.include_router(system.router, prefix="/api/system", tags=["system"])
     app.include_router(conversations.router, prefix="/api/conversations", tags=["conversations"])
     app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
-    app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
-    app.include_router(channels.router, prefix="/api/channels", tags=["channels"])
-    app.include_router(evolution.router, prefix="/api/evolution", tags=["evolution"])
-    app.include_router(autonomy.router, prefix="/api/autonomy", tags=["autonomy"])
     app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
     app.include_router(llm_router.router, prefix="/api/llm", tags=["llm-router"])
-    app.include_router(mcp.router, prefix="/api/mcp", tags=["mcp"])
-    app.include_router(trace.router, prefix="/api/trace", tags=["trace"])
-    app.include_router(clarify.router, prefix="/api/clarify", tags=["clarify"])
+    app.include_router(local_actions.router, prefix="/api/local-actions", tags=["local-actions"])
     app.include_router(profile.router, prefix="/api/profile", tags=["profile"])
-    app.include_router(crons.router, prefix="/api/crons", tags=["crons"])
+
+    if internal_apis_enabled:
+        from backend.api.routes import (
+            autonomy_v2,
+            crons,
+            skills,
+            trace,
+        )
+
+        app.include_router(system.internal_router, prefix="/api/system", tags=["system-internal"])
+        app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
+        app.include_router(autonomy_v2.router, prefix="/api/autonomy/v2", tags=["autonomy-v2"])
+        app.include_router(trace.router, prefix="/api/trace", tags=["trace"])
+        app.include_router(crons.router, prefix="/api/crons", tags=["crons"])
 
     @app.get("/")
     async def root() -> dict[str, Any]:
@@ -94,18 +111,32 @@ def create_app() -> FastAPI:
 
     @app.get("/api")
     async def api_index() -> dict[str, Any]:
+        routes = [
+            "/api/health",
+            "/api/system/status",
+            "/api/conversations",
+            "/api/memory",
+            "/api/sessions",
+            "/api/llm",
+            "/api/local-actions",
+            "/api/profile",
+        ]
+        if internal_apis_enabled:
+            routes.extend([
+                "/api/skills",
+                "/api/system/events",
+                "/api/system/capabilities",
+                "/api/system/execution-monitor",
+                "/api/system/tools/{name}",
+                "/api/system/scheduler",
+                "/api/autonomy/v2",
+                "/api/trace",
+                "/api/crons",
+            ])
         return {
             "status": "ok",
-            "routes": [
-                "/api/health",
-                "/api/system/status",
-                "/api/conversations",
-                "/api/memory",
-                "/api/skills",
-                "/api/channels",
-                "/api/evolution",
-                "/api/autonomy",
-            ],
+            "internal_apis_enabled": internal_apis_enabled,
+            "routes": routes,
         }
 
     @app.get("/api/status")
@@ -123,22 +154,23 @@ def create_app() -> FastAPI:
             "status": "healthy",
             "service": "lengxiaobei-youragent-gateway",
             "uptime_seconds": round(time.time() - runtime.started_at, 3),
-            "components": {"gateway": "OpenClaw-inspired", "memory": "OpenHuman-inspired", "evolution": "Hermes-inspired"},
+            "components": {"gateway": "OpenClaw-inspired", "memory": "OpenHuman-inspired", "reflection": "Hermes-inspired"},
         }
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:
         """WebSocket channel,参考 OpenClaw 多渠道接入。"""
-        await ws.accept()
-        await ws.send_json({"type": "system.connected", "payload": {"status": "connected"}})
-        # Push initial system status so the frontend doesn't need to poll
         try:
+            await ws.accept()
+            await ws.send_json({"type": "system.connected", "payload": {"status": "connected"}})
+            # Push initial system status so the frontend doesn't need to poll.
+            # Browser reloads can disconnect between accept() and the first send;
+            # keep that in the normal WebSocketDisconnect path instead of logging
+            # a noisy ASGI exception.
             from backend.api.routes.system import _build_status
             status = await _build_status(runtime)
             await ws.send_json({"type": "system.status", "payload": status})
-        except Exception as exc:
-            runtime.logger.warning("Failed to push initial system status over WebSocket: %s", exc, exc_info=True)
-        try:
+
             while True:
                 raw = await ws.receive_text()
                 try:
@@ -160,7 +192,6 @@ def create_app() -> FastAPI:
                 result = await runtime.commander.handle_message(text, channel="websocket")
                 reply_text = result.get("text", "")
                 tool_calls = result.get("tool_calls") or []
-                recall = result.get("recall") or []
                 await ws.send_json(
                     {
                         "type": "chat.response",

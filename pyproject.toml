@@ -55,6 +55,7 @@ include = ["backend*"]
 testpaths = ["backend/tests"]
 python_files = ["test_*.py", "*_test.py"]
 addopts = "-q --tb=short"
+cache_dir = "data/pytest_cache"
 
 [tool.ruff]
 line-length = 100

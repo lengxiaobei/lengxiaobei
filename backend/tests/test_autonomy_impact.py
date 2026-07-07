@@ -1,15 +1,11 @@
-"""Autonomy impact tracking + stall detection tests.
+"""Impact tracking + stall detection tests.
 
-The autonomy engine used to count "files_changed" without checking
-whether those changes were self-referential reports or real product
-work.  These tests pin down the new impact classification and
-auto-pause behavior.
+The old autonomy loop is gone, but the impact classifier remains useful for
+FailureEvent/MicroTask reporting: self-referential reports must not count as
+real product work.
 """
 
 from __future__ import annotations
-
-import asyncio
-from pathlib import Path
 
 from backend.autonomy.impact import (
     build_impact_report,
@@ -17,13 +13,6 @@ from backend.autonomy.impact import (
     goal_status_summary,
     is_goal_stalled,
 )
-from backend.autonomy.loop import AutonomyEngine
-from backend.core.dispatcher import Dispatcher
-from backend.evolution.skill_store import SkillStore
-from backend.memory.sqlite_backend import SQLiteBackend
-from backend.memory.tree import MemoryTree
-from backend.tools.registry import ToolRegistry
-from backend.utils.logger import get_logger
 
 
 # ── classify_change ───────────────────────────────────────────────
@@ -51,7 +40,7 @@ def test_classify_bug_fixes_in_product_code():
 def test_classify_autonomy_subsystem_changes():
     # Files in backend/autonomy/ are still considered "feature" — they
     # could be real new capability classes, not just stubs.
-    assert classify_change("backend/autonomy/loop.py") == "feature"
+    assert classify_change("backend/autonomy/task_runner.py") == "feature"
 
 
 def test_classify_dependency_manifests():
@@ -77,7 +66,7 @@ def test_impact_report_counts_categories():
         "frontend/src/pages/Foo.tsx",
         "README.md",
         "requirements.txt",
-        "backend/autonomy/loop.py",
+        "backend/autonomy/task_runner.py",
     ]
     report = build_impact_report(files)
     assert report.by_category["self_ref"] == 2
@@ -203,66 +192,3 @@ def test_goal_status_summary_stalled_true():
     assert s["stalled"] is True
     assert s["productive_ticks"] == 0
     assert s["real_code_changes"] == 0
-
-
-# ── Integration with the engine ──────────────────────────────────
-
-
-class FakeLearner:
-    async def learn(self, reference: str, limit: int = 2):
-        return [{"reference": reference, "url": "x", "title": "y", "summary": "z", "ok": True}]
-
-
-class FakeExecutor:
-    def __init__(self, root: Path):
-        self.root = root
-
-    async def run_checks(self, include_expensive: bool = False):
-        return {"ok": True, "checks": [], "expensive": include_expensive}
-
-    async def write_roadmap(self, content: str):
-        return {"ok": True, "result": {"path": "x"}}
-
-    async def append_changelog(self, content: str):
-        return {"ok": True, "result": {"bytes": len(content)}}
-
-
-async def _make_engine(tmp_path: Path) -> AutonomyEngine:
-    sqlite = SQLiteBackend(tmp_path / "agent.db")
-    memory = MemoryTree(sqlite)
-    skills = SkillStore(tmp_path / "skills", sqlite=sqlite)
-    tools = ToolRegistry(tmp_path, memory=memory, skill_store=skills)
-    dispatcher = Dispatcher(tools, get_logger("test"), sqlite=sqlite)
-    engine = AutonomyEngine(
-        data_dir=tmp_path / "data",
-        memory=memory,
-        dispatcher=dispatcher,
-        skill_store=skills,
-        logger=get_logger("test"),
-    )
-    engine.learner = FakeLearner()
-    engine.executor = FakeExecutor(tmp_path)
-    return engine
-
-
-def test_tick_records_impact_on_evidence(tmp_path: Path):
-    engine = asyncio.run(_make_engine(tmp_path))
-    result = asyncio.run(engine.tick("test"))
-    assert "impact" in result
-    assert "productive" in result["impact"]
-    assert "by_category" in result["impact"]
-
-
-def test_status_exposes_impact_per_goal(tmp_path: Path):
-    engine = asyncio.run(_make_engine(tmp_path))
-    asyncio.run(engine.tick("test"))
-    status = engine.status()
-    assert "goals" in status
-    for g in status["goals"]:
-        assert "impact_summary" in g
-        s = g["impact_summary"]
-        assert "productive_ticks" in s
-        assert "tests_added_total" in s
-        assert "real_code_changes" in s
-        assert "self_ref_changes" in s
-        assert "stalled" in s

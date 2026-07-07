@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { apiJson, streamSse, SseError, ApiError } from "../api/client";
+import { recordFailureFeedback } from "../api/failureFeedback";
 
 export type ToolCall = {
   name: string;
@@ -16,13 +17,103 @@ export type StreamingTool = {
   result_preview?: string;
 };
 
+export type TaskContract = {
+  objective: string;
+  kind: string;
+  capabilities: string[];
+  requires_tools: boolean;
+  artifact_expected: boolean;
+  verification_required: boolean;
+  browser_expected: boolean;
+  acceptance_checks: string[];
+  preferred_tools: string[];
+  reason: string;
+};
+
+export type TaskEvidence = {
+  tools_used: string[];
+  files_read: string[];
+  files_changed: string[];
+  commands_run: string[];
+  web_queries: string[];
+  browser_actions: string[];
+  artifacts: string[];
+  verification: string[];
+  failures: string[];
+};
+
+export type TaskAssessment = {
+  status: string;
+  productive: boolean;
+  reason: string;
+  evidence: TaskEvidence;
+};
+
+export type TaskRunArtifact = {
+  path: string;
+  kind: string;
+  label: string;
+  actions: string[];
+  preview_path: string;
+};
+
+export type TaskRun = {
+  id: string;
+  session_id: string;
+  objective: string;
+  kind: string;
+  status: string;
+  plan: string[];
+  actions: Array<Record<string, unknown>>;
+  evidence: Record<string, string[]>;
+  artifacts: TaskRunArtifact[];
+  verification: {
+    status: string;
+    summary: string;
+    checks: string[];
+  } | null;
+  failure: {
+    layer: string;
+    category: string;
+    summary: string;
+    next_step: string;
+    evidence: string[];
+  } | null;
+  next_actions: Array<Record<string, string>>;
+  user_result: string;
+  presentation?: {
+    tone: string;
+    headline: string;
+    detail: string;
+    status_label: string;
+    progress_label: string;
+    evidence_summary: string[];
+    artifact_summary: string[];
+    primary_action: Record<string, string> | null;
+  };
+};
+
 /** Progressive state attached to a message while a turn is still streaming. */
 export type StreamingState = {
   phase?: string;
+  /** Coarse task progress emitted by bounded/direct task paths. */
+  progress?: {
+    stage?: string;
+    status?: string;
+    intent?: string;
+    label?: string;
+    detail?: string;
+  };
   /** Latest round counter from `turn.iteration`. */
   iteration?: number;
   /** SKILL.md playbooks the backend matched for this turn. */
   skillHits?: string[];
+  /** Inferred execution contract for this turn. */
+  taskContract?: TaskContract;
+  /** Evidence-based task outcome, if emitted before final done. */
+  taskAssessment?: TaskAssessment;
+  /** Product-facing task result, emitted once the turn has a verified outcome. */
+  taskRun?: TaskRun;
   /** Tools executed so far, in arrival order. */
   tools: StreamingTool[];
 };
@@ -39,6 +130,12 @@ export type ChatMessage = {
     args: Record<string, unknown>;
     reason: string;
   };
+  /** Generalized execution contract inferred by the backend. */
+  taskContract?: TaskContract;
+  /** Evidence-based outcome assessment from actual tool observations. */
+  taskAssessment?: TaskAssessment;
+  /** User-facing task result; ordinary UI should prefer this over debug fields. */
+  taskRun?: TaskRun;
   /** Tool calls the agent made (from agent loop). */
   toolCalls?: ToolCall[];
   iterations?: number;
@@ -81,12 +178,8 @@ type ChatStore = {
   //                 message to the per-session queue, drain in order on done.
   //   "interrupt"  — abort the in-flight stream and start the new one
   //                 immediately (the old behaviour).
-  //   "steer"     — keep the in-flight stream running AND inject the new
-  //                 message into its context.  Not implemented yet; the
-  //                 UI shows it as a planned option so the contract is
-  //                 already understood.
-  busyInputMode: "queue" | "interrupt" | "steer";
-  setBusyInputMode: (mode: "queue" | "interrupt" | "steer") => void;
+  busyInputMode: "queue" | "interrupt";
+  setBusyInputMode: (mode: "queue" | "interrupt") => void;
   // Per-session FIFO queue of messages waiting to be sent.  Keyed by
   // session id so switching sessions mid-stream doesn't interleave
   // messages from two contexts.
@@ -141,6 +234,9 @@ type ConversationResponse = {
   result: {
     text: string;
     plan?: ChatMessage["plan"];
+    task_contract?: TaskContract;
+    task_assessment?: TaskAssessment;
+    task_run?: TaskRun;
     tool_calls?: ToolCall[];
     iterations?: number;
     elapsed_ms?: number;
@@ -158,13 +254,14 @@ let activeAbortDraftId: string | null = null;
 
 // ── Persistence ─────────────────────────────────────────────────
 const STORAGE_KEY = "lengxiaobei-chat-messages";
+const STORAGE_SESSION_KEY = "lengxiaobei-chat-session-id";
 const BUSY_MODE_KEY = "lengxiaobei-busy-input-mode";
 const MAX_PERSISTED = 100;
 
-function loadBusyInputMode(): "queue" | "interrupt" | "steer" {
+function loadBusyInputMode(): "queue" | "interrupt" {
   try {
     const raw = localStorage.getItem(BUSY_MODE_KEY);
-    if (raw === "queue" || raw === "interrupt" || raw === "steer") return raw;
+    if (raw === "queue" || raw === "interrupt") return raw;
   } catch {
     // ignore
   }
@@ -173,7 +270,7 @@ function loadBusyInputMode(): "queue" | "interrupt" | "steer" {
   return "queue";
 }
 
-function saveBusyInputMode(mode: "queue" | "interrupt" | "steer") {
+function saveBusyInputMode(mode: "queue" | "interrupt") {
   try {
     localStorage.setItem(BUSY_MODE_KEY, mode);
   } catch {
@@ -186,7 +283,7 @@ function loadMessages(): ChatMessage[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(-MAX_PERSISTED) : [];
+    return Array.isArray(parsed) ? parsed.slice(-MAX_PERSISTED).map(normalizeLoadedMessage) : [];
   } catch {
     return [];
   }
@@ -198,6 +295,146 @@ function saveMessages(messages: ChatMessage[]) {
   } catch {
     // quota exceeded or private browsing — silently skip
   }
+}
+
+function loadSavedMessagesSessionId(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_SESSION_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMessagesForSession(messages: ChatMessage[], sessionId: string | null | undefined) {
+  saveMessages(messages);
+  try {
+    if (sessionId) localStorage.setItem(STORAGE_SESSION_KEY, sessionId);
+    else localStorage.removeItem(STORAGE_SESSION_KEY);
+  } catch {
+    // quota / private mode — message persistence is best effort.
+  }
+}
+
+export function shouldHydrateActiveSession({
+  activeSessionId,
+  savedSessionId,
+  messageCount,
+  sending,
+}: {
+  activeSessionId: string | null;
+  savedSessionId: string | null;
+  messageCount: number;
+  sending: boolean;
+}): boolean {
+  return Boolean(
+    activeSessionId
+    && !sending
+    && (messageCount === 0 || savedSessionId !== activeSessionId),
+  );
+}
+
+function finalizeToolCalls(
+  payloadToolCalls: ToolCall[] | undefined,
+  streamingTools: StreamingTool[] | undefined,
+): ToolCall[] | undefined {
+  const streamed = streamingTools || [];
+  const fromPayload = payloadToolCalls || [];
+  if (!fromPayload.length && !streamed.length) return undefined;
+
+  if (!fromPayload.length) {
+    return streamed.map((tool) => streamingToolToCall(tool));
+  }
+
+  return fromPayload.map((call, index) => {
+    if (call.result) return call;
+    const streamedTool = streamed[index] || streamed.find((tool) => tool.name === call.name);
+    return streamedTool
+      ? {
+          ...call,
+          result: {
+            ok: streamedTool.ok,
+            preview: streamedTool.result_preview || "",
+            elapsed_ms: streamedTool.elapsed_ms,
+          },
+        }
+      : {
+          ...call,
+          result: { ok: true, preview: "已执行" },
+        };
+  });
+}
+
+function streamingToolToCall(tool: StreamingTool): ToolCall {
+  return {
+    name: tool.name,
+    args: tool.args_preview ? { preview: tool.args_preview } : {},
+    result: {
+      ok: tool.ok,
+      preview: tool.result_preview || "",
+      elapsed_ms: tool.elapsed_ms,
+    },
+  };
+}
+
+function normalizeLoadedMessage(message: ChatMessage): ChatMessage {
+  if (!message.toolCalls?.length || message.streaming) return message;
+  const toolCalls = message.toolCalls.map((call) => (
+    call.result
+      ? call
+      : { ...call, result: { ok: true, preview: "已执行" } }
+  ));
+  return { ...message, toolCalls };
+}
+
+function latestAssistantAfter(messages: ChatMessage[], index: number): ChatMessage | null {
+  for (let i = messages.length - 1; i > index; i--) {
+    if (messages[i].role === "assistant") return messages[i];
+  }
+  return null;
+}
+
+function recordFeedbackQuietly(args: {
+  source: "user_cancel" | "regenerate" | "edit_resend";
+  sessionId: string | null;
+  message?: ChatMessage | null;
+  userSignal: string;
+}) {
+  void recordFailureFeedback({
+    source: args.source,
+    sessionId: args.sessionId,
+    messageId: args.message?.id,
+    userSignal: args.userSignal,
+    assistantText: args.message?.text || "",
+  }).catch(() => undefined);
+}
+
+async function loadHistoryMessages(sessionId: string): Promise<ChatMessage[]> {
+  const history = await apiJson<{ messages: HistoryMessage[] }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/history?limit=200`,
+  );
+  const rows = (history?.messages || []).filter(
+    (m) => m.role === "user" || m.role === "assistant",
+  );
+  return rows.map((m, i) => messageFromHistory(sessionId, m, i));
+}
+
+function messageFromHistory(sessionId: string, message: HistoryMessage, index: number): ChatMessage {
+  const meta = (message.metadata || {}) as Record<string, unknown>;
+  const role = message.role as ChatMessage["role"];
+  return makeMessage(role, message.content || "", {
+    createdAt: (message.timestamp || Date.now() / 1000) * 1000,
+    // Prefer the backend's stable client_id when present. Fall back to
+    // a synthetic id only for rows that pre-date it.
+    id: message.client_id || `hist-${sessionId}-${index}`,
+    plan: meta.plan as ChatMessage["plan"] | undefined,
+    taskContract: meta.task_contract as TaskContract | undefined,
+    taskAssessment: meta.task_assessment as TaskAssessment | undefined,
+    taskRun: meta.task_run as TaskRun | undefined,
+    toolCalls: Array.isArray(meta.tool_calls) ? meta.tool_calls as ToolCall[] : undefined,
+    iterations: typeof meta.iterations === "number" ? meta.iterations : undefined,
+    elapsedMs: typeof meta.elapsed_ms === "number" ? meta.elapsed_ms : undefined,
+    runId: typeof meta.run_id === "string" ? meta.run_id : undefined,
+  });
 }
 
 export const useChatStore = create<ChatStore>((set, get) => ({
@@ -238,13 +475,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (oldDraftId) {
         const cur = get().messages;
         const idx = cur.findIndex((m) => m.id === oldDraftId);
+        const draft = idx >= 0 ? cur[idx] : null;
+        recordFeedbackQuietly({
+          source: "user_cancel",
+          sessionId: get().activeSessionId,
+          message: draft,
+          userSignal: "interrupt_by_new_send",
+        });
         if (idx >= 0 && cur[idx].streaming) {
           const draft = cur[idx];
           const suffix = draft.text ? "\n\n（已中断）" : "（已中断）";
           const next = cur.slice();
           next[idx] = { ...draft, text: draft.text + suffix, streaming: undefined };
           set({ messages: next });
-          saveMessages(next);
+          saveMessagesForSession(next, get().activeSessionId);
         }
       }
     }
@@ -266,7 +510,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     };
     const baseMessages = [...get().messages, userMsg, draft];
     set({ sending: true, messages: baseMessages });
-    saveMessages(baseMessages);
+    saveMessagesForSession(baseMessages, get().activeSessionId);
     activeAbortDraftId = draftId;
 
     // Patch helpers — every event mutates the draft in place.
@@ -300,6 +544,28 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...m,
               streaming: { ...(m.streaming || { tools: [] }), phase: "start", skillHits: (p.matched_skills as string[]) || [] },
             })),
+          contract: (p) =>
+            patchDraft((m) => ({
+              ...m,
+              streaming: {
+                ...(m.streaming || { tools: [] }),
+                taskContract: p as TaskContract,
+              },
+            })),
+          progress: (p) =>
+            patchDraft((m) => ({
+              ...m,
+              streaming: {
+                ...(m.streaming || { tools: [] }),
+                progress: {
+                  stage: (p.stage as string) || undefined,
+                  status: (p.status as string) || undefined,
+                  intent: (p.intent as string) || undefined,
+                  label: (p.label as string) || undefined,
+                  detail: (p.detail as string) || undefined,
+                },
+              },
+            })),
           iter: (p) =>
             patchDraft((m) => ({
               ...m,
@@ -329,6 +595,22 @@ export const useChatStore = create<ChatStore>((set, get) => ({
                 },
               };
             }),
+          assessment: (p) =>
+            patchDraft((m) => ({
+              ...m,
+              streaming: {
+                ...(m.streaming || { tools: [] }),
+                taskAssessment: p as TaskAssessment,
+              },
+            })),
+          task_run: (p) =>
+            patchDraft((m) => ({
+              ...m,
+              streaming: {
+                ...(m.streaming || { tools: [] }),
+                taskRun: p as TaskRun,
+              },
+            })),
           text: (p) => {
             const t = (p.text as string) || "";
             if (t) {
@@ -342,12 +624,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...m,
               text: finalText,
               plan: (p.plan as ChatMessage["plan"]) ?? m.plan,
-              toolCalls: (p.tool_calls as ToolCall[] | undefined) ??
-                (m.streaming?.tools || []).map((t) => ({
-                  name: t.name,
-                  args: {},
-                  result: { preview: t.result_preview, ok: t.ok, elapsed_ms: t.elapsed_ms },
-                })),
+              taskContract: (p.task_contract as TaskContract | undefined) ?? m.streaming?.taskContract ?? m.taskContract,
+              taskAssessment: (p.task_assessment as TaskAssessment | undefined) ?? m.streaming?.taskAssessment ?? m.taskAssessment,
+              taskRun: (p.task_run as TaskRun | undefined) ?? m.streaming?.taskRun ?? m.taskRun,
+              toolCalls: finalizeToolCalls(p.tool_calls as ToolCall[] | undefined, m.streaming?.tools),
               iterations: (p.iterations as number | undefined) ?? m.streaming?.iteration ?? m.iterations,
               elapsedMs: (p.elapsed_ms as number | undefined) ?? m.elapsedMs,
               runId: (p.run_id as string | undefined) ?? m.runId,
@@ -355,12 +635,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             }));
             // Persist the final shape — and clear the draft from local
             // storage for any prior "in-flight" snapshot.
-            saveMessages(get().messages);
+            saveMessagesForSession(get().messages, get().activeSessionId);
           },
           error: (p) => {
             const errText = (p.error as string) || "stream error";
             patchDraft((m) => ({ ...m, text: `连接失败：${errText}`, streaming: undefined }));
-            saveMessages(get().messages);
+            saveMessagesForSession(get().messages, get().activeSessionId);
           },
         },
         { signal: abort.signal },
@@ -380,7 +660,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           text: `连接失败：${(err as Error).message || "stream error"}`,
           streaming: undefined,
         }));
-        saveMessages(get().messages);
+        saveMessagesForSession(get().messages, get().activeSessionId);
       } else {
         fellBack = true;
         try {
@@ -400,13 +680,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             ...m,
             text: res?.text || "没有返回内容",
             plan: res?.plan,
+            taskContract: res?.task_contract,
+            taskAssessment: res?.task_assessment,
+            taskRun: res?.task_run,
             toolCalls: res?.tool_calls,
             iterations: res?.iterations,
             elapsedMs: res?.elapsed_ms,
             runId: res?.run_id,
             streaming: undefined,
           }));
-          saveMessages(get().messages);
+          saveMessagesForSession(get().messages, get().activeSessionId);
         } catch (fallbackErr) {
           if ((fallbackErr as Error)?.name === "AbortError") return;
           patchDraft((m) => ({
@@ -414,7 +697,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             text: `连接失败：${(fallbackErr as Error).message || "请求失败"}`,
             streaming: undefined,
           }));
-          saveMessages(get().messages);
+          saveMessagesForSession(get().messages, get().activeSessionId);
         }
       }
     } finally {
@@ -467,13 +750,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (draftId) {
         const cur = get().messages;
         const idx = cur.findIndex((m) => m.id === draftId);
+        const draft = idx >= 0 ? cur[idx] : null;
+        recordFeedbackQuietly({
+          source: "user_cancel",
+          sessionId: get().activeSessionId,
+          message: draft,
+          userSignal: "cancel_button",
+        });
         if (idx >= 0 && cur[idx].streaming) {
           const draft = cur[idx];
           const suffix = draft.text ? "\n\n（已中断）" : "（已中断）";
           const next = cur.slice();
           next[idx] = { ...draft, text: draft.text + suffix, streaming: undefined };
           set({ messages: next });
-          saveMessages(next);
+          saveMessagesForSession(next, get().activeSessionId);
         }
       }
     }
@@ -486,7 +776,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       activeAbortDraftId = null;
     }
     set({ messages: [], sending: false });
-    saveMessages([]);
+    saveMessagesForSession([], get().activeSessionId);
   },
 
   // ── Session management ──────────────────────────────────────
@@ -515,7 +805,28 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           // ignore — list is still useful
         }
       }
+      const savedSessionId = loadSavedMessagesSessionId();
+      const shouldHydrateActive = shouldHydrateActiveSession({
+        activeSessionId: activeId,
+        savedSessionId,
+        messageCount: get().messages.length,
+        sending: get().sending,
+      });
       set({ sessions: list, activeSessionId: activeId });
+      if (activeId && shouldHydrateActive) {
+        try {
+          const messages = await loadHistoryMessages(activeId);
+          if (
+            get().activeSessionId === activeId
+            && !get().sending
+          ) {
+            set({ messages });
+            saveMessagesForSession(messages, activeId);
+          }
+        } catch {
+          // Session list is still useful; history can be pulled when the user switches.
+        }
+      }
     } catch {
       set({ sessions: [] });
     } finally {
@@ -525,29 +836,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
   switchSession: async (sessionId) => {
     if (!sessionId) return;
-    if (get().activeSessionId === sessionId) return;
+    const alreadyActive = get().activeSessionId === sessionId;
+    if (alreadyActive && get().messages.length > 0) return;
     try {
-      await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/active`, {
-        method: "POST",
-      });
+      if (!alreadyActive) {
+        await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/active`, {
+          method: "POST",
+        });
+      }
       // Pull history and rebuild the local message log.  Backend
       // returns OpenAI-style {role, content, timestamp, ...} rows.
-      const history = await apiJson<{ messages: HistoryMessage[] }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/history?limit=200`,
-      );
-      const rows = (history?.messages || []).filter(
-        (m) => m.role === "user" || m.role === "assistant",
-      );
-      const messages: ChatMessage[] = rows.map((m, i) =>
-        makeMessage(m.role as ChatMessage["role"], m.content || "", {
-          createdAt: (m.timestamp || Date.now() / 1000) * 1000,
-          // Prefer the backend's stable client_id when present. Fall
-          // back to a synthetic id only for rows that pre-date it.
-          id: m.client_id || `hist-${sessionId}-${i}`,
-        }),
-      );
+      const messages = await loadHistoryMessages(sessionId);
       set({ activeSessionId: sessionId, messages });
-      saveMessages(messages);
+      saveMessagesForSession(messages, sessionId);
       // refresh badges (is_active flag moves)
       get().loadSessions().catch(() => undefined);
     } catch {
@@ -565,7 +866,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // SessionManager._active_session_id = session_id in create_session.
       // We switch the UI to match — empty chat, no history yet.
       set({ activeSessionId: data.id, messages: [] });
-      saveMessages([]);
+      saveMessagesForSession([], data.id);
       await get().loadSessions();
     }
   },
@@ -577,7 +878,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // If we just deleted the active one, clear local view.
     if (get().activeSessionId === sessionId) {
       set({ activeSessionId: null, messages: [] });
-      saveMessages([]);
+      saveMessagesForSession([], null);
     }
     await get().loadSessions();
   },
@@ -619,12 +920,18 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (userIdx < 0) return; // nothing to retry
 
     const userText = messages[userIdx].text;
+    recordFeedbackQuietly({
+      source: "regenerate",
+      sessionId: get().activeSessionId,
+      message: latestAssistantAfter(messages, userIdx),
+      userSignal: "regenerate_button",
+    });
     // Drop everything from the user message onward — the new send()
     // will append a fresh user + draft pair.  We do NOT drop the user
     // message itself; the fresh send re-adds it.
     const trimmed = messages.slice(0, userIdx);
     set({ messages: trimmed, sending: false });
-    saveMessages(trimmed);
+    saveMessagesForSession(trimmed, get().activeSessionId);
     await get().send(userText);
   },
 
@@ -644,11 +951,18 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // If nothing changed, this is a no-op (don't waste an LLM call).
     if (target.text === trimmed) return;
 
+    recordFeedbackQuietly({
+      source: "edit_resend",
+      sessionId: get().activeSessionId,
+      message: latestAssistantAfter(messages, idx),
+      userSignal: "edit_and_resend",
+    });
+
     // Drop the old user message and anything after it.  send() will
     // re-add the user message + a fresh draft at the end.
     const next = messages.slice(0, idx);
     set({ messages: next, sending: false });
-    saveMessages(next);
+    saveMessagesForSession(next, get().activeSessionId);
     await get().send(trimmed);
   },
 

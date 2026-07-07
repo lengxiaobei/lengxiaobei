@@ -1,7 +1,7 @@
-"""Tool implementations for the Agent Loop.
+"""Tool implementations for the Commander runtime.
 
 Each tool is an async function (dict[str, Any]) -> Any.
-Registered with AgentLoop.register_tool(name, fn).
+Registered with Commander.register_tool(name, fn).
 """
 
 from __future__ import annotations
@@ -412,39 +412,6 @@ async def code_quality(args: dict[str, Any]) -> dict[str, Any]:
         return {"error": str(exc)}
 
 
-async def reflect(args: dict[str, Any]) -> dict[str, Any]:
-    topic = args.get("topic", "")
-    try:
-        from backend.memory.sqlite_backend import SQLiteMemoryBackend
-        mem = SQLiteMemoryBackend()
-        recent = mem.list_recent(limit=20)
-        summary_text = "\n".join(f"[{n.get('node_type')}] {n.get('content','')[:200]}" for n in recent)
-        reflection = (
-            f"关于「{topic}」的反思：\n"
-            f"近期相关记忆 {len(recent)} 条：\n{summary_text[:1000]}\n"
-            "基于以上事实，给出诚实、有主见的反思，不要泛泛而谈。"
-        )
-        return {"ok": True, "reflection": reflection, "recent_count": len(recent)}
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
-async def goals(args: dict[str, Any]) -> dict[str, Any]:
-    return {"ok": True, "message": "goal tracking not yet wired to persistence"}
-
-
-# ── Skill tools ───────────────────────────────────────────────────────
-
-async def skill_list(args: dict[str, Any]) -> dict[str, Any]:
-    try:
-        from backend.tools.skills_loader import SkillLoader
-        loader = SkillLoader(PROJECT_ROOT)
-        skills = loader.list_skills()
-        return {"ok": True, "skills": skills}
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
 # ── Code engineering tools ─────────────────────────────────────────────
 
 async def filesystem_edit(args: dict[str, Any]) -> dict[str, Any]:
@@ -502,10 +469,6 @@ def register_all(commander: Any) -> None:
     ToolRegistry via register_dispatcher_tools() to avoid duplication.
     Only tools that don't exist in ToolRegistry are registered here.
     """
-    # Goals tool — will be overridden when autonomy engine is passed via register_goals_tool
-    async def _goals_stub(args: dict[str, Any]) -> dict[str, Any]:
-        return {"ok": True, "message": "目标追踪尚未接入，请使用自治页面查看目标状态。"}
-
     tools = [
         ("memory_recall", memory_recall, "memory",
          "回忆最近的对话记忆",
@@ -516,40 +479,34 @@ def register_all(commander: Any) -> None:
         ("web_search", web_search, "web",
          "搜索互联网信息，返回搜索结果",
          {"query": "str, 搜索关键词"}),
-        ("goals", _goals_stub, "planning",
-         "查看或管理自主目标",
-         {"action": "str, 可选: list/status/guards"}),
     ]
     for name, fn, category, desc, schema in tools:
         commander.register_tool(name, fn, description=desc, category=category, input_schema=schema)
 
 
-def register_goals_tool(commander: Any, autonomy: Any) -> None:
-    """Replace the goals stub with a real implementation backed by the AutonomyEngine."""
-
-    async def _goals(args: dict[str, Any]) -> dict[str, Any]:
-        action = args.get("action", "list")
-        try:
-            if action == "list":
-                goals = autonomy.state.get("goals", [])
-                return {
-                    "ok": True,
-                    "goals": goals,
-                    "run_count": autonomy.state.get("run_count", 0),
-                    "last_run_at": autonomy.state.get("last_run_at"),
-                }
-            if action == "status":
-                return {"ok": True, "status": autonomy.status()}
-            if action == "guards":
-                return {"ok": True, "guards": autonomy.guard_status()}
-            return {"ok": False, "error": f"unknown action: {action}. Use list, status, or guards."}
-        except Exception as exc:
-            return {"error": str(exc)}
-
-    commander.register_tool(
-        "goals", _goals, category="planning",
-        input_schema={"action": "str optional (list|status|guards)"},
-    )
+_COMMANDER_RUNTIME_TOOLS = frozenset({
+    "system_status",
+    "memory_search",
+    "filesystem_read",
+    "filesystem_write",
+    "filesystem_append",
+    "filesystem_delete",
+    "filesystem_edit",
+    "shell_readonly",
+    "shell_exec",
+    "code_search",
+    "list_files",
+    "code_engineer",
+    "web_search",
+    "web_fetch",
+    "browser",
+    "browser_open",
+    "browser_search",
+    "browser_fetch_text",
+    "browser_screenshot",
+    "todo",
+    "send_message",
+})
 
 
 def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: Any) -> None:
@@ -623,7 +580,7 @@ def register_dispatcher_tools(commander: Any, dispatcher: Any, tool_registry: An
 
     for item in tool_registry.describe():
         name = str(item.get("name") or "")
-        if not name or name in commander.tools:
+        if not name or name in commander.tools or name not in _COMMANDER_RUNTIME_TOOLS:
             continue
 
         async def _tool(args: dict[str, Any], _name: str = name) -> dict[str, Any]:

@@ -79,10 +79,26 @@ async def update_cron(cron_id: str, payload: dict, rt=Depends(runtime)) -> dict:
         target["prompt"] = new_prompt
         schedulable_changed = True
     if "interval_seconds" in payload:
-        iv = int(payload["interval_seconds"])
-        if iv < 60 or iv > 60 * 60 * 24 * 30:
+        iv = int(payload["interval_seconds"] or 0)
+        if iv and (iv < 60 or iv > 60 * 60 * 24 * 30):
             raise HTTPException(status_code=422, detail="interval_seconds must be 60–2592000")
         target["interval_seconds"] = iv
+        # Switching to interval clears any prior cron_expr so the two
+        # never both fire on the same job.
+        if iv:
+            target["cron_expr"] = ""
+        schedulable_changed = True
+    if "cron_expr" in payload:
+        from backend.cron.user_cron import _validate_cron_expr
+        expr_raw = str(payload["cron_expr"] or "").strip()
+        if expr_raw:
+            try:
+                target["cron_expr"] = _validate_cron_expr(expr_raw)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            target["interval_seconds"] = 0
+        else:
+            target["cron_expr"] = ""
         schedulable_changed = True
     if "target" in payload:
         t = str(payload["target"]).lower()

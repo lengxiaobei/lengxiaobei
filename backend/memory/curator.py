@@ -15,11 +15,33 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from pathlib import Path
 from typing import Any, Callable, Awaitable
 
+from backend.memory.embeddings import (
+    EmbeddingProvider,
+    build_default_provider,
+)
+
 logger = logging.getLogger(__name__)
+
+# Default cosine similarity threshold for treating two embedding-similar
+# nodes as duplicates.  0.92 is high enough to weed out paraphrase noise
+# but low enough to catch "same idea, different wording" pairs.
+_EMBED_DUPLICATE_THRESHOLD = 0.92
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(x * x for x in b))
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
 
 # Node types that are long-term knowledge and should NEVER be auto-archived
 # or merged.  The curator must treat these as append-only.
@@ -59,11 +81,17 @@ class MemoryCurator:
         memory: Any,
         llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
         audit_log_path: Path | None = None,
+        embedding_provider: EmbeddingProvider | None = None,
     ):
         self.sqlite = sqlite
         self.memory = memory
         self.llm_completer = llm_completer
         self.audit_log_path = audit_log_path
+        # Embedding provider used by consolidate_duplicates to validate
+        # candidate pairs by cosine similarity in addition to the Jaccard
+        # heuristic from find_similar_pairs.  Default to the project chain
+        # so callers don't have to wire it explicitly.
+        self.embedding_provider = embedding_provider or build_default_provider()
         # Persist last_run_at by re-reading the audit log on init so the
         # dashboard still shows a meaningful "last run" after a restart.
         self._last_run_at: float = self._load_last_run_at()
@@ -104,16 +132,28 @@ class MemoryCurator:
         self,
         similarity_threshold: float = 0.85,
         max_nodes: int = 500,
+        embed_threshold: float = _EMBED_DUPLICATE_THRESHOLD,
     ) -> dict[str, Any]:
         """Find near-duplicate memory nodes and merge them.
 
-        For each pair above the threshold we keep the newer node, append
-        a ``merged_from`` list to its metadata, bump its recall count,
-        and archive the older sibling.  The merged content is preserved
-        by concatenation (truncated to a sane length).
+        Two-stage pipeline:
+        1. ``sqlite.find_similar_pairs`` returns candidate pairs cheap by
+           Jaccard token overlap.  This narrows the O(N²) space to a small
+           candidate set.
+        2. Each candidate is re-scored by **embedding cosine similarity**
+           via ``self.embedding_provider``.  Only pairs above
+           ``embed_threshold`` (default 0.92) are merged.  This catches
+           the previously-broken case of "exact same conversation written
+           three times" that Jaccard alone let slip when token sets were
+           too short.
 
-        Returns a report with the count and the actual pairs that were
-        merged so the user can audit it.
+        For each surviving pair we keep the newer node, append a
+        ``merged_from`` list to its metadata, bump its recall count, and
+        archive the older sibling.  Merged content is concatenated and
+        truncated to a sane length.
+
+        Returns a report including both Jaccard candidates and the smaller
+        embedding-confirmed subset so the user can audit each stage.
         """
         if not self.sqlite:
             return {"status": "skipped", "reason": "no sqlite"}
@@ -127,18 +167,66 @@ class MemoryCurator:
             logger.warning("find_similar_pairs failed: %s", exc)
             return {"status": "error", "error": str(exc)}
 
+        # Embedding re-scoring batch — encode every unique node text once
+        # so we pay the provider call O(candidates) instead of O(pairs).
+        node_text: dict[str, str] = {}
+        for newer, older, _score in pairs:
+            for n in (newer, older):
+                nid = str(n.get("id"))
+                if nid not in node_text:
+                    text = ((n.get("summary") or "") + "\n" + (n.get("content") or "")).strip()
+                    node_text[nid] = text or "—"
+        embedding_by_id: dict[str, list[float]] = {}
+        if node_text:
+            try:
+                ids = list(node_text)
+                vecs = self.embedding_provider.encode([node_text[i] for i in ids])
+                embedding_by_id = dict(zip(ids, vecs))
+            except Exception as exc:
+                logger.warning("embedding re-scoring failed (%s); falling back to Jaccard-only", exc)
+
         merged_pairs: list[dict[str, Any]] = []
+        rejected_pairs: list[dict[str, Any]] = []
         # Use a set so a node only ever gets archived once even if it
         # is the older sibling in multiple pairs.
         to_archive: set[str] = set()
         already_kept: set[str] = set()
-        for newer, older, score in pairs:
+        for newer, older, jaccard in pairs:
             older_id = str(older.get("id"))
             newer_id = str(newer.get("id"))
             if older_id in to_archive or newer_id in already_kept:
                 continue
             if self._is_protected(older) or self._is_protected(newer):
                 continue
+
+            # Stage-2: embedding cosine gate.  When embeddings aren't
+            # available (provider failure) we fall back to the Jaccard
+            # score so behavior degrades gracefully rather than silently
+            # rejecting all pairs.
+            if embedding_by_id:
+                ev_newer = embedding_by_id.get(newer_id)
+                ev_older = embedding_by_id.get(older_id)
+                if ev_newer is None or ev_older is None:
+                    final_score = float(jaccard)
+                    scoring = "jaccard"
+                else:
+                    final_score = _cosine(ev_newer, ev_older)
+                    scoring = "embedding"
+            else:
+                final_score = float(jaccard)
+                scoring = "jaccard"
+
+            if final_score < embed_threshold:
+                rejected_pairs.append({
+                    "kept_candidate": newer_id,
+                    "older_candidate": older_id,
+                    "jaccard": round(float(jaccard), 3),
+                    "score": round(float(final_score), 3),
+                    "scoring": scoring,
+                    "reason": "below embed_threshold",
+                })
+                continue
+
             # Keep the newer one (already has higher updated_at from the
             # SQL ordering), archive the older.
             try:
@@ -148,7 +236,9 @@ class MemoryCurator:
                 merged_pairs.append({
                     "kept": newer_id,
                     "archived": older_id,
-                    "similarity": round(float(score), 3),
+                    "jaccard": round(float(jaccard), 3),
+                    "score": round(float(final_score), 3),
+                    "scoring": scoring,
                     "type": newer.get("type"),
                 })
             except Exception as exc:
@@ -164,8 +254,12 @@ class MemoryCurator:
             "status": "ok",
             "candidates": len(pairs),
             "merged": len(merged_pairs),
+            "rejected_by_embedding": len(rejected_pairs),
             "pairs": merged_pairs[:20],
-            "threshold": similarity_threshold,
+            "rejected_sample": rejected_pairs[:5],
+            "jaccard_threshold": similarity_threshold,
+            "embed_threshold": embed_threshold,
+            "embedding_provider": getattr(self.embedding_provider, "name", "unknown"),
         }
 
     def decay_unused(

@@ -1,7 +1,7 @@
 """LengXiaobei backend package.
 
 The backend package is the canonical runtime boundary for the refactored
-YourAgent-style architecture: gateway, core orchestration, memory, evolution,
+YourAgent-style architecture: gateway, core orchestration, memory,
 tools, API routers, and shared utilities.
 """
 

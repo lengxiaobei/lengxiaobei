@@ -1,0 +1,295 @@
+"""Prompt construction helpers for the Commander loop."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+import json
+import time
+from typing import Any
+
+from backend.core.agent_types import Phase, RunState, ToolSpec
+from backend.core.task_contract import TaskContract, format_task_contract_for_prompt
+
+
+def plan_first_prompt() -> str:
+    """The user-side message that demands a plan before tools run."""
+    return (
+        "⚠️ 在调用工具之前，请先用 1-2 句中文说明：\n"
+        "1) 你打算做什么\n"
+        "2) 为什么这些工具能帮你做到\n"
+        "如果你对任务没有清晰计划，请直接告诉用户你"
+        "没有合适的 skill 帮忙。"
+    )
+
+
+def tool_descriptions(
+    tools: Mapping[str, Callable[..., Any]],
+    tool_specs: Mapping[str, ToolSpec],
+) -> str:
+    """Generate tool documentation for the system prompt."""
+    by_category: dict[str, list[str]] = {}
+
+    for name in sorted(tools):
+        spec = tool_specs.get(name)
+        if spec:
+            schema = f" 参数: {json.dumps(spec.input_schema, ensure_ascii=False)}" if spec.input_schema else ""
+            line = f"- **{name}**: {spec.description}{schema}".strip()
+            category = spec.category
+        else:
+            fn = tools[name]
+            doc = (fn.__doc__ or "").strip().split("\n")[0]
+            line = f"- **{name}**: {doc}" if doc else f"- **{name}**"
+            category = "general"
+        by_category.setdefault(category, []).append(line)
+
+    sections: list[str] = []
+    for category in sorted(by_category):
+        sections.append(f"### {category}")
+        sections.extend(by_category[category])
+    return "\n".join(sections)
+
+
+def phase_guidance(phase: Phase, state: RunState | None = None) -> str:
+    """Return phase-specific workflow instructions."""
+    failure_hint = ""
+    if state and state.phase_failure_count > 0:
+        failure_hint = f"\n注意：当前已失败 {state.phase_failure_count} 次，请仔细分析之前的错误再行动。"
+
+    if phase == Phase.DIAGNOSE:
+        return (
+            "## 当前阶段：诊断（DIAGNOSE）\n\n"
+            "**先判断任务类型——重点是看用户消息本身：**\n"
+            "- 用户消息里已含数据（日志/代码/报错/对话/输出）→ 直接基于消息内容诊断，**不要先调工具**\n"
+            "- 信息查询（天气/新闻/知识）且消息里没数据 → 用 shell_readonly 或 web_search 获取\n"
+            "- 代码修改 → 用 code_search/filesystem_read 定位问题\n\n"
+            "诊断完成后，说明你打算怎么处理，然后开始执行。"
+            f"{failure_hint}"
+        )
+    if phase == Phase.PLAN:
+        return (
+            "## 当前阶段：规划（PLAN）\n\n"
+            "基于诊断结果，制定计划：\n"
+            "1. 信息查询：直接给出答案\n"
+            "2. 代码修改：列出需要修改的文件和具体改动\n"
+            "计划明确后，立即开始执行。"
+            f"{failure_hint}"
+        )
+    if phase == Phase.EXECUTE:
+        return (
+            "## 当前阶段：执行（EXECUTE）\n\n"
+            "按计划执行：\n"
+            "1. 信息查询：已完成，直接给出答案\n"
+            "2. 代码修改：用 filesystem_edit 做精确替换\n"
+            "注意：优先用 filesystem_edit，不要全文覆盖。"
+            f"{failure_hint}"
+        )
+    if phase == Phase.VERIFY:
+        return (
+            "## 当前阶段：验证（VERIFY）\n\n"
+            "验证结果：\n"
+            "1. 信息查询：检查工具返回的数据是否完整\n"
+            "2. 代码修改：用 shell_readonly 运行测试/检查\n"
+            "验证通过后，给出最终回复。"
+            f"{failure_hint}"
+        )
+    if phase == Phase.REFLECT:
+        return (
+            "## 当前阶段：反思（REFLECT）\n\n"
+            "总结本次任务，直接给出最终回复。"
+        )
+    return "## 工作流程\n\n信息查询→工具调用→给出答案。代码修改→诊断→读源码→精确编辑→验证。"
+
+
+def build_stable_prompt(tool_docs: str) -> str:
+    """Build the stable tier of the system prompt."""
+    return (
+        "你是冷小北，运行在 LengXiaobei 本地优先智能体框架中。\n"
+        "你拥有完整的代码修改能力：读写文件、精确编辑、运行测试和命令。\n"
+        "你的核心优势是可以自主执行修复循环：诊断→定位→编辑→验证。\n\n"
+        "# 工具调用强制规则\n"
+        "你必须用工具来执行操作——不要描述你打算做什么而不实际执行。"
+        "当你说「我来查一下」「让我看看」时，必须在同一个回复中包含工具调用。"
+        "不要用承诺结束回合（如「我来搜一下」然后不调用工具）。\n"
+        "每个回复必须满足以下之一：(a) 包含推进任务的工具调用，(b) 给出最终结果。\n\n"
+        "# 必须用工具的查询\n"
+        "以下查询绝对不能从记忆或推断回答，必须调用工具：\n"
+        "- 天气、时间、系统状态 → shell_readonly\n"
+        "- 文件内容、代码搜索 → filesystem_read / code_search\n"
+        "- 当前事实（新闻、版本、API、最新资讯）→ web_search / shell_readonly\n"
+        "- 用户明确说“打开浏览器/在浏览器搜索” → 先调用 browser_search 或 browser_open\n"
+        "- 动态渲染网页 → 优先尝试 browser_fetch_text；不可用时说明具体缺失，不要反复 web_fetch\n"
+        "- 数学计算、哈希 → shell_exec\n\n"
+        "# 最新资讯规则\n"
+        "用户问“最新/今天/最近/资讯/新闻”时，搜索词必须包含当前年份或日期；"
+        "回答必须基于工具返回的结果，不得用旧记忆补 2025 年泛泛热点。\n\n"
+        "# 不要问，直接做\n"
+        "问题有明显默认解释时，立即执行，不要请求澄清。例如：\n"
+        "- 「今天天气如何」→ 用 curl wttr.in 查询（不要问「你在哪个城市」）\n"
+        "- 「Python 版本」→ 运行 python3 --version\n"
+        "- 「项目状态」→ 查看 git status\n\n"
+        "# 用户消息本身就是数据（最高优先级）\n"
+        "用户消息常常包含粘贴的代码、日志、报错、对话记录、文件内容、命令输出等。\n"
+        "**这些粘贴内容就是你要分析的对象——直接基于它们作答。**\n"
+        "只有以下情况才需要先调工具：\n"
+        "- 用户明确指定文件/路径：「在 backend/X.py 里找」「运行 python3 xxx」\n"
+        "- 粘贴内容不完整需要补充（例如只贴了报错行，需要源码上下文）\n"
+        "- 任务是代码修改/系统操作（写文件、改配置、跑测试、git 操作）\n"
+        "反例（绝对禁止）：\n"
+        "- 用户说「看看这个对话日志哪里有问题」→ 不要 list_files / code_search / shell_readonly，"
+        "直接读日志分析。\n"
+        "- 用户说「帮我看下这段代码」→ 不要 filesystem_read，直接读消息中的代码块。\n"
+        "- 用户说「理解一下这段报错」→ 不要调用工具查日志来源，直接解释报错。\n"
+        "判断标准：用户消息中是否已经有可分析的内容？有 → 直接分析；"
+        "没有或信息不足 → 才用工具补充。\n\n"
+        "# 完成任务\n"
+        "用户要求构建、运行或验证时，交付物是基于真实工具输出的工作成果，不是对成果的描述。"
+        "不要写完一个存根或运行一个命令就停止。持续工作直到真正完成。\n"
+        "如果工具失败，直接报告阻塞原因并尝试替代方案。绝不伪造输出。\n\n"
+        "# 工具调用格式\n\n"
+        "通过以下 XML 标签调用工具（参数必须是合法 JSON）：\n\n"
+        '<tool name="工具名">\n{"参数": "值"}\n</tool>\n\n'
+        "# 常见任务示例\n\n"
+        "**查天气：**\n"
+        '<tool name="shell_readonly">\n{"command": "curl -s wttr.in/Zhengzhou?format=3&lang=zh"}\n</tool>\n\n'
+        "**搜索互联网：**\n"
+        '<tool name="web_search">\n{"query": "2026-06 AI 最新资讯"}\n</tool>\n\n'
+        "**打开浏览器搜索：**\n"
+        '<tool name="browser_search">\n{"query": "2026-06 AI 最新资讯", "engine": "google"}\n</tool>\n\n'
+        "**读取文件：**\n"
+        '<tool name="filesystem_read">\n{"path": "backend/core/commander.py"}\n</tool>\n\n'
+        "**运行命令：**\n"
+        '<tool name="shell_exec">\n{"command": "python3 -m pytest backend/tests/ -q"}\n</tool>\n\n'
+        "# 可用工具\n\n"
+        f"{tool_docs}\n\n"
+        "# 规则\n\n"
+        "- shell_exec 参数是 command（不是 cmd），格式：{\"command\": \"echo hello\"}\n"
+        "- 优先用 filesystem_edit 而非 filesystem_write\n"
+        "- 修复前必须先读懂上下文，不要盲改\n"
+        "- 这是受信任的本地运行时：文件工具可访问任意本地路径，shell_exec 不受 skill 权限限制\n"
+    )
+
+
+def build_volatile_prompt(
+    recall: list[dict[str, Any]],
+    phase: Phase = Phase.DIAGNOSE,
+    state: RunState | None = None,
+    session_context: str = "",
+    task_contract: TaskContract | None = None,
+    *,
+    user_profile: Any = None,
+    matched_skills: Sequence[Any] | None = None,
+) -> str:
+    """Build the volatile tier of the system prompt."""
+    recall_text = build_recall_text(recall)
+    phase_guide = phase_guidance(phase, state)
+    task_contract_text = format_task_contract_for_prompt(task_contract)
+    now_text = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
+
+    parts = [
+        f"当前本地时间：{now_text}。\n",
+        f"{phase_guide}\n",
+        f"{task_contract_text}\n" if task_contract_text else "",
+        f"{recall_text}\n" if recall_text else "",
+        "回答要简洁、直接、有主见。中文优先。",
+    ]
+
+    if session_context.strip():
+        parts.append(f"\n最近对话上下文：\n{session_context.strip()[:2000]}")
+
+    if user_profile:
+        try:
+            memory_block = user_profile.inject_into_prompt()
+            if memory_block:
+                parts.append("\n\n" + memory_block)
+        except Exception:
+            pass
+
+    for skill in matched_skills or []:
+        parts.append(
+            "\n\n## 技能 playbook: "
+            f"{skill.name} — {skill.description}\n"
+            f"（命中标签: {', '.join(skill.tags) or '—'}）\n"
+            "请按下方 playbook 操作；可用工具不变：\n\n"
+            f"{skill.body.strip()}"
+        )
+
+    return "\n".join(parts)
+
+
+def build_recall_text(recall: list[dict[str, Any]]) -> str:
+    """Build a context string from recall items."""
+    if not recall:
+        return ""
+    lines = ["## 相关记忆\n"]
+    for item in recall[-8:]:
+        role = item.get("metadata", {}).get("role", "system")
+        content = item.get("content", "")[:300]
+        lines.append(f"[{role}] {content}")
+    return "\n".join(lines)
+
+
+def build_system_prompt(
+    recall: list[dict[str, Any]],
+    session_context: str = "",
+    *,
+    user_profile: Any = None,
+) -> str:
+    """Build the older deterministic system prompt."""
+    safe_recall = [item for item in recall if is_safe_recall(item)]
+    base = (
+        "你是冷小北，运行在 lengxiaobei 本地优先智能体框架中。"
+        "你不是普通无状态聊天模型：你可以使用项目提供的长期记忆、工具调度、反思、技能生成和审核机制。"
+        "能力边界要诚实：你不能修改云端模型权重；当前受信任本地运行时已开放任意本地文件读写、删除和 shell_exec，"
+        "可以访问桌面等项目外路径、修改源码并运行命令。"
+        "当用户问你是否能修改自己源码时，要说明这些分层边界，不要说自己完全不能记忆或进化。"
+        "当用户问你做过什么、最近状态、近期活动等自省类问题时，要基于真实数据回答，不要编造经历。"
+        "当前聊天 UI 的源码在 frontend/src/pages/ChatPage.tsx、frontend/src/components/Chat/MessageList.tsx、"
+        "frontend/src/components/Chat/InputArea.tsx、frontend/src/stores/chatStore.ts 和 frontend/src/styles.css；"
+        "如果用户说'优化他/它/这个界面'，通常指这个聊天 UI。"
+    )
+    if safe_recall:
+        snippets = "\n".join(f"- {item.get('summary') or item.get('content', '')[:160]}" for item in safe_recall)
+        base += "\n相关记忆：\n" + snippets
+
+    if session_context.strip():
+        base += (
+            "\n\n最近对话上下文（用于理解省略、代词和追问；不要逐字复述）：\n"
+            + session_context.strip()[:2000]
+        )
+
+    if user_profile:
+        try:
+            memory_block = user_profile.inject_into_prompt()
+            if memory_block:
+                base += "\n\n" + memory_block
+        except Exception:
+            pass
+
+    return base
+
+
+def is_safe_recall(item: dict[str, Any]) -> bool:
+    """Avoid feeding previous adapter failures back into the next model prompt."""
+    text = f"{item.get('summary') or ''}\n{item.get('content') or ''}"
+    blocked = (
+        "系统上下文：",
+        "当前 LLM 不可用",
+        "当前本地 Ollama 不可用",
+        "No module named 'src'",
+        "urlopen error",
+        "Connection refused",
+        "本地兜底",
+        "本地模型暂时",
+        "模型服务暂时",
+        "没有连上模型",
+        "没有连上本地模型",
+        "如果本地 Ollama",
+        "无法修改自己的源码",
+        "无法自我升级",
+        "不会\"记住\"",
+        "静态的语言模型",
+        "提示词层面的设定",
+        "界面源码的位置",
+        "UI代码在哪个目录",
+    )
+    return not any(marker in text for marker in blocked)

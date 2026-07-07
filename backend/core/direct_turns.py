@@ -1,0 +1,241 @@
+"""Deterministic direct-turn execution helpers.
+
+These intents are already decided before the LLM loop.  Keeping their tool
+execution in a small module makes ``Commander.handle_message`` read like an
+orchestrator instead of a growing list of one-off branches.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+import re
+from typing import Any
+
+
+DIRECT_TURN_INTENTS = frozenset({
+    "local_doc_lookup",
+    "local_file_read",
+    "direct_shell",
+    "browser_action",
+})
+
+ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
+
+
+@dataclass
+class DirectTurnResult:
+    reply: str
+    observation: Any
+    tool_calls: list[dict[str, Any]]
+    iterations: int = 0
+    run_id: str = ""
+
+
+async def run_direct_turn(
+    *,
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    """Execute a direct deterministic turn and return commander-shaped data."""
+    if plan.intent == "local_doc_lookup":
+        doc_label = plan.reason or "本地文档"
+        doc_path = str(plan.args.get("path") or "")
+        observation = await execute_tool(plan.tool, plan.args)
+        reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
+        return _result(reply, plan.tool, plan.args, observation)
+
+    if plan.intent == "local_file_read":
+        tool_args = dict(plan.args)
+        doc_label = str(
+            tool_args.pop("label", "")
+            or Path(str(tool_args.get("path") or "")).name
+            or "本地文件"
+        )
+        doc_path = str(tool_args.get("path") or "")
+        observation = await execute_tool(plan.tool, tool_args)
+        reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
+        return _result(reply, plan.tool, tool_args, observation)
+
+    if plan.intent == "direct_shell":
+        observation = await execute_tool(plan.tool, plan.args)
+        reply = format_direct_shell_reply(str(plan.args.get("command") or ""), observation)
+        return _result(reply, plan.tool, plan.args, observation)
+
+    if plan.intent == "browser_action":
+        observation = await execute_tool(plan.tool, plan.args)
+        reply = format_browser_action_reply(plan.tool or "", plan.args, observation)
+        return _result(reply, plan.tool, plan.args, observation)
+
+    raise ValueError(f"unsupported direct turn intent: {plan.intent}")
+
+
+def _result(reply: str, tool: str, args: dict[str, Any], observation: Any) -> DirectTurnResult:
+    return DirectTurnResult(
+        reply=reply,
+        observation=observation,
+        tool_calls=[{"name": tool, "args": args, "result": observation}],
+    )
+
+
+def format_local_doc_reply(
+    user_text: str,
+    label: str,
+    path: str,
+    observation: dict[str, Any],
+) -> str:
+    """Render a local document/file read observation for the chat UI.
+
+    The filesystem_read tool has a few historical result shapes.  This helper
+    keeps that compatibility near the direct-turn reader instead of leaking it
+    into Commander.
+    """
+    _ = user_text
+    if not isinstance(observation, dict):
+        return f"读 {label}({path}) 失败：返回结果非 dict。"
+
+    payload: Any = observation.get("result", observation)
+
+    if isinstance(payload, str):
+        if not payload:
+            return f"「{label}」({path}) 是空文件。"
+        return render_local_doc_body(label, path, payload)
+
+    if isinstance(payload, dict):
+        if payload.get("error"):
+            return (
+                f"读「{label}」失败：{payload['error']}\n"
+                f"路径：{path}。"
+                "如果文件不存在或权限不足,告诉我换路径或改读其它文档。"
+            )
+        content = payload.get("content", "")
+        if not content:
+            return f"「{label}」({path}) 是空文件。"
+        return render_local_doc_body(label, path, content)
+
+    return f"读 {label}({path}) 失败：返回结果类型未知（{type(payload).__name__}）。"
+
+
+def render_local_doc_body(label: str, path: str, content: str) -> str:
+    size = len(content)
+    return (
+        f"这是「{label}」的内容（{path}，约 {size} 字符；"
+        "如果实际比显示的长,filesystem_read 工具默认截到 12000 字）:\n\n"
+        f"---\n\n{content}\n\n---\n\n"
+        "看完告诉我需要哪一段展开,或者要换其它文档。"
+    )
+
+
+def format_direct_shell_reply(command: str, observation: dict[str, Any]) -> str:
+    """Render a direct shell observation for the chat UI."""
+    if not isinstance(observation, dict):
+        return f"命令已发起，但返回结果类型异常：{type(observation).__name__}。"
+
+    if observation.get("ok") is False and observation.get("error"):
+        return (
+            f"命令执行失败：`{command}`\n\n"
+            f"错误：{observation['error']}"
+        )
+
+    payload: Any = observation.get("result", observation)
+    if not isinstance(payload, dict):
+        return (
+            f"跑完了：`{command}`\n\n"
+            f"结果：{payload}"
+        )
+
+    returncode = payload.get("returncode")
+    stdout = str(payload.get("stdout") or "")
+    stderr = str(payload.get("stderr") or "")
+    output = (stdout or stderr).strip()
+
+    if returncode in (0, None):
+        python_version = extract_python_version(command, output)
+        if python_version:
+            return f"跑完了，你这边当前 Python 版本是：{python_version}。"
+        if output:
+            return (
+                "跑完了，命令执行成功。\n\n"
+                f"{render_shell_output_for_user(output)}"
+            )
+        return "跑完了，命令执行成功。这条命令没有输出内容。"
+
+    parts = [
+        "这条命令没跑成功。",
+        f"我运行的是：`{command}`",
+    ]
+    if returncode is not None:
+        parts.append(f"系统返回代码：{returncode}")
+    if stderr.strip():
+        parts.append("错误信息：\n```text\n" + truncate_shell_output(stderr) + "\n```")
+    elif stdout.strip():
+        parts.append("输出信息：\n```text\n" + truncate_shell_output(stdout) + "\n```")
+    else:
+        parts.append("系统没有返回更多错误信息。")
+    return "\n\n".join(parts)
+
+
+def format_browser_action_reply(
+    tool: str,
+    args: dict[str, Any],
+    observation: dict[str, Any],
+) -> str:
+    """Render deterministic browser open/search actions."""
+    label = "浏览器搜索" if tool == "browser_search" else "浏览器打开"
+    target = str(args.get("query") or args.get("url") or "").strip()
+    payload: Any = observation.get("result", observation) if isinstance(observation, dict) else observation
+    ok = True
+    if isinstance(observation, dict) and observation.get("ok") is False:
+        ok = False
+    if isinstance(payload, dict) and payload.get("ok") is False:
+        ok = False
+
+    if ok:
+        url = ""
+        if isinstance(payload, dict):
+            url = str(payload.get("url") or "")
+        if not url:
+            url = str(args.get("url") or "")
+        lines = [f"{label}已执行。"]
+        if target:
+            lines.append(f"- 目标：{target}")
+        if url:
+            lines.append(f"- 页面：{url}")
+        lines.append("如果浏览器没有自动显示，下面的证据里有打开地址。")
+        return "\n".join(lines)
+
+    error = ""
+    if isinstance(payload, dict):
+        error = str(payload.get("error") or payload.get("status") or "")
+    if not error and isinstance(observation, dict):
+        error = str(observation.get("error") or "")
+    return (
+        f"{label}没执行成功。\n"
+        f"- 目标：{target or '未识别'}\n"
+        f"- 原因：{error or '浏览器工具没有返回更多信息'}"
+    )
+
+
+def extract_python_version(command: str, output: str) -> str:
+    if not output:
+        return ""
+    if not re.search(r"\bpython3?\b", command) or "--version" not in command:
+        return ""
+    first_line = output.splitlines()[0].strip()
+    return first_line if first_line.lower().startswith("python ") else ""
+
+
+def render_shell_output_for_user(output: str) -> str:
+    output = output.strip()
+    if "\n" not in output and len(output) <= 180:
+        return f"结果：{output}"
+    return f"输出结果：\n```text\n{truncate_shell_output(output)}\n```"
+
+
+def truncate_shell_output(text: str, limit: int = 6000) -> str:
+    text = text.rstrip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + f"\n...（已截断，原始输出 {len(text)} 字符）"

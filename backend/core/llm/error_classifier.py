@@ -88,7 +88,7 @@ def classify_api_error(error: Exception | str, status_code: int = 0) -> Classifi
     status = status_code or _extract_status_code(text)
 
     # 401 — Auth
-    if status == 401 or "unauthorized" in text or "invalid.*(?:api.?key|token)" in text:
+    if status == 401 or "unauthorized" in text or re.search(r"invalid.*(?:api.?key|token)", text):
         return ClassifiedError(
             reason=FailoverReason.AUTH,
             retryable=False,
@@ -123,7 +123,7 @@ def classify_api_error(error: Exception | str, status_code: int = 0) -> Classifi
         )
 
     # 404 — Model not found
-    if status == 404 or "model.*not.*found" in text:
+    if status == 404 or re.search(r"model.*not.*found", text):
         return ClassifiedError(
             reason=FailoverReason.MODEL_NOT_FOUND,
             retryable=False,

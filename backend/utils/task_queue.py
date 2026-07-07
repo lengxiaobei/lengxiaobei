@@ -30,6 +30,12 @@ class ScheduledJob:
     result: Any = None
     error: str | None = None
     task: asyncio.Task | None = field(default=None, repr=False)
+    # Optional override for advancing ``next_run_at`` after each run.
+    # When set, the scheduler calls ``next_run_calculator(now)`` instead of
+    # ``last_run_at + interval_seconds`` to determine the next fire time.
+    # Used by cron-expression user jobs that want non-uniform schedules
+    # (e.g. "0 9 * * *" — fire at 9am daily, not "every 86400s").
+    next_run_calculator: Callable[[float], float] | None = field(default=None, repr=False)
 
 
 class RuntimeScheduler:
@@ -40,8 +46,41 @@ class RuntimeScheduler:
         self.jobs: dict[str, ScheduledJob] = {}
         self.running = False
 
-    def add_interval_job(self, job_id: str, interval_seconds: int, func: Callable[[], Any]) -> ScheduledJob:
-        job = ScheduledJob(job_id, interval_seconds, func, next_run_at=time.time() + interval_seconds)
+    def add_interval_job(
+        self,
+        job_id: str,
+        interval_seconds: int,
+        func: Callable[[], Any],
+        *,
+        next_run_calculator: Callable[[float], float] | None = None,
+        initial_run_at: float | None = None,
+    ) -> ScheduledJob:
+        """Register a periodic job.
+
+        ``next_run_calculator`` lets the caller supply a custom function
+        ``(now: float) -> next_run_at: float`` for non-uniform schedules
+        (cron expressions, etc.).  When omitted, the scheduler uses the
+        flat ``interval_seconds`` cadence.
+
+        ``initial_run_at`` overrides when the FIRST run fires (the
+        calculator can decide that "next" is far in the future, so we
+        don't want to wait one full interval to apply it).
+        """
+        if initial_run_at is None:
+            if next_run_calculator is not None:
+                try:
+                    initial_run_at = next_run_calculator(time.time())
+                except Exception:
+                    initial_run_at = time.time() + interval_seconds
+            else:
+                initial_run_at = time.time() + interval_seconds
+        job = ScheduledJob(
+            job_id,
+            interval_seconds,
+            func,
+            next_run_at=initial_run_at,
+            next_run_calculator=next_run_calculator,
+        )
         self.jobs[job_id] = job
         if self.running:
             self._start_job(job)
@@ -122,4 +161,19 @@ class RuntimeScheduler:
             job.status = "failed"
         finally:
             job.last_run_at = time.time()
-            job.next_run_at = job.last_run_at + job.interval_seconds
+            # Custom calculator (e.g. cron expression) takes precedence
+            # over the flat interval — its job is to decide "given that
+            # we just ran at `last_run_at`, when should we next fire".
+            # Calculator failure falls back to interval so a bad cron
+            # expr doesn't freeze the schedule.
+            if job.next_run_calculator is not None:
+                try:
+                    job.next_run_at = job.next_run_calculator(job.last_run_at)
+                except Exception:
+                    self.logger.warning(
+                        "next_run_calculator failed for %s; falling back to interval",
+                        job.id, exc_info=True,
+                    )
+                    job.next_run_at = job.last_run_at + job.interval_seconds
+            else:
+                job.next_run_at = job.last_run_at + job.interval_seconds

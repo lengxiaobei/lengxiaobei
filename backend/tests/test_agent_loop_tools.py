@@ -90,6 +90,33 @@ def test_agent_loop_can_import_dispatcher_registry_tools():
     assert "打开浏览器" in cmd.tool_specs["browser_search"].description
 
 
+def test_agent_loop_keeps_internal_registry_tools_out_of_chat_prompt():
+    class Registry:
+        def describe(self):
+            return [
+                {"name": "skill_manage", "callable": "_skill_manage"},
+                {"name": "skill_list", "callable": "_skill_list"},
+                {"name": "skill_view", "callable": "_skill_view"},
+                {"name": "local_agent_run", "callable": "_local_agent_run"},
+                {"name": "memory_reindex", "callable": "_memory_reindex"},
+                {"name": "filesystem_read", "callable": "read"},
+            ]
+
+    cmd = _make_commander(tool_registry=Registry())
+    register_dispatcher_tools(cmd, _Dispatcher(), Registry())
+
+    assert "filesystem_read" in cmd.tools
+    for internal in (
+        "skill_manage",
+        "skill_list",
+        "skill_view",
+        "local_agent_run",
+        "memory_reindex",
+    ):
+        assert internal not in cmd.tools
+        assert internal not in cmd._tool_descriptions()
+
+
 def test_agent_loop_prompt_requires_diagnostics_for_repair_requests():
     cmd = _make_commander()
     prompt = cmd._build_agent_system_prompt([], phase=Phase.DIAGNOSE)

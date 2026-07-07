@@ -13,13 +13,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.config import get_settings
 from backend.tools.builtin import filesystem
 
 
@@ -31,7 +32,7 @@ def search_files(pattern: str, path: str = ".", root: Path | None = None) -> dic
     Returns matching lines with file paths and line numbers.
     """
     target_root = root or Path(".")
-    target = filesystem._resolve_project_path(path, target_root)
+    target = filesystem._resolve_local_path(path, target_root)
 
     # Try ripgrep first, fall back to grep
     for cmd_name in ["rg", "grep"]:
@@ -135,6 +136,14 @@ class CodeEngineer:
         for i in range(task.max_iterations):
             # Step 1: Plan
             plan = await self._plan(current_description, task.target_files)
+            if not plan:
+                return {
+                    "ok": False,
+                    "iterations": iterations,
+                    "files_changed": self._files_changed_from_iterations(iterations),
+                    "summary": "No executable code plan was generated.",
+                    "error": "code_engineer could not produce a concrete edit/write plan",
+                }
 
             # Step 2: Execute plan
             execution_log = self._execute_plan(plan)
@@ -151,9 +160,21 @@ class CodeEngineer:
             iterations.append(iteration)
 
             if verification.get("ok"):
+                files_changed = self._files_changed_from_iterations(iterations)
+                if not files_changed:
+                    return {
+                        "ok": False,
+                        "iterations": iterations,
+                        "files_changed": [],
+                        "verification": verification,
+                        "summary": "Verification passed, but no real source files were changed.",
+                        "error": "code_engineer produced no edit/write file changes",
+                    }
                 return {
                     "ok": True,
                     "iterations": iterations,
+                    "files_changed": files_changed,
+                    "verification": verification,
                     "summary": f"Task completed in {i + 1} iteration(s)",
                 }
 
@@ -165,6 +186,7 @@ class CodeEngineer:
         return {
             "ok": False,
             "iterations": iterations,
+            "files_changed": self._files_changed_from_iterations(iterations),
             "summary": f"Task failed after {task.max_iterations} iterations",
         }
 
@@ -179,9 +201,8 @@ class CodeEngineer:
 
         try:
             response = await self.llm_chat(prompt)
-        except Exception as exc:
-            # Fallback: basic plan for simple edits
-            return self._fallback_plan(description, target_files)
+        except Exception:
+            return []
 
         return self._parse_plan(response)
 
@@ -219,7 +240,7 @@ class CodeEngineer:
             "- Use 'read' to examine files before editing\n"
             "- Use 'edit' with precise old_string/new_string for surgical changes\n"
             "- Use 'write' only for creating new files\n"
-            "- Use 'run' for commands like ['python3', '-m', 'compileall', '.']\n"
+            "- Use 'run' for commands like ['python3', 'scripts/check_python_syntax.py', 'backend']\n"
             "- Use 'verify' for test commands\n"
             "- old_string must match exactly once in the file\n"
             'Output ONLY the JSON array, no markdown fences.'
@@ -263,7 +284,13 @@ class CodeEngineer:
         return steps
 
     def _fallback_plan(self, description: str, target_files: list[str]) -> list[CodeStep]:
-        """Generate a minimal plan when LLM is unavailable."""
+        """Retained only for backwards-compatible direct tests.
+
+        The runtime no longer calls this as an LLM failure fallback:
+        writing analysis reports when no concrete edit plan exists was
+        one of the causes of "空转".  CodeEngineer must either produce
+        an edit/write plan or fail loudly.
+        """
         steps: list[CodeStep] = []
         resolved_files = list(target_files)
 
@@ -280,22 +307,9 @@ class CodeEngineer:
         for f in resolved_files:
             steps.append(CodeStep(action="read", file=f, reason="Examine source file"))
 
-        if resolved_files:
-            summary_path = "data/autonomy/code_snapshot.md"
-            steps.append(CodeStep(
-                action="write",
-                file=summary_path,
-                new_string=(
-                    "# Code Snapshot (LLM unavailable, fallback plan)\n"
-                    f"{description[:200]}\n\n"
-                    f"Files examined: {', '.join(resolved_files)}\n"
-                ),
-                reason="Write analysis summary as tangible artifact",
-            ))
-
         steps.append(CodeStep(
             action="run",
-            command=["python3", "-m", "compileall", "-q", "."],
+            command=["python3", "scripts/check_python_syntax.py", "backend"],
             reason="Verify syntax",
         ))
         return steps
@@ -344,10 +358,12 @@ class CodeEngineer:
                 cwd=self.project_root,
                 capture_output=True,
                 text=True,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
                 timeout=60,
             )
             return {
                 "ok": result.returncode == 0,
+                "command": " ".join(str(part) for part in command),
                 "returncode": result.returncode,
                 "stdout": result.stdout[:2000],
                 "stderr": result.stderr[:2000],
@@ -362,25 +378,30 @@ class CodeEngineer:
     # ------------------------------------------------------------------
 
     def _verify(self) -> dict[str, Any]:
-        """Run standard verification: Python compile check, then project-specific check."""
-        # Check 1: Python syntax
-        compile_result = self._run_command(["python3", "-m", "compileall", "-q", "."])
-        if not compile_result["ok"]:
-            return {"ok": False, "stage": "compile", **compile_result}
-
-        # Check 2: Try to run tests if pytest exists
-        test_result = self._run_command(["python3", "-m", "pytest", "backend/tests/", "-q", "--tb=short"])
-        if not test_result["ok"] and "No module named pytest" in test_result.get("stderr", ""):
-            return {"ok": True, "stage": "compile_only", "compile": compile_result}
-
-        return {"ok": test_result["ok"], "stage": "tests", "compile": compile_result, "tests": test_result}
+        """Run the same project-level checks surfaced by ``project_check``."""
+        build_result = self._run_command(["npm", "run", "check"])
+        test_result = self._run_command([
+            sys.executable, "-m", "pytest", "backend/tests", "--disable-warnings",
+        ])
+        checks = [
+            {"name": "project_check", "result": build_result},
+            {"name": "backend_tests", "result": test_result},
+        ]
+        ok = bool(build_result.get("ok") and test_result.get("ok"))
+        return {
+            "ok": ok,
+            "stage": "project_checks",
+            "checks": checks,
+            "build": build_result,
+            "tests": test_result,
+        }
 
     def _build_retry_prompt(self, original: str, execution_log: list[dict[str, Any]], verification: dict[str, Any]) -> str:
         """Build a prompt for retrying with error context."""
         errors = [item for item in execution_log if not item.get("ok")]
         error_text = "\n".join(f"- {e.get('action')}: {e.get('error', 'unknown')}" for e in errors)
         if not error_text:
-            error_text = verification.get("stderr", "") or verification.get("error", "verification failed")
+            error_text = self._verification_error_text(verification)
         return (
             f"Original task: {original}\n\n"
             f"Previous attempt failed with:\n{error_text}\n\n"
@@ -396,3 +417,54 @@ class CodeEngineer:
             "command": step.command,
             "reason": step.reason,
         }
+
+    @staticmethod
+    def _verification_error_text(verification: dict[str, Any]) -> str:
+        for check in verification.get("checks") or []:
+            if not isinstance(check, dict):
+                continue
+            result = check.get("result")
+            if not isinstance(result, dict) or result.get("ok"):
+                continue
+            command = result.get("command") or check.get("name") or "verification"
+            stderr = str(result.get("stderr") or "").strip()
+            stdout = str(result.get("stdout") or "").strip()
+            detail = stderr or stdout or result.get("error") or "failed"
+            return f"{command}: {str(detail)[:1600]}"
+        return str(verification.get("stderr") or verification.get("error") or "verification failed")
+
+    @staticmethod
+    def _files_changed_from_iterations(iterations: list[dict[str, Any]]) -> list[str]:
+        changed: list[str] = []
+        seen: set[str] = set()
+        for iteration in iterations:
+            for item in iteration.get("execution") or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("action") not in {"edit", "write"}:
+                    continue
+                path = item.get("file") or item.get("path")
+                if not path:
+                    continue
+                value = str(path)
+                if CodeEngineer._is_self_report_artifact(value):
+                    continue
+                if value in seen:
+                    continue
+                seen.add(value)
+                changed.append(value)
+        return changed
+
+    @staticmethod
+    def _is_self_report_artifact(path: str) -> bool:
+        normalized = path.replace("\\", "/").lower()
+        report_names = (
+            "code_snapshot.md",
+            "capability_analysis.md",
+            "reflection_hypotheses.md",
+            "audit.jsonl",
+            "state.json",
+        )
+        if any(normalized.endswith(name) for name in report_names):
+            return True
+        return "/data/autonomy/" in f"/{normalized}"

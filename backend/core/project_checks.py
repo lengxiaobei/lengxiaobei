@@ -1,0 +1,147 @@
+"""Bounded project verification executor."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from typing import Any
+import re
+
+
+ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
+
+
+async def run_project_check(
+    plan: Any,
+    execute_tool: ToolExecutor,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Run bounded project verification commands without entering the LLM loop."""
+    mode = str(plan.args.get("mode") or "full")
+    tool_calls: list[dict[str, Any]] = []
+    observations: list[dict[str, Any]] = []
+
+    for label, command, timeout in project_check_commands(mode):
+        args = {"command": command, "timeout": timeout, "label": label}
+        result = await execute_tool("shell_exec", {
+            "command": command,
+            "timeout": timeout,
+        })
+        tool_calls.append({"name": "shell_exec", "args": args, "result": result})
+        observations.append({"tool": "shell_exec", "args": args, "result": result})
+
+    return format_project_check_reply(observations), tool_calls, observations
+
+
+def project_check_mode_for_files(files: list[str]) -> str:
+    joined = "\n".join(files).lower()
+    has_frontend = any(marker in joined for marker in (
+        "frontend/",
+        ".tsx",
+        ".ts",
+        ".jsx",
+        ".js",
+        ".css",
+        ".html",
+    ))
+    has_backend = any(marker in joined for marker in (
+        "backend/",
+        ".py",
+    ))
+    if has_frontend and not has_backend:
+        return "frontend"
+    if has_backend and not has_frontend:
+        return "backend"
+    return "full"
+
+
+def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
+    if mode == "frontend":
+        return [("前端/构建检查", "npm run check", 120)]
+    if mode == "backend":
+        return [(
+            "后端测试",
+            "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
+            180,
+        )]
+    return [
+        ("前端/构建检查", "npm run check", 120),
+        (
+            "后端测试",
+            "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
+            180,
+        ),
+    ]
+
+
+def format_project_check_reply(observations: list[dict[str, Any]]) -> str:
+    lines = ["项目检查完成："]
+    failed = False
+    passed = 0
+    for obs in observations:
+        args = obs.get("args") if isinstance(obs.get("args"), dict) else {}
+        label = str(args.get("label") or args.get("command") or "检查")
+        payload = _unwrap_tool_payload(obs.get("result"))
+        if not isinstance(payload, dict):
+            lines.append(f"- {label}：返回结果异常。")
+            failed = True
+            continue
+        returncode = payload.get("returncode")
+        stdout = str(payload.get("stdout") or "")
+        stderr = str(payload.get("stderr") or "")
+        summary = summarize_check_output(stdout, stderr)
+        if returncode == 0:
+            passed += 1
+            lines.append(f"- {label}：通过。{summary}")
+        else:
+            failed = True
+            code = "未知" if returncode is None else str(returncode)
+            lines.append(f"- {label}：没通过，退出码 {code}。{summary}")
+    if failed:
+        lines.append("\n有检查没过；失败命令和原始输出在下方证据里。")
+    elif len(observations) == 1:
+        lines.append("\n检查通过。实际命令在下方证据里，可复制复查。")
+    else:
+        lines.append(f"\n{passed} 项检查都通过了。实际命令在下方证据里，可复制复查。")
+    return "\n".join(lines)
+
+
+def summarize_check_output(stdout: str, stderr: str) -> str:
+    combined = "\n".join(part for part in (stdout, stderr) if part).strip()
+    if not combined:
+        return "没有额外输出。"
+
+    lines = [line.strip() for line in combined.splitlines() if line.strip()]
+    pytest_summary = next((
+        line for line in reversed(lines)
+        if " in " in line and (
+            " passed" in line
+            or " failed" in line
+            or " error" in line
+        )
+    ), "")
+    if pytest_summary:
+        return pytest_summary[:240] + "。"
+
+    patterns = (
+        r"\d+\s+passed.*?\s+in\s+[0-9.]+s",
+        r"\d+\s+failed.*",
+        r"✓ built in [0-9.]+[a-z]+",
+        r"✓\s+\d+\s+modules transformed",
+    )
+    found: list[str] = []
+    for pattern in patterns:
+        match = re.search(pattern, combined, re.IGNORECASE)
+        if match:
+            found.append(match.group(0).strip())
+    if found:
+        return "；".join(found[:3]) + "。"
+
+    tail = "\n".join(line for line in combined.splitlines()[-6:] if line.strip())
+    if not tail:
+        return "有输出，但没有提取到摘要。"
+    return "输出末尾：\n```text\n" + tail[-1200:] + "\n```"
+
+
+def _unwrap_tool_payload(result: Any) -> Any:
+    if isinstance(result, dict) and "result" in result:
+        return result.get("result")
+    return result

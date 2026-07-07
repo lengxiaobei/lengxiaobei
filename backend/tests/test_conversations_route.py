@@ -1,7 +1,8 @@
 import asyncio
+from pathlib import Path
 
-from backend.api.routes.conversations import create_message
-from backend.api.schemas import ConversationInput
+from backend.api.routes.conversations import create_message, record_failure_event
+from backend.api.schemas import ConversationInput, FailureFeedbackInput
 from backend.memory.sqlite_backend import SQLiteBackend
 
 
@@ -18,20 +19,93 @@ class _Commander:
         self.seen = None
         self.session_context = None
 
-    async def handle_message(self, text: str, channel: str = "web", session_context: str = ""):
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
         self.seen = text
         self.session_context = session_context
+        self.session_id = session_id
         return {"text": "ok"}
 
 
+class _StructuredCommander:
+    async def handle_message(self, text: str, channel: str = "web", session_context: str = "", session_id: str | None = None):
+        return {
+            "text": "读完了",
+            "plan": {
+                "intent": "local_file_read",
+                "tool": "filesystem_read",
+                "args": {"path": "backend/core/commander.py"},
+                "reason": "用户请求读取明确本地文件",
+            },
+            "task_contract": {
+                "objective": text,
+                "kind": "local_work",
+                "capabilities": ["local_work"],
+                "requires_tools": True,
+                "artifact_expected": False,
+                "verification_required": False,
+                "browser_expected": False,
+                "acceptance_checks": ["读取明确路径或文件名，并把内容/摘要直接返回给用户"],
+                "preferred_tools": ["filesystem_read"],
+                "reason": "user expects local file or artifact work",
+            },
+            "task_assessment": {
+                "status": "completed",
+                "productive": True,
+                "reason": "tool-backed work completed with available evidence",
+                "evidence": {
+                    "tools_used": ["filesystem_read"],
+                    "files_read": ["backend/core/commander.py"],
+                    "files_changed": [],
+                    "commands_run": [],
+                    "web_queries": [],
+                    "browser_actions": [],
+                    "artifacts": [],
+                    "verification": [],
+                    "failures": [],
+                },
+            },
+            "task_run": {
+                "id": "run-structured",
+                "session_id": "session-1",
+                "objective": text,
+                "kind": "local_work",
+                "status": "completed",
+                "plan": ["读取明确路径或文件名，并把内容/摘要直接返回给用户"],
+                "actions": [{"label": "读取 1 个文件", "status": "done"}],
+                "evidence": {"files_read": ["backend/core/commander.py"]},
+                "artifacts": [],
+                "verification": {
+                    "status": "not_required",
+                    "summary": "这轮不需要额外检查。",
+                    "checks": [],
+                },
+                "failure": None,
+                "next_actions": [],
+                "user_result": "读完了",
+            },
+            "tool_calls": [
+                {"name": "filesystem_read", "args": {"path": "backend/core/commander.py"}, "result": "ok"},
+            ],
+            "iterations": 0,
+            "elapsed_ms": 3.0,
+            "run_id": "run-structured",
+            "skill_hits": [],
+        }
+
+
 class _Runtime:
-    def __init__(self):
+    def __init__(self, data_dir: Path | None = None):
         self.memory_hooks = _MemoryHooks()
         self.session_manager = None
         self.commander = _Commander()
+        self.data_dir = data_dir or Path("/tmp/lengxiaobei-test-data")
+        self.events = []
 
     def touch_activity(self, source: str):
         self.source = source
+
+    def emit(self, event_type: str, payload: dict):
+        self.events.append({"type": event_type, "payload": payload})
 
 
 def test_conversation_route_does_not_prepend_recall_context_to_user_message():
@@ -54,10 +128,13 @@ class _SessionManager:
     def get_or_create(self):
         return self.session
 
-    def add_message(self, session_id: str, role: str, content: str):
-        self.messages.append({"role": role, "content": content})
+    def add_message(self, session_id: str, role: str, content: str, metadata: dict | None = None):
+        self.messages.append({"role": role, "content": content, "metadata": metadata or {}})
 
     def get_messages(self, session_id: str, limit: int = 20):
+        return self.messages[-limit:]
+
+    def get_history(self, session_id: str, limit: int = 20):
         return self.messages[-limit:]
 
 
@@ -75,6 +152,167 @@ def test_conversation_route_passes_recent_session_context():
     assert rt.commander.seen == "我说的是交互"
     assert "本地终端" in rt.commander.session_context
     assert "交互式终端" in rt.commander.session_context
+
+
+def test_conversation_route_persists_structured_assistant_metadata():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.commander = _StructuredCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="看下 backend/core/commander.py", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["task_assessment"]["status"] == "completed"
+    assert result["result"]["task_run"]["status"] == "completed"
+    assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
+    meta = assistant["metadata"]
+    assert meta["plan"]["intent"] == "local_file_read"
+    assert meta["task_contract"]["kind"] == "local_work"
+    assert meta["task_assessment"]["evidence"]["files_read"] == ["backend/core/commander.py"]
+    assert meta["task_run"]["user_result"] == "读完了"
+    assert meta["tool_calls"][0]["name"] == "filesystem_read"
+    assert meta["run_id"] == "run-structured"
+
+
+def test_conversation_route_includes_recent_local_artifact_context():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.session_manager.add_message("session-1", "user", "给我做一个贪吃蛇小游戏")
+    rt.session_manager.add_message(
+        "session-1",
+        "assistant",
+        "本地产物做好了",
+        metadata={
+            "plan": {
+                "intent": "local_html_artifact",
+                "args": {
+                    "title": "贪吃蛇小游戏",
+                    "kind": "snake",
+                    "path": "/tmp/lengxiaobei-artifacts/snake/index.html",
+                    "open_after_create": True,
+                },
+            },
+            "tool_calls": [
+                {
+                    "name": "filesystem_write",
+                    "args": {"path": "/tmp/lengxiaobei-artifacts/snake/index.html"},
+                },
+                {
+                    "name": "filesystem_write",
+                    "args": {"path": "/tmp/贪吃蛇小游戏 启动.command"},
+                },
+            ],
+        },
+    )
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="把刚才那个改快点，加难度选择", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert "[recent_local_artifact]" in rt.commander.session_context
+    assert "/tmp/lengxiaobei-artifacts/snake/index.html" in rt.commander.session_context
+    assert "/tmp/贪吃蛇小游戏 启动.command" in rt.commander.session_context
+    assert '"kind": "snake"' in rt.commander.session_context
+
+
+def test_conversation_route_uses_recent_installed_launcher_context():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.session_manager.add_message("session-1", "user", "给我做一个贪吃蛇小游戏")
+    rt.session_manager.add_message(
+        "session-1",
+        "assistant",
+        "「贪吃蛇小游戏」做好了",
+        metadata={
+            "plan": {
+                "intent": "local_html_artifact",
+                "args": {
+                    "title": "贪吃蛇小游戏",
+                    "kind": "snake",
+                    "path": "/tmp/lengxiaobei-artifacts/snake/index.html",
+                    "open_after_create": True,
+                },
+            },
+            "tool_calls": [
+                {
+                    "name": "filesystem_write",
+                    "args": {"path": "/tmp/lengxiaobei-artifacts/snake/index.html"},
+                },
+            ],
+        },
+    )
+    rt.session_manager.add_message("session-1", "user", "把刚才那个装到桌面")
+    rt.session_manager.add_message(
+        "session-1",
+        "assistant",
+        "「贪吃蛇小游戏」的桌面入口装好了",
+        metadata={
+            "plan": {
+                "intent": "install_recent_artifact",
+                "args": {
+                    "title": "贪吃蛇小游戏",
+                    "kind": "snake",
+                    "path": "/tmp/lengxiaobei-artifacts/snake/index.html",
+                    "launcher_path": "/tmp/贪吃蛇小游戏 启动.command",
+                },
+            },
+            "tool_calls": [
+                {
+                    "name": "filesystem_write",
+                    "args": {"path": "/tmp/贪吃蛇小游戏 启动.command"},
+                },
+            ],
+        },
+    )
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="启动刚才那个桌面入口", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert "[recent_local_artifact]" in rt.commander.session_context
+    assert "/tmp/lengxiaobei-artifacts/snake/index.html" in rt.commander.session_context
+    assert "/tmp/贪吃蛇小游戏 启动.command" in rt.commander.session_context
+
+
+def test_conversation_route_includes_recent_markdown_artifact_context():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.session_manager.add_message("session-1", "user", "写一份冷小北优化计划文档")
+    rt.session_manager.add_message(
+        "session-1",
+        "assistant",
+        "「冷小北优化计划文档.md」写好了",
+        metadata={
+            "plan": {
+                "intent": "local_markdown_artifact",
+                "args": {
+                    "title": "冷小北优化计划文档",
+                    "kind": "markdown",
+                    "path": "/tmp/lengxiaobei-artifacts/plan/冷小北优化计划文档.md",
+                    "open_after_create": False,
+                },
+            },
+            "tool_calls": [
+                {
+                    "name": "filesystem_write",
+                    "args": {"path": "/tmp/lengxiaobei-artifacts/plan/冷小北优化计划文档.md"},
+                },
+            ],
+        },
+    )
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="打开刚才那份文档", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert "[recent_local_artifact]" in rt.commander.session_context
+    assert '"intent": "local_markdown_artifact"' in rt.commander.session_context
+    assert "/tmp/lengxiaobei-artifacts/plan/冷小北优化计划文档.md" in rt.commander.session_context
+    assert '"kind": "markdown"' in rt.commander.session_context
 
 
 def test_conversation_turns_share_session_without_pk_collision(tmp_path):
@@ -97,3 +335,27 @@ def test_conversation_turns_share_session_without_pk_collision(tmp_path):
     results = sqlite.search_sessions("蓝色按钮", limit=10)
     assert len(results) == 2
     assert {item["session_id"] for item in results} == {"session-1"}
+
+
+def test_record_failure_event_route_writes_user_feedback(tmp_path):
+    rt = _Runtime(data_dir=tmp_path)
+
+    result = asyncio.run(
+        record_failure_event(
+            FailureFeedbackInput(
+                source="didnt_act",
+                session_id="session-1",
+                message_id="a-1",
+                user_signal="didnt_act_button",
+                assistant_text="我来处理",
+            ),
+            rt=rt,
+        )
+    )
+
+    assert result["ok"] is True
+    assert result["event"]["source"] == "didnt_act"
+    assert result["event"]["suspected_area"] == "commander"
+    assert result["event"]["severity"] == "high"
+    assert (tmp_path / "failure_events.jsonl").exists()
+    assert rt.events[-1]["type"] == "failure_event.recorded"

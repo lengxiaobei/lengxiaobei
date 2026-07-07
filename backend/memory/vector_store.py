@@ -4,21 +4,27 @@
 - OpenHuman：记忆节点生成 embedding 并通过语义检索召回。
 - OpenClaw：向量检索作为工具/上下文能力隐藏在边界内。
 
-实现说明：优先尝试可选 Chroma；不可用时使用纯 Python hashing embedding + cosine，
-同时缓存已编码的 embedding，避免每次搜索都全量重编码。
+实现说明：embedding 由 ``backend.memory.embeddings.ProviderChain`` 提供,
+默认链路 token-plan-embedding → fastembed (本地 ONNX) → sentence-transformers
+→ hashing 回退,所以远端不可达时仍能本地拿到真实语义向量。Chroma 在可用时
+作为快速近邻索引,SQLite 中存储 embedding 作为持久化主存。
 
 性能优化：使用增量分页加载而非一次加载全部节点。
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-import math
 import re
 import time
 from typing import Any
+
+from backend.memory.embeddings import (
+    EmbeddingProvider,
+    HashEmbeddingProvider,
+    build_default_provider,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,22 +37,22 @@ EMBEDDING_TTL = 3600
 _SEARCH_BATCH = 200
 
 
+# Kept for backward compatibility — old callers / tests may still construct
+# `HashEmbedding()`.  New code should use the provider chain via
+# `build_default_provider()`.
 class HashEmbedding:
-    """离线 hashing embedding，功能等价 OpenHuman 本地向量召回的轻量实现。"""
+    """Deprecated wrapper around HashEmbeddingProvider.
+
+    Retained so existing imports keep working; new code should depend on
+    ``backend.memory.embeddings`` directly.
+    """
 
     def __init__(self, dims: int = 256):
-        self.dims = dims
+        self._provider = HashEmbeddingProvider()
+        self.dims = self._provider.dims
 
     def encode(self, text: str) -> list[float]:
-        vec = [0.0] * self.dims
-        tokens = TOKEN_RE.findall((text or "").lower())
-        for token in tokens:
-            digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
-            bucket = int.from_bytes(digest[:4], "big") % self.dims
-            sign = 1.0 if digest[4] % 2 == 0 else -1.0
-            vec[bucket] += sign
-        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-        return [v / norm for v in vec]
+        return self._provider.encode([text])[0]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -64,10 +70,17 @@ class VectorStore:
         sqlite: Any | None = None,
         persist_dir: str | None = None,
         pre_filter_min_candidates: int = 5,
+        embedding_provider: EmbeddingProvider | None = None,
     ):
         self.memory_tree = memory_tree
         self.sqlite = sqlite or getattr(memory_tree, "sqlite", None)
-        self.embedding = HashEmbedding()
+        # Build the chain on construction (does HTTP probe + ONNX init) so
+        # the cost is paid once at startup, not on the first search.
+        if embedding_provider is not None:
+            self.embedding = embedding_provider
+        else:
+            self.embedding = build_default_provider()
+        self.embedding_dims = getattr(self.embedding, "dims", 256)
         self.chroma = self._try_chroma(persist_dir)
         # In-memory cache: node_id -> (embedding, cached_at)
         self._cache: dict[str, tuple[list[float], float]] = {}
@@ -79,10 +92,22 @@ class VectorStore:
         # when the same query is searched multiple times in quick succession.
         self._query_embedding_cache: tuple[str, list[float]] | None = None
 
+    # ------------------------------------------------------------------
+    # Single-text encode helper so call sites don't all have to wrap in
+    # [...][0].  Falls back through the chain transparently.
+    # ------------------------------------------------------------------
+    def _encode_one(self, text: str) -> list[float]:
+        return self.embedding.encode([text])[0] if text else [0.0] * self.embedding_dims
+
+    @property
+    def backend_name(self) -> str:
+        """Name of whichever provider answered last — reflected in search results."""
+        return getattr(self.embedding, "name", "unknown")
+
     def index_node(self, node: dict[str, Any]) -> dict[str, Any]:
         """为记忆节点生成 embedding；Chroma 可用时同步写入 Chroma。"""
         text = self._node_text(node)
-        embedding = self.embedding.encode(text)
+        embedding = self._encode_one(text)
         node_id = node.get("id")
         if node_id:
             self._cache[str(node_id)] = (embedding, time.time())
@@ -95,14 +120,14 @@ class VectorStore:
                 embeddings=[embedding],
                 metadatas=[{"path": node.get("path", "")}],
             )
-        return {"id": node_id, "embedding_dims": len(embedding), "backend": "chroma" if self.chroma else "hash"}
+        return {"id": node_id, "embedding_dims": len(embedding), "backend": "chroma" if self.chroma else self.backend_name}
 
     def reindex(self, limit: int = 1000) -> dict[str, Any]:
         """重建当前 SQLite 记忆的向量索引。"""
         nodes = self.memory_tree.list_recent(limit=limit)
         for node in nodes:
             self.index_node(node)
-        return {"status": "ok", "count": len(nodes), "backend": "chroma" if self.chroma else "hash"}
+        return {"status": "ok", "count": len(nodes), "backend": "chroma" if self.chroma else self.backend_name}
 
     def search(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """语义向量检索；query 为空时返回最近节点。
@@ -115,12 +140,11 @@ class VectorStore:
             return self.memory_tree.list_recent(limit=limit)
 
         # Cache the query embedding so repeated searches with the same
-        # query don't re-encode (the HashEmbedding.encode call is cheap
-        # but this guards against more expensive future encoders).
+        # query don't re-encode (the real provider call can be expensive).
         if self._query_embedding_cache and self._query_embedding_cache[0] == query:
             qvec = self._query_embedding_cache[1]
         else:
-            qvec = self.embedding.encode(query)
+            qvec = self._encode_one(query)
             self._query_embedding_cache = (query, qvec)
 
         # Chroma path
@@ -209,7 +233,7 @@ class VectorStore:
         for score, node in scored[:limit]:
             item = dict(node)
             item["score"] = round(float(score), 4)
-            item["vector_backend"] = "hash"
+            item["vector_backend"] = self.backend_name
             results.append(item)
         return results
 
@@ -271,7 +295,7 @@ class VectorStore:
         for score, node in scored[:limit]:
             item = dict(node)
             item["score"] = round(float(score), 4)
-            item["vector_backend"] = "hash"
+            item["vector_backend"] = self.backend_name
             results.append(item)
         return results
 
@@ -294,7 +318,7 @@ class VectorStore:
         for score, node in scored[:limit]:
             item = dict(node)
             item["score"] = round(float(score), 4)
-            item["vector_backend"] = "hash"
+            item["vector_backend"] = self.backend_name
             results.append(item)
         return results
 
@@ -325,8 +349,8 @@ class VectorStore:
             self._cache[node_id] = (stored, now)
             return stored
 
-        # Fall back to re-encoding
-        embedding = self.embedding.encode(self._node_text(node))
+        # Fall back to re-encoding via the chain.
+        embedding = self._encode_one(self._node_text(node))
         self._cache[node_id] = (embedding, now)
         return embedding
 

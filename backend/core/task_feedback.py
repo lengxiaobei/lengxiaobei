@@ -1,0 +1,221 @@
+"""User-visible task progress and evidence summarization helpers."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from backend.core.stream_events import emit_stream_event
+from backend.core.task_contract import TaskContract
+
+
+def assessment_contract_for_plan(plan: Any, contract: TaskContract) -> TaskContract:
+    """Adjust the assessment contract for special deterministic plans."""
+    if plan.intent != "verify_previous_task":
+        return contract
+    args = plan.args if isinstance(plan.args, dict) else {}
+    objective = (
+        str(args.get("original_objective") or "").strip()
+        or str(args.get("objective") or "").strip()
+        or contract.objective
+    )
+    return TaskContract(
+        objective=objective[:240] or "补检查",
+        kind="local_work",
+        capabilities=["verification"],
+        requires_tools=True,
+        artifact_expected=False,
+        verification_required=True,
+        browser_expected=False,
+        acceptance_checks=["必须实际运行检查命令或文件存在性检查"],
+        preferred_tools=["shell_exec", "shell_readonly"],
+        reason="verify a previous task with direct evidence",
+    )
+
+
+def emit_task_progress(plan: Any, stage: str, *, status: str = "") -> None:
+    """Surface coarse progress for bounded/direct turns."""
+    labels = task_progress_labels(plan)
+    label = labels.get(stage) or labels.get("executing") or "正在处理"
+    if stage == "done":
+        label = {
+            "completed": "任务已完成",
+            "answered": "已回答",
+            "completed_unverified": "已执行，待检查",
+            "incomplete": "事情没做完整",
+            "blocked": "这轮卡住了",
+            "stalled": "这轮没有动手",
+        }.get(status, "任务已结束")
+    emit_stream_event("turn.progress", {
+        "stage": stage,
+        "status": status,
+        "intent": plan.intent,
+        "label": label,
+        "detail": task_progress_detail(plan),
+    })
+
+
+def task_progress_labels(plan: Any) -> dict[str, str]:
+    """Return user-facing progress labels for a plan."""
+    if plan.intent in {"general_task", "split_small_task", "verify_previous_task"}:
+        kind = str((plan.args or {}).get("kind") or "")
+        executing = {
+            "research": "正在查资料",
+            "browser_work": "正在操作浏览器",
+            "code_work": "正在修改代码",
+            "local_work": "正在处理本地任务",
+            "analysis": "正在分析",
+        }.get(kind, "正在执行任务")
+        if plan.intent == "split_small_task":
+            executing = "正在拆小执行"
+        if plan.intent == "verify_previous_task":
+            executing = "正在补检查"
+        return {
+            "planned": "已识别任务",
+            "executing": executing,
+            "verifying": "正在检查结果",
+        }
+    by_intent: dict[str, dict[str, str]] = {
+        "browser_action": {"executing": "正在操作浏览器"},
+        "fast_research": {"executing": "正在查资料"},
+        "local_html_artifact": {"executing": "正在生成本地页面"},
+        "local_markdown_artifact": {"executing": "正在写文档"},
+        "open_recent_artifact": {"executing": "正在打开产物"},
+        "install_recent_artifact": {"executing": "正在安装桌面入口"},
+        "remove_recent_artifact": {"executing": "正在清理产物"},
+        "project_check": {"executing": "正在跑检查"},
+        "code_engineer_task": {"executing": "正在修改代码"},
+        "local_doc_lookup": {"executing": "正在读取本地文档"},
+        "local_file_read": {"executing": "正在读取文件"},
+        "direct_shell": {"executing": "正在运行命令"},
+    }
+    labels = by_intent.get(plan.intent, {"executing": "正在执行任务"})
+    return {
+        "planned": "已识别任务",
+        "verifying": "正在检查结果",
+        **labels,
+    }
+
+
+def task_progress_detail(plan: Any) -> str:
+    """Return a compact user-facing detail line for progress events."""
+    args = plan.args if isinstance(plan.args, dict) else {}
+    for key in (
+        "title", "query", "url", "path", "target_path", "task",
+        "original_objective", "objective", "mode",
+    ):
+        value = str(args.get(key) or "").strip()
+        if value:
+            return value[:120]
+    return (plan.reason or plan.intent or "任务处理中")[:120]
+
+
+def compact_general_task_reply(
+    plan: Any,
+    contract: TaskContract,
+    assessment: Any,
+    reply: str,
+) -> str:
+    """Collapse broad tool-backed task replies into a short user result."""
+    if plan.intent not in {"general_task", "split_small_task", "verify_previous_task"}:
+        return reply
+    status = str(getattr(assessment, "status", "") or "")
+    if status == "answered":
+        return reply
+
+    evidence = getattr(assessment, "evidence", None)
+    objective = (
+        str((plan.args or {}).get("original_objective") or "").strip()
+        or str((plan.args or {}).get("objective") or "").strip()
+        or str((plan.args or {}).get("task") or "").strip()
+        or str(getattr(contract, "objective", "") or "").strip()
+        or "这轮任务"
+    )
+    if plan.intent == "split_small_task":
+        title = {
+            "completed": "已拆小执行",
+            "completed_unverified": "已拆小执行，待检查",
+            "incomplete": "拆小后仍没做完整",
+            "blocked": "拆小后仍卡住",
+            "stalled": "拆小后仍没动手",
+        }.get(status, "已拆小处理")
+    elif plan.intent == "verify_previous_task":
+        title = {
+            "completed": "检查通过",
+            "completed_unverified": "检查已执行，仍需确认",
+            "incomplete": "检查没做完整",
+            "blocked": "检查没跑通",
+            "stalled": "检查没有真正执行",
+        }.get(status, "检查已处理")
+    else:
+        title = {
+            "completed": "处理完了",
+            "completed_unverified": "已执行，待检查",
+            "incomplete": "这轮没做完整",
+            "blocked": "这轮卡住了",
+            "stalled": "这轮没有真正动手",
+        }.get(status, "这轮已处理")
+
+    lines = [f"{title}：{objective}"]
+    evidence_lines = general_task_evidence_lines(evidence)
+    if evidence_lines:
+        lines.append("")
+        lines.append("证据：")
+        lines.extend(evidence_lines)
+
+    next_action = {
+        "completed_unverified": "下一步：补一次检查，确认结果真的可用。",
+        "incomplete": "下一步：把目标拆小，只补缺的那一步。",
+        "blocked": "下一步：换一种执行方式，或先解决上面的阻塞点。",
+        "stalled": "下一步：重新拆成一个必须调用工具的最小动作。",
+    }.get(status, "")
+    if next_action:
+        lines.append("")
+        lines.append(next_action)
+    return "\n".join(lines).strip() or reply
+
+
+def general_task_evidence_lines(evidence: Any) -> list[str]:
+    """Format actual evidence into short user-readable bullets."""
+    if evidence is None:
+        return []
+    rows: list[str] = []
+    changed = short_list(getattr(evidence, "files_changed", []) or [])
+    artifacts = short_list(getattr(evidence, "artifacts", []) or [])
+    read = short_list(getattr(evidence, "files_read", []) or [])
+    commands = short_list(getattr(evidence, "commands_run", []) or [])
+    browser = short_list(getattr(evidence, "browser_actions", []) or [])
+    web = short_list(getattr(evidence, "web_queries", []) or [])
+    checks = short_list(getattr(evidence, "verification", []) or [])
+    failures = short_list(getattr(evidence, "failures", []) or [])
+
+    if changed or artifacts:
+        rows.append(f"- 处理文件：{'；'.join(changed or artifacts)}")
+    if read:
+        rows.append(f"- 读过：{'；'.join(read)}")
+    if commands:
+        rows.append(f"- 运行：{'；'.join(commands)}")
+    if browser:
+        rows.append(f"- 浏览器：{'；'.join(browser)}")
+    elif web:
+        rows.append(f"- 查询：{'；'.join(web)}")
+    if checks:
+        rows.append(f"- 检查：{'；'.join(checks)}")
+    if failures:
+        rows.append(f"- 问题：{'；'.join(failures)}")
+    return rows
+
+
+def short_list(values: list[Any], *, limit: int = 3, width: int = 96) -> list[str]:
+    """Return a short de-duplicated list with width caps."""
+    result: list[str] = []
+    for value in values:
+        text = str(value or "").strip()
+        if not text:
+            continue
+        if len(text) > width:
+            text = text[: width - 1] + "…"
+        if text not in result:
+            result.append(text)
+        if len(result) >= limit:
+            break
+    return result

@@ -1,0 +1,215 @@
+"""Tests for the product-facing TaskRun boundary."""
+
+from __future__ import annotations
+
+from backend.core.task_run import (
+    TaskArtifact,
+    TaskFailure,
+    TaskPresentation,
+    TaskRun,
+    TaskVerification,
+    task_presentation,
+    task_run_from_assessment,
+)
+
+
+def test_public_dict_hides_internal_debug_fields():
+    run = TaskRun(
+        id="run-1",
+        session_id="session-1",
+        objective="做一个桌面小工具",
+        kind="local_artifact",
+        status="completed",
+        user_result="小工具做好了，放在桌面。",
+        internal={
+            "trace_id": "trace-1",
+            "raw_tool_payload": {"secret_debug": True},
+            "microtask_id": "mt-1",
+        },
+    )
+
+    data = run.to_public_dict()
+
+    assert data["id"] == "run-1"
+    assert data["objective"] == "做一个桌面小工具"
+    assert data["user_result"] == "小工具做好了，放在桌面。"
+    assert "internal" not in data
+    assert "trace_id" not in str(data)
+    assert "microtask_id" not in str(data)
+
+
+def test_debug_dict_includes_internal_fields_for_developer_surfaces():
+    run = TaskRun(
+        id="run-1",
+        objective="跑项目检查",
+        kind="local_check",
+        internal={"trace_id": "trace-1"},
+    )
+
+    data = run.to_debug_dict()
+
+    assert data["internal"] == {"trace_id": "trace-1"}
+
+
+def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
+    run = TaskRun(
+        id="run-1",
+        objective="跑项目检查",
+        kind="code_work",
+        status="completed",
+        evidence={
+            "commands_run": ["PYTHONDONTWRITEBYTECODE=1 pytest backend/tests -q"],
+            "verification": ["650 passed"],
+        },
+        verification=TaskVerification(
+            status="passed",
+            summary="已完成 1 项检查。",
+            checks=["650 passed"],
+        ),
+        user_result="检查通过。",
+        internal={"trace_id": "trace-1", "microtask_id": "mt-1", "tool_call": {"raw": True}},
+    )
+
+    data = run.to_public_dict()
+
+    assert data["presentation"]["tone"] == "ok"
+    assert data["presentation"]["headline"] == "代码任务已处理"
+    assert data["presentation"]["status_label"] == "已完成并检查"
+    assert "运行 1 项本地检查" in data["presentation"]["evidence_summary"]
+    assert "trace_id" not in str(data["presentation"])
+    assert "microtask" not in str(data["presentation"])
+    assert "tool_call" not in str(data["presentation"])
+
+
+def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
+    run = TaskRun(
+        id="run-2",
+        objective="生成可打开的 HTML",
+        kind="local_artifact",
+        status="completed_unverified",
+        plan=["写入 HTML 文件", "检查文件非空"],
+        actions=[{"label": "写文件", "status": "done"}],
+        evidence={
+            "files_changed": ["/Users/panhao/Desktop/demo/index.html"],
+            "commands_run": ["test -s /Users/panhao/Desktop/demo/index.html"],
+        },
+        artifacts=[
+            TaskArtifact(
+                path="/Users/panhao/Desktop/demo/index.html",
+                kind="html",
+                label="本地页面",
+                actions=["open", "preview"],
+            )
+        ],
+        verification=TaskVerification(
+            status="warning",
+            summary="文件存在，但还没有浏览器预览截图。",
+            checks=["test -s passed"],
+        ),
+        failure=TaskFailure(
+            layer="verification",
+            category="preview_missing",
+            summary="浏览器预览未执行。",
+            next_step="补一次页面预览检查。",
+            evidence=["no browser_screenshot observation"],
+        ),
+        next_actions=[
+            {"id": "preview", "label": "预览页面"},
+            {"id": "open", "label": "打开文件"},
+        ],
+        user_result="页面已生成，但还需要补预览检查。",
+    )
+
+    data = run.to_public_dict()
+
+    assert data["plan"] == ["写入 HTML 文件", "检查文件非空"]
+    assert data["actions"] == [{"label": "写文件", "status": "done"}]
+    assert data["evidence"]["files_changed"] == ["/Users/panhao/Desktop/demo/index.html"]
+    assert data["artifacts"][0]["kind"] == "html"
+    assert data["artifacts"][0]["actions"] == ["open", "preview"]
+    assert data["verification"]["summary"] == "文件存在，但还没有浏览器预览截图。"
+    assert data["failure"]["layer"] == "verification"
+    assert data["failure"]["next_step"] == "补一次页面预览检查。"
+    assert data["next_actions"][0]["label"] == "预览页面"
+    assert data["presentation"]["headline"] == "本地页面已生成，待确认"
+    assert data["presentation"]["primary_action"]["id"] == "verify"
+
+
+def test_task_presentation_for_blocked_task_prefers_failure_next_step():
+    run = TaskRun(
+        id="run-3",
+        objective="打开浏览器搜索视频",
+        kind="research",
+        status="blocked",
+        failure=TaskFailure(
+            layer="tool",
+            category="browser_unavailable",
+            summary="浏览器工具不可用。",
+            next_step="确认浏览器连接后重试。",
+        ),
+    )
+
+    presentation = task_presentation(run)
+
+    assert isinstance(presentation, TaskPresentation)
+    assert presentation.tone == "error"
+    assert presentation.headline == "资料任务没跑通"
+    assert presentation.detail == "浏览器工具不可用。"
+    assert presentation.progress_label == "需要下一步"
+
+
+def test_task_run_from_assessment_maps_local_artifact_for_frontend():
+    assessment = {
+        "status": "completed",
+        "productive": True,
+        "reason": "tool-backed work completed with available evidence",
+        "evidence": {
+            "tools_used": ["filesystem_write", "shell_readonly", "browser_screenshot"],
+            "files_read": [],
+            "files_changed": [
+                "/Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/index.html",
+                "/Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/preview.png",
+            ],
+            "commands_run": [
+                "python3 - <<'PY'\nprint('ok')\nPY",
+            ],
+            "web_queries": [],
+            "browser_actions": [
+                "file:///Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/index.html",
+            ],
+            "artifacts": [
+                "/Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/index.html",
+                "/Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/preview.png",
+            ],
+            "verification": [
+                "python3 - <<'PY'\nprint('ok')\nPY",
+                "browser_screenshot:file:///Users/panhao/Desktop/lengxiaobei-artifacts/番茄钟/index.html",
+            ],
+            "failures": [],
+        },
+    }
+
+    run = task_run_from_assessment(
+        run_id="turn-1",
+        session_id="session-1",
+        objective="帮我做一个番茄钟网页工具，保存到桌面",
+        kind="local_work",
+        plan_steps=["产物必须落到真实路径", "回复中用用户能懂的话说明产物放在哪里"],
+        assessment=assessment,
+        user_result="「番茄钟」做好了，放在桌面。",
+        plan_intent="local_html_artifact",
+        plan_args={"title": "番茄钟", "kind": "pomodoro"},
+        internal={"raw_tool_payload": {"debug": True}},
+    )
+
+    data = run.to_public_dict()
+
+    assert data["kind"] == "local_artifact"
+    assert data["status"] == "completed"
+    assert data["artifacts"][0]["kind"] == "html"
+    assert data["artifacts"][0]["label"] == "本地页面"
+    assert data["artifacts"][0]["preview_path"].endswith("/preview.png")
+    assert data["verification"]["status"] == "passed"
+    assert data["next_actions"][0]["id"] == "open"
+    assert {action["id"] for action in data["next_actions"]} >= {"open", "preview", "install", "remove"}
+    assert "raw_tool_payload" not in str(data)

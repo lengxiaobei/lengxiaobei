@@ -13,10 +13,18 @@ router = APIRouter()
 async def list_runs(
     limit: int = Query(20, ge=1, le=100),
     status: str | None = None,
+    session_id: str | None = None,
+    q: str | None = None,
     rt=Depends(runtime),
 ):
-    """List recent agent runs with summary info."""
-    runs = rt.sqlite.trace_list_runs(limit=limit, status=status)
+    """List recent agent runs with summary info.
+
+    ``status``, ``session_id``, and ``q`` compose with AND.  All are
+    optional — omitting them returns the most recent ``limit`` runs.
+    """
+    runs = rt.sqlite.trace_list_runs(
+        limit=limit, status=status, session_id=session_id, q=q,
+    )
     return {"runs": runs, "count": len(runs)}
 
 

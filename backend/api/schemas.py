@@ -30,6 +30,26 @@ class ConversationInput(BaseModel):
     client_id: str | None = None
 
 
+FailureSource = Literal[
+    "user_cancel",
+    "regenerate",
+    "edit_resend",
+    "bad_answer",
+    "didnt_act",
+    "tool_error",
+    "no_tool_call",
+    "stream_error",
+]
+
+
+class FailureFeedbackInput(BaseModel):
+    source: FailureSource
+    session_id: str | None = Field(default=None, max_length=200)
+    message_id: str | None = Field(default=None, max_length=200)
+    user_signal: str = Field(default="", max_length=200)
+    assistant_text: str = Field(default="", max_length=20000)
+
+
 class MemoryNodeInput(BaseModel):
     content: str
     type: str = "knowledge"
