@@ -130,8 +130,6 @@ export type StreamingState = {
   };
   /** Latest round counter from `turn.iteration`. */
   iteration?: number;
-  /** SKILL.md playbooks the backend matched for this turn. */
-  skillHits?: string[];
   /** Inferred execution contract for this turn. */
   taskContract?: TaskContract;
   /** Evidence-based task outcome, if emitted before final done. */
@@ -565,7 +563,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           start: (p) =>
             patchDraft((m) => ({
               ...m,
-              streaming: { ...(m.streaming || { tools: [] }), phase: "start", skillHits: (p.matched_skills as string[]) || [] },
+              streaming: { ...(m.streaming || { tools: [] }), phase: "start" },
             })),
           contract: (p) =>
             patchDraft((m) => ({

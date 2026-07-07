@@ -399,7 +399,6 @@ class Commander:
         # "thinking" immediately, before any LLM round-trip latency.
         emit_stream_event("turn.start", {
             "text": text[:200],
-            "matched_skills": [s.name for s in self._matched_skills],
         })
 
         while state.round_num < self.config.max_tool_rounds:

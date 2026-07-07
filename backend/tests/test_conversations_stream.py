@@ -85,8 +85,7 @@ class _EventCommander:
 
     def __init__(self, events: list[tuple[str, dict[str, Any]]] | None = None,
                  result: dict[str, Any] | None = None,
-                 sleep: float = 0.0,
-                 matched_skills: list[str] | None = None) -> None:
+                 sleep: float = 0.0) -> None:
         # Default events leave out `turn.start` so the stub's fallback
         # synthesises one carrying the actual user text — that matches
         # what production does and keeps the test honest about routing.
@@ -96,7 +95,6 @@ class _EventCommander:
                             "ok": True, "elapsed_ms": 42.0, "result_preview": "ok"}),
             ("turn.text", {"text": "the answer", "iterations": 1}),
         ]
-        self.matched_skills = matched_skills or ["weather"]
         self.result = result or {
             "text": "the answer",
             "plan": {"intent": "chat", "tool": None, "args": {}, "reason": "test"},
@@ -114,13 +112,11 @@ class _EventCommander:
         self.handled.append((text, channel, session_context))
         self.session_context_seen = session_context
         self.session_id_seen = session_id
-        # Mirror production: turn.start carries the user text and
-        # matched skills, so the UI can render "正在处理 <text>" + skill
-        # chips while the LLM is still working.  Tests that need
-        # custom payloads can pre-load their own turn.start in events.
+        # Mirror production: turn.start only carries the user-visible
+        # text. Internal skill matching must not leak into the public
+        # streaming protocol.
         emit_stream_event("turn.start", {
             "text": text[:200],
-            "matched_skills": list(self.matched_skills),
         })
         for etype, payload in self.events:
             if self.sleep:
@@ -231,10 +227,10 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     assert names[-1] == "done"
 
     # start carries the user text (truncated to 200 chars like production)
-    # and matched skills
+    # without leaking internal skill matching details.
     start_payload = next(p for n, p in events if n == "start")
     assert start_payload["text"] == "北京今天天气怎么样"
-    assert start_payload["matched_skills"] == ["weather"]
+    assert "matched_skills" not in start_payload
 
     # tool payload surfaces the key fields
     tool_payload = next(p for n, p in events if n == "tool")
@@ -454,7 +450,7 @@ def test_stream_endpoint_skips_done_when_text_event_carries_final_text():
     rt = _FakeRuntime()
     rt.commander = _EventCommander(
         events=[
-            ("turn.start", {"text": "q", "matched_skills": []}),
+            ("turn.start", {"text": "q"}),
             ("turn.text", {"text": "final answer", "iterations": 1}),
         ],
         result={
