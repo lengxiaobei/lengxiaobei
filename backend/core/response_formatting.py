@@ -302,7 +302,6 @@ def sanitize_assistant_reply(
     stripped = strip_offer_question_tail(stripped)
     stripped = strip_pushy_chat_followup(stripped, user_text)
     stripped = strip_plain_chat_question_tail(stripped, user_text)
-    stripped = strip_feedback_user_blame(stripped, user_text)
     stripped = strip_defensive_no_task_pushback(stripped, user_text)
     stripped = strip_ungrounded_local_state_claims(stripped, user_text)
     if stripped.strip() == reply.strip():
@@ -391,52 +390,6 @@ _DEFENSIVE_NO_TASK_RE = re.compile(
     r"你(?:抛|丢|发|说)具体的事|你发需求|你直接说活儿|你抛具体任务)",
     re.IGNORECASE,
 )
-_FEEDBACK_USER_BLAME_RE = re.compile(
-    r"(?:你没说(?:清楚|我猜错了什么)?|你没有说(?:清楚|我猜错了什么)?|"
-    r"问题本身没说清楚|背景、场景、想要的结果|"
-    r"系统弹的提示|不是你本意要发的|没工具要调|启动什么流程|"
-    r"要继续[^。！？\n!?]{0,80}还是\s*$|"
-    r"你说个具体场景|你给个具体场景|你举个具体场景|"
-    r"没看到你之前[^。！？\n!?]{0,80}(?:回复|原文|问题)|"
-    r"(?:得|得先|必须|需要)(?:看到|看见)[^。！？\n!?]{0,80}(?:原文|那句|那句话|具体回复)|"
-    r"光凭这句(?:评价)?|具体错在哪(?:一层)?[^。！？\n!?]{0,80}猜不准|"
-    r"你能说一句[^。！？\n!?]{0,120}[？?]|你期望的回复[^。！？\n!?]{0,80}[？?]|"
-    r"说一下我就知道[^。！？\n!?]{0,80}|"
-    r"你想聊的到底是什么[^。！？\n!?]{0,80}|"
-    r"你想往哪个方向[^。！？\n!?]{0,80}|直接说哪里别扭[^。！？\n!?]{0,80}|"
-    r"手头没有[^。！？\n!?]{0,100}(?:实际样子|报错|运行结果|程序)|"
-    r"看一份[^。！？\n!?]{0,80}(?:完整日志|完整输出|日志|输出)|"
-    r"你现在(?:手里|手上|有)?[^。！？\n!?]{0,80}(?:具体|目标|程序|场景|东西)[^。！？\n!?]{0,80}(?:吗|直接说|从那块开始|按这个流程)|"
-    r"你下一步[^。！？\n!?]{0,80}(?:拿|把|用)[^。！？\n!?]{0,80}(?:真东西|真实东西|东西)[^。！？\n!?]{0,80}|"
-    r"先让你描述操作[^。！？\n!?]{0,80}|"
-    r"你说[^。！？\n!?]{0,80}(?:代码|东西|程序|新活)[^。！？\n!?]{0,80}(?:丢|扔|发|甩|给)过来[^。！？\n!?]{0,80}|"
-    r"等下次[^。！？\n!?]{0,80}(?:具体东西|新活|任务|问题)[^。！？\n!?]{0,80}|"
-    r"下次(?:你)?(?:扔|甩|发|丢|给)[^。！？\n!?]{0,80}(?:问题|任务|活|事)[^。！？\n!?]{0,80}|"
-    r"下次碰到问题[^。！？\n!?]{0,80}|"
-    r"(?:能不能|能否|可以)?(?:贴|发|给)(?:一段)?[^。！？\n!?]{0,80}(?:代码|报错|运行结果)|"
-    r"(?:说一下|讲一下)[^。！？\n!?]{0,80}(?:程序|项目)[^。！？\n!?]{0,80}(?:干嘛|做什么)|"
-    r"有什么具体[^。！？\n!?]{0,80}(?:卡点|场景)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)(?:我)?|"
-    r"你愿意的话[^。！？\n!?]{0,100}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}(?:场景|代码|日志|输出)?(?:过来)?|"
-    r"接下来[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}(?:场景|代码|日志|输出)?(?:过来)?|"
-    r"如果你愿意[^。！？\n!?]{0,120}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}过来|"
-    r"你要是愿意[^。！？\n!?]{0,120}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}|"
-    r"甩一件[^。！？\n!?]{0,80}(?:具体事|具体的事|事)[^。！？\n!?]{0,80}(?:过来)?|"
-    r"不甩也行[^。！？\n!?]{0,80}|"
-    r"一两句话[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
-    r"把(?:那件事|这件事|具体这件事)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
-    r"骂就完事|骂就行|直接骂|"
-    r"(?:下次|以后)?你(?:直接)?把(?:场景|上下文|问题|原文)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
-    r"(?:下次|以后)?(?:直接)?把(?:场景|上下文|问题|原文)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
-    r"你本来想让我(?:干嘛|做什么)|我重答一遍|只能瞎接|自然只能瞎接)",
-    re.IGNORECASE,
-)
-_GENERIC_ORG_EXCUSE_RE = re.compile(
-    r"(?:很多团队|团队没有|老板|客户|KPI|没时间重构|明天上线|今天修复|"
-    r"没有[“\"]?找源头[”\"]?的奢侈|被逼出来的妥协)",
-    re.IGNORECASE,
-)
-
-
 def strip_pushy_chat_followup(text: str, user_text: str) -> str:
     """Remove task-selling tails from ordinary chat replies."""
     if not text.strip():
@@ -478,37 +431,6 @@ def strip_plain_chat_question_tail(text: str, user_text: str) -> str:
     cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", text).rstrip()
     cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
     return cleaned or text
-
-
-def strip_feedback_user_blame(text: str, user_text: str) -> str:
-    """Remove blame-shifting paragraphs from reply-quality feedback."""
-    if not text.strip():
-        return text
-    try:
-        contract = infer_task_contract(user_text)
-    except Exception:
-        return text
-    capabilities = set(contract.capabilities)
-    if not {"reply_review", "agent_expectation_feedback"} & capabilities:
-        return text
-
-    parts = re.split(r"(\n\s*\n)", text)
-    kept: list[str] = []
-    removed = False
-    for part in parts:
-        if not part.strip():
-            kept.append(part)
-            continue
-        if _FEEDBACK_USER_BLAME_RE.search(part) or (
-            "agent_expectation_feedback" in capabilities and _GENERIC_ORG_EXCUSE_RE.search(part)
-        ):
-            removed = True
-            continue
-        kept.append(part)
-    if not removed:
-        return text
-    cleaned = "".join(kept).strip()
-    return cleaned or "你说得对，这类回复就是没接住你的重点；问题在我这边，不该把它推回给你解释。"
 
 
 def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:

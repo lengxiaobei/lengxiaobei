@@ -24,6 +24,18 @@ def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
         "是哪种错位",
         "是不是哪种情况",
         "最后一句必须是陈述句",
+        "strip_feedback_user_blame",
+        "_FEEDBACK_USER_BLAME_RE",
+        "_GENERIC_ORG_EXCUSE_RE",
+        "回复最多两段",
+        "第二段之后停止",
+        "说完就停",
+        "不追加使用说明",
+        "回答到判断为止",
+        "回答到方法为止",
+        "你愿意[^",
+        "你(?:先)?告诉我",
+        "你直接(?:说|甩|丢|发)",
     ]
 
     for marker in forbidden:
@@ -79,6 +91,19 @@ def test_pasted_context_analysis_stays_out_of_deterministic_routes():
 
     for marker in forbidden:
         assert marker not in sources
+
+
+def test_text_loop_does_not_grow_static_feedback_fallbacks():
+    source = _read("backend/core/llm_loop_text.py")
+
+    forbidden = [
+        "我把工作方式反馈听成了派活",
+        "先复现真实输出",
+        "agent_expectation_feedback\" in task_contract.capabilities",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
 
 
 def test_product_frontend_depends_on_task_run_not_raw_task_metadata():

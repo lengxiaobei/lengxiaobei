@@ -999,67 +999,6 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "你想要什么样的" not in calibration_tail
     assert "照着调" not in calibration_tail
 
-
-def test_reply_review_does_not_blame_user_for_bad_reply():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "确实可能没对上。这种情况大概率是这么几个原因之一：",
-            "- **你没说我猜错了什么**——我只看到一句“不对”，不知道你真正想问的是啥，自然只能瞎接。",
-            "- **问题本身没说清楚**——背景、场景、想要的结果，缺一块我就会往最常见的意思去靠。",
-            "- **我自作多情了**——有时候你只是随口一句，我非给你整个分析框架，那肯定错位。",
-            "不过没看到你之前那些“不对”的回复原文，光凭这句评价，我猜不准具体错在哪一层。",
-            "你能说一句当时是什么场景、你期望的回复长什么样吗？说一下我就知道往哪调。",
-            "你说个具体场景，比如刚才那句话你本来想让我干嘛，我重答一遍。",
-            "下次你直接把场景或上下文甩过来，哪怕一两句话就行，我照着接。",
-            "如果是前一种，把那件事甩过来，我对着说，不空讲道理。",
-            "想真校准，还是得看到让你皱眉的那句原文，不然我现在也只能继续猜。一两句话甩过来就行，不急。",
-            "这次我换个思路：你想聊的到底是什么，直接说，不用铺垫背景，我试着接住。",
-            "如果你愿意，可以甩一件最近觉得“最不对”的具体事过来，我对着那条重新回一版。",
-            "你要是愿意甩一件最近具体聊岔的事，我直接看看错在哪；不甩也行，反正下次我少绕弯子。",
-            "你想往哪个方向调都行，不用给我原文，直接说哪里别扭。",
-            "下次不用给上下文也行，骂就完事了，我认。",
-        ]),
-        "回复全都驴唇不对马嘴",
-    )
-
-    assert "确实可能没对上" in reply
-    assert "我自作多情" in reply
-    assert "你没说" not in reply
-    assert "问题本身没说清楚" not in reply
-    assert "背景、场景" not in reply
-    assert "你说个具体场景" not in reply
-    assert "没看到你之前" not in reply
-    assert "光凭这句" not in reply
-    assert "你能说一句" not in reply
-    assert "你期望的回复" not in reply
-    assert "场景或上下文甩过来" not in reply
-    assert "得看到" not in reply
-    assert "一两句话甩过来" not in reply
-    assert "你想聊的到底是什么" not in reply
-    assert "你想往哪个方向" not in reply
-    assert "直接说哪里别扭" not in reply
-    assert "甩一件" not in reply
-    assert "把那件事甩过来" not in reply
-    assert "骂就完事" not in reply
-    assert "我重答一遍" not in reply
-
-    internal_misread = commander._sanitize_assistant_reply(
-        "\n\n".join([
-            "这看着像系统弹的提示，不是你本意要发的。",
-            "我这边没工具要调，刚才那段就是回应你那句“驴唇不对马嘴”的话，不是要启动什么流程。",
-            "要继续刚才的方向，还是",
-        ]),
-        "回复全都驴唇不对马嘴",
-    )
-
-    assert internal_misread == "你说得对，这类回复就是没接住你的重点；问题在我这边，不该把它推回给你解释。"
-    assert "系统弹" not in internal_misread
-    assert "工具要调" not in internal_misread
-    assert "要继续" not in internal_misread
-
-
 def test_ungrounded_local_state_claims_are_removed_for_plain_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
@@ -1141,38 +1080,6 @@ def test_ungrounded_local_state_claims_are_removed_for_plain_chat():
 
     assert "正常接话" in plain_question_tail
     assert "你看行不行" not in plain_question_tail
-
-
-def test_source_first_feedback_does_not_push_work_back_to_user():
-    commander = Commander(dispatcher=None, memory=None, logger=None)
-
-    reply = commander._sanitize_assistant_reply(
-        "说得对。找源头意味着要肯花时间在为什么上。\n\n"
-        "但很多团队没有找源头的奢侈——老板要明天上线、客户要今天修复、KPI 催着交付。\n\n"
-        "真要改，应该先复现，再从现象倒推根因。\n\n"
-        "但我现在手头没有这个程序的实际样子、报错或者运行结果。\n\n"
-        "你那边能不能贴一段最近在补的代码，或者说一下程序大致是干嘛的。\n\n"
-        "先看一份完整日志/输出。\n\n"
-        "复现阶段先让你描述操作。\n\n"
-        "你说有还债的代码，丢过来我就按这个走。\n\n"
-        "你愿意的话接下来甩一个具体的场景过来。\n\n"
-        "等下次有具体东西要过，这条线就一直这么走。",
-        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
-    )
-
-    assert "先复现" in reply
-    assert "倒推根因" in reply
-    assert "老板" not in reply
-    assert "客户" not in reply
-    assert "KPI" not in reply
-    assert "手头没有" not in reply
-    assert "贴一段" not in reply
-    assert "完整日志" not in reply
-    assert "程序大致是干嘛" not in reply
-    assert "描述操作" not in reply
-    assert "甩一个具体" not in reply
-    assert "丢过来" not in reply
-    assert "等下次" not in reply
 
 
 def test_next_step_is_preserved_for_real_work_reply():
