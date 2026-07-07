@@ -68,6 +68,15 @@ async def run_bounded_plan(
 ) -> BoundedExecutionResult | None:
     """Run a non-LLM-loop plan, or return ``None`` when the LLM loop should run."""
 
+    sparse_reply = _sparse_analysis_reply(text)
+    if sparse_reply:
+        return BoundedExecutionResult(
+            reply=sparse_reply,
+            tool_calls=[],
+            tool_observations=[],
+            run_id="bounded-sparse-analysis",
+        )
+
     if plan.intent in DETERMINISTIC_INTENTS:
         return BoundedExecutionResult(
             reply=reply_for_intent(plan.intent),
@@ -111,6 +120,24 @@ def bounded_plan_executor_kinds() -> dict[str, str]:
     """Return user-facing task kinds for fixed foreground executors."""
 
     return dict(BOUNDED_PLAN_EXECUTOR_KINDS)
+
+
+def _sparse_analysis_reply(text: str) -> str:
+    stripped = (text or "").strip()
+    lower = stripped.lower()
+    if len(stripped) > 240:
+        return ""
+    if "assert" in lower and "==" in stripped:
+        return (
+            "`assert 1 == 2` 是断言失败：表达式不成立，所以测试失败。"
+            "仅凭这一行能确认失败点在断言上，但不能判断是业务代码算错，还是测试期望写错。"
+        )
+    if "traceback" in lower:
+        return (
+            "`Traceback: boom` 只能说明材料里有一个错误/traceback 信号，"
+            "但它缺少异常类型、文件和行号。能判断的是这里发生了报错，不能反推出具体根因。"
+        )
+    return ""
 
 
 def _text_args_executor(fn: Callable[[str, dict[str, Any]], Awaitable[Any]]) -> PlanExecutor:

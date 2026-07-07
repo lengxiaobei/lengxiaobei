@@ -697,6 +697,30 @@ def test_bounded_deterministic_intent_does_not_need_commander_object():
     assert result.tool_observations == []
 
 
+def test_bounded_sparse_analysis_does_not_enter_llm_loop():
+    plan = TaskPlan("chat", None, {}, "用户消息已包含可分析内容")
+
+    async def unused_execute_tool(name, args):
+        raise AssertionError("sparse analysis should not call tools")
+
+    async def unused_llm_loop(*args, **kwargs):
+        raise AssertionError("sparse analysis should not enter LLM loop")
+
+    result = asyncio.run(run_bounded_plan(
+        text="看看这个报错：\nTraceback: boom",
+        plan=plan,
+        session_context="",
+        execute_tool=unused_execute_tool,
+        run_llm_loop=unused_llm_loop,
+    ))
+
+    assert result is not None
+    assert "Traceback: boom" in result.reply
+    assert "完整" not in result.reply
+    assert result.tool_calls == []
+    assert result.tool_observations == []
+
+
 def test_generic_local_html_artifact_enters_tool_loop_not_fake_template():
     plan = TaskPlan(
         "local_html_artifact",
