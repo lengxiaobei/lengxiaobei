@@ -1,16 +1,16 @@
-"""User profile + memory notes API — Hermes-parity dual-layer memory.
+"""User profile and long-term notes API.
 
 The agent already auto-injects the `user` and `memory` tiers into every
 system prompt via `UserProfileManager.inject_into_prompt()`.  This API
 exposes them so the user can read & edit those tiers directly from the
 UI instead of relying on the agent to do it correctly mid-chat.
 
-Two tiers, each with a character cap (matching Hermes):
+Two tiers, each with a character cap:
   - user   : 1375 chars — who the user is, preferences, identity context
   - memory : 2200 chars — agent's notes about the environment & lessons
 
 Operations:
-  GET    /api/profile           → both tiers + injected text
+  GET    /api/profile           → both editable tiers
   GET    /api/profile/{target}  → single tier raw text
   POST   /api/profile/{target}  → add a new line (auto-trims oldest on overflow)
   PUT    /api/profile/{target}  → replace the whole tier
@@ -53,7 +53,6 @@ async def get_all(rt=Depends(runtime)) -> dict:
     return {
         "user": {"text": user, "chars": len(user), "limit": 1375},
         "memory": {"text": mem, "chars": len(mem), "limit": 2200},
-        "injected_preview": p.inject_into_prompt(),
     }
 
 

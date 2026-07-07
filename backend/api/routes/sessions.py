@@ -1,7 +1,4 @@
-"""Session management API.
-
-参考来源：OpenClaw 的 session 管理 —— 多 session 隔离、history、context pruning。
-"""
+"""Conversation session management API."""
 
 from __future__ import annotations
 

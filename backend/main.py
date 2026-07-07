@@ -1,6 +1,4 @@
-"""Canonical ASGI entrypoint for the YourAgent refactor.
-
-参考来源：OpenClaw Gateway 入口模式；应用工厂在 backend.gateway.server:create_app。
+"""Canonical ASGI entrypoint for the LengXiaobei local agent gateway.
 
 Run with:
     uvicorn backend.main:app --reload --port 8000

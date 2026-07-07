@@ -1,7 +1,4 @@
-"""Memory tree API.
-
-参考来源：OpenHuman 的可编辑记忆树、语义检索和本地资料导入。
-"""
+"""Memory tree, search, and local import API."""
 
 from __future__ import annotations
 
@@ -102,7 +99,7 @@ async def add_memory(payload: MemoryNodeInput, rt=Depends(runtime)) -> dict:
         content=payload.content,
         node_type=payload.type,
         parent_id=payload.parent_id,
-        metadata=payload.metadata or {"reference_agent": "OpenHuman"},
+        metadata=payload.metadata or {"source": "manual"},
         summary=payload.summary,
     )
     rt.vector_store.index_node(node)

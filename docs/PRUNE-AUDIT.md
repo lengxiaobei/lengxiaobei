@@ -56,6 +56,8 @@ in the product tree.
 - Removed the old `/api/status` compatibility alias and cleaned health/root API
   wording so product responses describe LengXiaobei itself, not the reference
   projects used during design.
+- Removed prompt-injection previews from the profile API response and stopped
+  stamping manually-added memory nodes with reference-project metadata.
 
 ## Current Size
 

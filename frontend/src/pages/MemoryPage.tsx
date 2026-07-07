@@ -331,7 +331,6 @@ type ProfileTier = "user" | "memory";
 type ProfileSnapshot = {
   user: { text: string; chars: number; limit: number };
   memory: { text: string; chars: number; limit: number };
-  injected_preview: string;
 };
 
 function PersonalMemoryPanel() {

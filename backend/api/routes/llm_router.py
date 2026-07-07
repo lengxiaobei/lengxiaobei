@@ -1,7 +1,4 @@
-"""LLM Router management API.
-
-参考来源：OpenClaw 的 models.providers 路由管理 —— 查看 provider 状态、健康检查、切换 primary。
-"""
+"""Model provider management API for the web UI."""
 
 from __future__ import annotations
 

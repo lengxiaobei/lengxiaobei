@@ -44,6 +44,22 @@ def test_memory_import_creates_searchable_node(client):
     assert body.get("nodes", [{}])[0].get("metadata", {}).get("service") == "pytest"
 
 
+def test_manual_memory_metadata_uses_product_source(client):
+    r = client.post("/api/memory", json={"content": "manual memory marker"})
+    assert r.status_code == 200
+    metadata = r.json().get("node", {}).get("metadata", {})
+    assert metadata == {"source": "manual"}
+    assert "reference_agent" not in metadata
+
+
+def test_profile_snapshot_does_not_expose_prompt_preview(client):
+    r = client.get("/api/profile")
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"user", "memory"}
+    assert "injected_preview" not in body
+
+
 # ── sessions multi-turn ─────────────────────────────────────
 
 

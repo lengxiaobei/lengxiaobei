@@ -1,7 +1,7 @@
-"""Conversation API.
+"""Conversation API for chat turns, streaming, and failure feedback.
 
-参考来源：OpenClaw 将所有渠道消息规范化为 conversation input，再交由 Commander 处理。
-记忆召回由 Commander 注入系统上下文，不能拼进用户原文。
+Memory recall is injected by Commander as system context, not spliced into the
+user's text.
 """
 
 from __future__ import annotations
