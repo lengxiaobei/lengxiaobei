@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from backend.config import get_settings
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 
 
 def format_llm_failure_reply(reason: str, message: str) -> str:
@@ -194,12 +195,20 @@ def fallback_reply_from_conversation(conversation: list[dict[str, str]]) -> str:
     """Generate a basic reply when no LLM is available."""
     last = conversation[-1]["content"] if conversation else ""
     if "<tool_result" in last:
-        return "工具已执行，但当前无 LLM 后端来解读结果。"
-    return f"收到：{last[:100]}...（当前无 LLM 后端）"
+        return (
+            "工具已经执行，但这轮没拿到模型总结。"
+            "我不会假装已经读懂结果；可以让我重试总结，或把工具输出贴给我继续分析。"
+        )
+    if last.strip():
+        return (
+            "这轮没拿到模型回复，我先把请求接住："
+            f"{last.strip()[:100]}"
+        )
+    return EMPTY_ASSISTANT_REPLY
 
 
 def summarize_capability_result(result: dict[str, Any]) -> str:
-    summary = str(result.get("summary") or "任务已处理。")
+    summary = str(result.get("summary") or "处理完了。")
     actions = [str(item) for item in (result.get("next_actions") or []) if item]
     if not actions:
         return summary
@@ -209,7 +218,8 @@ def summarize_capability_result(result: dict[str, Any]) -> str:
 def summarize_tool_result(text: str, observation: dict[str, Any]) -> str:
     """Turn tool observations into chat-safe, human-readable replies."""
     if not observation.get("ok"):
-        return f"执行失败：{observation.get('error', 'unknown error')}"
+        error = str(observation.get("error") or "工具没有返回更多错误信息")
+        return f"这步没执行成功。\n- 目标：{text}\n- 原因：{error}"
     if observation.get("tool") == "memory_search":
         results = observation.get("result") or []
         if not results:
@@ -259,7 +269,7 @@ def summarize_tool_result(text: str, observation: dict[str, Any]) -> str:
         return "\n".join(lines)
     result = observation.get("result")
     if isinstance(result, str) and result.strip():
-        return f"已处理：{text}\n\n结果：{result}"
+        return f"这步完成了：{text}\n\n结果：{result}"
     if isinstance(result, dict) and result:
         lines = [
             f"- {key}：{value}"
@@ -268,7 +278,7 @@ def summarize_tool_result(text: str, observation: dict[str, Any]) -> str:
         ]
         if lines:
             return f"执行完成：\n" + "\n".join(lines)
-    return f"已处理：{text}"
+    return f"这步完成了：{text}"
 
 
 def sanitize_assistant_reply(

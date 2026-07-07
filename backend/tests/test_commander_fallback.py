@@ -380,7 +380,7 @@ def test_reply_quality_feedback_stays_plain_chat_without_static_template():
     assert contract.requires_tools is False
 
 
-def test_terminal_interaction_clarification_uses_recent_context():
+def test_terminal_interaction_clarification_stays_model_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan(
@@ -388,7 +388,7 @@ def test_terminal_interaction_clarification_uses_recent_context():
         session_context="[user] 你现在能控制本地终端了吗\n[assistant] 可以执行 shell 命令",
     )
 
-    assert plan.intent == "terminal_interaction"
+    assert plan.intent == "chat"
     assert plan.intent not in DETERMINISTIC_INTENTS
 
 
@@ -438,3 +438,54 @@ def test_memory_search_summary_does_not_expose_embeddings():
     assert "你的联网能力现在能用吗" in reply
     assert "embedding" not in reply
     assert "vector_backend" not in reply
+
+
+def test_no_llm_conversation_fallback_is_work_partner_tone():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._fallback_reply_from_conversation([
+        {"role": "user", "content": "帮我看项目状态"},
+    ])
+
+    assert "帮我看项目状态" in reply
+    assert "当前无 LLM" not in reply
+    assert "这轮没拿到模型回复" in reply
+
+
+def test_no_llm_tool_result_fallback_does_not_fake_understanding():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._fallback_reply_from_conversation([
+        {"role": "user", "content": "查一下"},
+        {"role": "tool", "content": "<tool_result name=\"x\">ok</tool_result>"},
+    ])
+
+    assert "工具已经执行" in reply
+    assert "不会假装" in reply
+    assert "当前无 LLM" not in reply
+
+
+def test_summarize_tool_failure_is_actionable_not_raw_error_label():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._summarize_tool_result(
+        "读取配置",
+        {"ok": False, "error": "permission denied"},
+    )
+
+    assert "这步没执行成功" in reply
+    assert "permission denied" in reply
+    assert "执行失败" not in reply
+
+
+def test_summarize_tool_result_avoids_processed_placeholder():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._summarize_tool_result(
+        "读取配置",
+        {"ok": True, "result": "ok"},
+    )
+
+    assert "这步完成了" in reply
+    assert "结果：ok" in reply
+    assert "已处理：" not in reply

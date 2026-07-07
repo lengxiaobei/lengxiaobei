@@ -4,6 +4,7 @@ import asyncio
 import logging
 
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS, _is_tool_failure
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 
 
 # ── Helpers ────────────────────────────────────────────────────────
@@ -186,6 +187,21 @@ def test_handle_message_ping_enters_llm_loop():
     assert result["plan"]["intent"] == "chat"
     assert result["iterations"] >= 1
     assert result["text"] == "pong"
+
+
+def test_handle_message_empty_llm_reply_is_actionable():
+    async def _mock_llm(prompt="", system="", history=None):
+        return ""
+
+    cmd = _make_commander(llm_completer=_mock_llm)
+    result = asyncio.run(cmd.handle_message("你好"))
+
+    assert result["plan"]["intent"] == "chat"
+    assert result["text"] == EMPTY_ASSISTANT_REPLY
+    assert "模型返回了空内容" not in result["text"]
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
 
 
 def test_handle_message_chat_enters_llm_loop():

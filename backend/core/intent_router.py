@@ -82,20 +82,6 @@ def should_keep_chat_plan_for_tool_loop(text: str) -> bool:
     return False
 
 
-def is_terminal_interaction_clarification(compact: str, context_compact: str) -> bool:
-    """Return True when a follow-up asks about interactive terminal support."""
-    asks_interactive = (
-        "交互" in compact
-        or "interactive" in compact
-        or "pty" in compact
-        or "stdin" in compact
-    )
-    terminal_context = any(marker in context_compact for marker in (
-        "终端", "shell", "命令", "terminal", "本地终端",
-    ))
-    return asks_interactive and terminal_context
-
-
 def plan_text(
     text: str,
     *,
@@ -105,7 +91,6 @@ def plan_text(
 ) -> TaskPlan:
     """Route user text to the deterministic pre-LLM task plan."""
     norm, compact = normalize_text(text)
-    _, context_compact = normalize_text(session_context)
     task_contract = infer_task_contract(text)
     if "capability_boundary" in task_contract.capabilities:
         return TaskPlan("chat", None, {}, "能力边界问题交给模型回答")
@@ -312,8 +297,5 @@ def plan_text(
             },
             "用户请求需要工具执行",
         )
-
-    if is_terminal_interaction_clarification(compact, context_compact):
-        return TaskPlan("terminal_interaction", None, {}, "用户在终端上下文里追问交互式能力")
 
     return TaskPlan("chat", None, {}, "普通对话，由模型自主决定工具使用")

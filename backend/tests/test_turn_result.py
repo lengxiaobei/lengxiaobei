@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from backend.core.turn_result import public_turn_result, task_metadata_is_hidden
+from backend.core.turn_result import (
+    EMPTY_ASSISTANT_REPLY,
+    public_turn_result,
+    task_metadata_is_hidden,
+)
 
 
 def test_public_turn_result_keeps_plain_chat_plain() -> None:
@@ -42,6 +46,7 @@ def test_public_turn_result_preserves_foreground_task_metadata() -> None:
 
 
 def test_public_turn_result_uses_adapter_default_text() -> None:
-    result = public_turn_result({}, default_text="没有返回内容")
+    result = public_turn_result({})
 
-    assert result["text"] == "没有返回内容"
+    assert result["text"] == EMPTY_ASSISTANT_REPLY
+    assert "假装完成" in result["text"]

@@ -156,9 +156,10 @@ def test_format_local_doc_reply_handles_error():
         path="MISSING_DOC.md",
         observation={"error": "file not found: MISSING_DOC.md"},
     )
-    assert "失败" in body
+    assert "没成功" in body
     assert "MISSING_DOC.md" in body
     assert "file not found" in body
+    assert "可以继续" in body
 
 
 def test_format_local_doc_reply_handles_empty_content():

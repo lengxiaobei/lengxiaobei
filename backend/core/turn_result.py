@@ -5,10 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 
+EMPTY_ASSISTANT_REPLY = (
+    "这轮没有拿到可用回复，我不会假装完成。"
+    "可以让我重试一次，或把目标拆成一个能直接执行的小动作。"
+)
+
+
 def public_turn_result(
     result: dict[str, Any],
     *,
-    default_text: str = "",
+    default_text: str = EMPTY_ASSISTANT_REPLY,
 ) -> dict[str, Any]:
     """Return the stable adapter-facing subset of a Commander result.
 

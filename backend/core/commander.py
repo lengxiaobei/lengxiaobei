@@ -71,6 +71,7 @@ from backend.core.task_contract import (
     infer_task_contract,
 )
 from backend.core.task_run import task_run_from_assessment
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 from backend.core.tool_guardrails import (
     ToolCallGuardrailConfig,
     ToolCallGuardrailController,
@@ -614,7 +615,7 @@ class Commander:
                         break
                 state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
                 if not state.final_reply:
-                    state.final_reply = llm_failure_reply if llm_call_failed else "模型返回了空内容。"
+                    state.final_reply = llm_failure_reply if llm_call_failed else EMPTY_ASSISTANT_REPLY
                 break
 
             # Parse tool calls
@@ -1603,9 +1604,6 @@ class Commander:
     # ------------------------------------------------------------------
     # Deterministic control replies
     # ------------------------------------------------------------------
-
-    def _is_terminal_interaction_clarification(self, compact: str, context_compact: str) -> bool:
-        return intent_router.is_terminal_interaction_clarification(compact, context_compact)
 
     def _gateway_restart_reply(self) -> str:
         return deterministic_replies.gateway_restart_reply()

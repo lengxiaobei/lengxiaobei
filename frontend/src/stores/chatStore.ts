@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { apiJson, streamSse, SseError, ApiError } from "../api/client";
 import { recordFailureFeedback } from "../api/failureFeedback";
 
+const EMPTY_ASSISTANT_REPLY = "这轮没有拿到可用回复，我不会假装完成。可以让我重试一次，或把目标拆成一个能直接执行的小动作。";
+
 export type ToolCall = {
   name: string;
   args: Record<string, unknown>;
@@ -619,7 +621,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             }
           },
           done: (p) => {
-            const finalText = (p.text as string) || finalTextFromStream || "没有返回内容";
+            const finalText = (p.text as string) || finalTextFromStream || EMPTY_ASSISTANT_REPLY;
             patchDraft((m) => ({
               ...m,
               text: finalText,
@@ -678,7 +680,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           const res = payload?.result;
           patchDraft((m) => ({
             ...m,
-            text: res?.text || "没有返回内容",
+            text: res?.text || EMPTY_ASSISTANT_REPLY,
             plan: res?.plan,
             taskContract: res?.task_contract,
             taskAssessment: res?.task_assessment,

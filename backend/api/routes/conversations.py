@@ -19,7 +19,7 @@ from backend.api.routes import runtime
 from backend.api.schemas import ConversationInput, FailureFeedbackInput
 from backend.autonomy.failure_event import FailureEventJournal
 from backend.core.stream_events import set_event_sink, reset_event_sink
-from backend.core.turn_result import public_turn_result
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY, public_turn_result
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +261,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     # thinking / tool calls / plan / iterations as distinct blocks.
     return {
         "status": "success",
-        "result": public_turn_result(result, default_text="没有返回内容"),
+        "result": public_turn_result(result, default_text=EMPTY_ASSISTANT_REPLY),
     }
 
 
@@ -457,7 +457,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
         except Exception:
             logger.exception("Conversation persistence failed (stream path)")
 
-        done_payload = public_turn_result(result, default_text="没有返回内容")
+        done_payload = public_turn_result(result, default_text=EMPTY_ASSISTANT_REPLY)
         yield (
             "event: done\n"
             f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"

@@ -47,26 +47,24 @@ unless they improve a verified execution loop.
 
 ## 3. Current Boundary Audit
 
-The current worktree is intentionally dirty and must not be treated as a clean
-baseline. At the time of this design gate:
+The current worktree is a clean baseline after the latest pruning commits:
 
-- `git status --short | wc -l` reports 50 dirty entries after the latest
-  backend pruning pass.
-- `git diff --name-only | wc -l` reports 50 tracked changed paths.
-- `git ls-files --deleted | wc -l` reports 16 tracked deletions.
+- `git status --short | wc -l` reports 0 dirty entries.
+- `git diff --name-only | wc -l` reports 0 tracked changed paths.
+- `git ls-files --deleted | wc -l` reports 0 tracked deletions.
 - `git ls-files --others --exclude-standard | wc -l` reports 0 untracked
   source paths.
 - Effective repository size, excluding `.venv`, `node_modules`, runtime data,
-  and build output: about 46,519 lines across `backend`, `frontend/src`,
+  and build output: about 48,627 lines across `backend`, `frontend/src`,
   `scripts`, and `docs`.
-- Product/source code excluding backend tests and docs: about 34,750 lines.
-- Backend tests: about 12,632 lines.
+- Product/source code excluding backend tests and docs: about 34,093 lines.
+- Backend tests: about 12,812 lines.
 - Current oversized files:
-  - `backend/core/commander.py`: 1,811 lines after the first executor,
+  - `backend/core/commander.py`: 1,642 lines after the first executor,
     planning-parser, direct-turn formatting, prompt-construction,
     response-formatting, loop-guardrail, autonomy-reporting, and tool-calling
     extractions, plus task-feedback and intent-router extractions.
-  - `frontend/src/components/Chat/MessageList.tsx`: 559 lines after the
+  - `frontend/src/components/Chat/MessageList.tsx`: 566 lines after the
     presentation-component extractions.
   - `frontend/src/pages/MemoryPage.tsx`: 815 lines after personal memory
     editing and conversation search; keep it as product surface, then split
@@ -88,6 +86,10 @@ baseline. At the time of this design gate:
   `/api/memory/import`.
 - The FastAPI gateway mounts product APIs by default. Internal/debug routers
   require `ENABLE_INTERNAL_APIS=1`.
+- Removed the legacy Commander direct tool registration path
+  (`register_all`, `memory_recall`, and `code_quality`). Default chat tools now
+  come from the explicit ToolRegistry allowlist instead of a second autonomy
+  tool entrance.
 
 ### 3.1 Keep And Reuse
 
@@ -164,6 +166,7 @@ Verified keep-deleted candidates:
 - `backend/memory/sync/connectors/*`
 - `backend/memory/sync/*`
 - `backend/memory/graph_store.py`
+- `backend/autonomy/code_quality.py`
 - `backend/agents/*`
 - `backend/gateway/channels/*`
 - `frontend/src/pages/AutonomyPage.tsx`
@@ -212,6 +215,9 @@ correct action is extraction behind stable contracts, not removal.
 2. Commander is the execution kernel by accident.
    - It should become a thin conversation entrypoint, not the place where
      every behavior lands.
+   - `intent_router.py` still owns many pre-LLM task branches. Keep branches
+     only when they route into a closed execution loop with evidence and
+     verification; remove plan names that only change wording or metadata.
 3. The frontend re-infers backend semantics.
    - UI should render a user-facing result model, not decode internal agent
      machinery.

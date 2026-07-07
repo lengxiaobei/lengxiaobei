@@ -624,6 +624,13 @@ Expected complexity reduction:
 - Done: extract task progress events, broad-task compact summaries, and
   evidence bullet formatting.
 - Done: extract deterministic intent routing.
+- Done: removed legacy `backend/autonomy/tools.py::register_all`, the
+  `memory_recall` Commander tool, and the old `code_quality` Commander tool.
+  Memory recall now uses `memory_search`; project verification uses the
+  bounded `project_check` loop instead of a second autonomy quality module.
+- Done: removed the non-executing `terminal_interaction` plan kind. Follow-up
+  questions about terminal interaction now stay in the normal model chat path
+  instead of creating a plan that had no dedicated execution loop.
 - Next: address Memory page internal-language leakage, then split bounded
   plan execution glue; do not add new user-facing features until Commander is
   a thinner orchestration shell and the visible product path is non-technical.
