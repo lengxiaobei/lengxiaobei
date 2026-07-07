@@ -64,9 +64,11 @@ def test_system_prompt_filters_adapter_failure_memories():
 def test_local_fallback_is_human_facing():
     reply = local_fallback("你好", reason="ollama unavailable")
 
-    assert "冷小北" in reply
     assert "系统上下文" not in reply
     assert "Connection refused" not in reply
+    assert "模型服务暂时" not in reply
+    assert "假装" in reply
+    assert "本地项目" in reply
 
 
 def test_self_capability_question_stays_model_chat_not_static_task():

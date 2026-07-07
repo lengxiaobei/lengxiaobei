@@ -46,8 +46,8 @@ def fallback_reply_from_tool_observations(
         return ""
     if reason is None:
         reason = (
-            "我调用了若干工具收集信息，但模型没有把结果综合成最终答案。"
-            "以下是工具结果的简要摘要——你可以基于此继续追问，或换个更具体的问法。"
+            "这轮工具已经执行，但模型没有把结果收成一句可交付的结论。"
+            "我先把能确认的结果直接列出来："
         )
     lines = [reason, ""]
     for item in observations[-5:]:

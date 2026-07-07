@@ -140,7 +140,9 @@ def test_fallback_default_reason_is_honest():
     assert out
     # Default path explains the situation instead of pretending the
     # model was being helpful.
-    assert "没有" in out
+    assert "模型没有把结果收成一句可交付的结论" in out
+    assert "继续追问" not in out
+    assert "换个更具体的问法" not in out
     assert "filesystem_read" in out
 
 

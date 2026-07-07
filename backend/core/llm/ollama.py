@@ -12,9 +12,12 @@ def local_fallback(prompt: str, reason: str | None = None) -> str:
     """Human-facing fallback used when the configured model is unavailable."""
     compact = "".join(prompt.split())
     if compact in {"你好", "您好", "hello", "hi"}:
-        return "你好，我是冷小北。模型服务暂时没有连上，但我还在，可以先处理系统状态、记忆、技能和工具类请求。"
+        return "在。现在模型后端没接上，我不能假装已经思考过；你可以先让我检查本地项目、读文件或跑命令。"
     if reason:
-        return f"模型服务这次没有返回成功，我先用本地规则把请求接住：{prompt}"
+        return (
+            "这轮没拿到模型回复，所以我不能可靠地展开判断。"
+            f"我收到的请求是：{prompt}"
+        )
     return f"我收到：{prompt}"
 
 
