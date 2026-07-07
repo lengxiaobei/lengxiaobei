@@ -177,7 +177,7 @@ def compact_general_task_reply(
         }.get(status, "检查已处理")
     else:
         title = {
-            "completed": "这轮只留下了处理记录，还没形成结论",
+            "completed": "这轮已经动手，但还没形成可用结论",
             "completed_unverified": "已执行，待检查",
             "incomplete": "这轮没做完整",
             "blocked": "这轮卡住了",
@@ -187,7 +187,7 @@ def compact_general_task_reply(
     lines = [f"{title}：{objective}"]
     if evidence_lines:
         lines.append("")
-        lines.append("处理记录：")
+        lines.append("处理记录：" if record_requested else "做过的事：")
         lines.extend(evidence_lines)
 
     next_action = _general_task_next_action(status)

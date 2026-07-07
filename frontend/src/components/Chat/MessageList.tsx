@@ -507,6 +507,7 @@ function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
   if (!text) return false;
   const compact = text.replace(/\s+/g, "");
   if (compact.startsWith("这轮只留下了处理记录")) return false;
+  if (compact.startsWith("这轮已经动手，但还没形成可用结论")) return false;
   if (compact.startsWith("已执行，待检查") && !/[`/][^`，。；\s]+/.test(text)) return false;
   return true;
 }

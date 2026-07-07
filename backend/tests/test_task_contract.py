@@ -454,7 +454,9 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
-    assert "这轮只留下了处理记录，还没形成结论：继续改造吧" in result["text"]
+    assert "这轮已经动手，但还没形成可用结论：继续改造吧" in result["text"]
+    assert "做过的事：" in result["text"]
+    assert "处理记录：" not in result["text"]
     assert "运行：pwd" in result["text"]
     assert "处理完了：" not in result["text"]
     assert "## 执行日志" not in result["text"]
