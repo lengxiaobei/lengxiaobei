@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 import logging
 
 from backend.core.agent_types import AgentConfig
@@ -14,6 +14,7 @@ from backend.core.fast_research import (
     format_fast_news_reply,
     is_ai_relevant_news_item,
     news_impact_line,
+    parse_feed,
     select_diverse_feed_items,
 )
 
@@ -35,6 +36,8 @@ class _FastResearchDispatcher:
         if name == "web_fetch":
             url = args["url"]
             xml_url = url.replace("&", "&amp;")
+            published = date.today().strftime("%a, %d %b %Y 08:00:00 GMT")
+            published_later = date.today().strftime("%a, %d %b %Y 09:00:00 GMT")
             title = "Venice AI becomes a unicorn"
             if "theverge" in url:
                 title = "Some of the nation's rich are letting AI teach their kids"
@@ -48,13 +51,13 @@ class _FastResearchDispatcher:
 <item>
   <title>{title}</title>
   <link>{xml_url}/story</link>
-  <pubDate>Mon, 06 Jul 2026 08:00:00 GMT</pubDate>
+  <pubDate>{published}</pubDate>
   <description>Fresh AI news summary from {xml_url}</description>
 </item>
 <item>
   <title>Microsoft lays off 4,800 employees</title>
   <link>{xml_url}/layoffs</link>
-  <pubDate>Mon, 06 Jul 2026 09:00:00 GMT</pubDate>
+  <pubDate>{published_later}</pubDate>
   <description>Company workforce update with no specific product news.</description>
 </item>
 </channel></rss>""",
@@ -90,8 +93,10 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
     assert result["plan"]["intent"] == "fast_research"
     assert result["iterations"] == 0
     assert result["task_assessment"]["status"] == "completed"
-    assert "挑 5 条值得关注的" in result["text"]
-    assert "先按影响排了优先级" in result["text"]
+    assert "挑这 5 条" in result["text"]
+    assert "按影响优先级" in result["text"]
+    assert "我查了一轮" not in result["text"]
+    assert "要深挖" not in result["text"]
     assert "原文" not in result["text"]
     assert "来源我放在下方" not in result["text"]
     assert "下方证据" not in result["text"]
@@ -168,13 +173,15 @@ def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
         search_items,
     )
 
-    assert "挑 5 条值得关注的" in reply
+    assert "挑这 5 条" in reply
     assert "只筛到" not in reply
     assert reply.count("影响：") == 5
     assert "Google DeepMind ships new Gemini robotics model" in reply
     assert "Mistral launches enterprise AI agent platform" in reply
     assert "每日AI资讯 - 猫目" not in "\n".join(reply.splitlines()[0:14])
-    assert "先按影响排了优先级" in reply
+    assert "按影响优先级" in reply
+    assert "我查了一轮" not in reply
+    assert "要深挖" not in reply
     assert "原文" not in reply
     assert "来源我放在下方" not in reply
     assert "证据" not in reply
@@ -202,9 +209,63 @@ def test_fast_news_reply_relaxes_source_limit_when_feeds_can_fill_five():
 
     reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, [])
 
-    assert "挑 5 条值得关注的" in reply
+    assert "挑这 5 条" in reply
     assert "只筛到" not in reply
     assert reply.count("影响：") == 5
+
+
+def test_fast_news_today_query_prioritizes_today_items_and_discloses_backfill():
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    feed_items = [
+        {
+            "title": "Today OpenAI agent update",
+            "url": "https://example.com/today-openai",
+            "published": today.isoformat(),
+            "snippet": "OpenAI AI agent workflow update.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Today Nvidia AI infrastructure update",
+            "url": "https://example.com/today-nvidia",
+            "published": today.isoformat(),
+            "snippet": "Nvidia AI data center infrastructure.",
+            "source": "AI News",
+        },
+        {
+            "title": "Older AI education story",
+            "url": "https://example.com/older-education",
+            "published": yesterday.isoformat(),
+            "snippet": "AI education story.",
+            "source": "The Verge",
+        },
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新 AI 资讯", feed_items, [])
+
+    assert "Today OpenAI agent update" in reply
+    assert "Today Nvidia AI infrastructure update" in reply
+    assert "Older AI education story" in reply
+    assert "近期补位" in reply
+    assert "其中 2 条是今天发布" in reply
+
+
+def test_atom_feed_prefers_published_date_over_updated_date():
+    items = parse_feed(
+        """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <title>Solos debuts lighter AI smart glasses</title>
+    <link href="https://example.com/smart-glasses" />
+    <updated>2026-07-06T13:18:51-04:00</updated>
+    <published>2026-07-07T09:00:00-04:00</published>
+    <summary>AI wearable hardware update.</summary>
+  </entry>
+</feed>""",
+        "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+    )
+
+    assert items[0]["published"].startswith("2026-07-07")
 
 
 def test_fast_news_reply_does_not_append_search_after_five_feed_items():

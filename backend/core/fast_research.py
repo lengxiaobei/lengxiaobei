@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import date
+from email.utils import parsedate_to_datetime
 import html
 import re
 from typing import Any, Optional
@@ -168,8 +169,8 @@ def parse_feed(text: str, source_url: str) -> list[dict[str, str]]:
         link_node = node.find("atom:link", ns)
         link = link_node.get("href", "") if link_node is not None else ""
         pub = clean_feed_text(
-            node.findtext("atom:updated", default="", namespaces=ns)
-            or node.findtext("atom:published", default="", namespaces=ns)
+            node.findtext("atom:published", default="", namespaces=ns)
+            or node.findtext("atom:updated", default="", namespaces=ns)
         )
         desc = clean_feed_text(
             node.findtext("atom:summary", default="", namespaces=ns)
@@ -209,7 +210,14 @@ def format_fast_news_reply(
     items: list[dict[str, str]],
     search_items: list[dict[str, str]] | None = None,
 ) -> str:
-    selected_items = select_diverse_feed_items(items, limit=5, per_source=2)
+    today = date.today()
+    wants_today = query_requests_today(query)
+    primary_items = items
+    today_items = [item for item in items if item_published_date(item) == today]
+    if wants_today and today_items:
+        primary_items = today_items
+
+    selected_items = select_diverse_feed_items(primary_items, limit=5, per_source=2)
     selected_keys = {
         item.get("url") or item.get("title") or str(index)
         for index, item in enumerate(selected_items)
@@ -238,11 +246,18 @@ def format_fast_news_reply(
             if len(selected_items) >= 5:
                 break
 
+    today_count = sum(1 for item in selected_items if item_published_date(item) == today)
     if len(selected_items) >= 5:
-        heading = f"我查了一轮「{query}」，先给你挑 5 条值得关注的："
+        if wants_today and today_count < 5:
+            heading = (
+                f"今天能确认的高相关 AI 资讯不够 5 条；我补了近期高相关动态，"
+                f"给你挑这 5 条："
+            )
+        else:
+            heading = "今天值得关注的 AI 资讯，我挑这 5 条："
     else:
         heading = (
-            f"我查了一轮「{query}」，只筛到 {len(selected_items)} 条高相关结果。"
+            f"今天只筛到 {len(selected_items)} 条高相关 AI 资讯。"
             "我不硬凑泛科技新闻，先把这些讲清楚："
         )
     lines = [
@@ -264,9 +279,43 @@ def format_fast_news_reply(
         lines.append("中文资讯入口：")
         for item in portal_items[:2]:
             lines.append(f"- {short_news_title(item['title'], limit=32)}")
-    lines.append("")
-    lines.append("我先按影响排了优先级；要深挖哪条，可以再看对应来源和发布时间。")
+    if wants_today and today_count and today_count < len(selected_items):
+        lines.append("")
+        lines.append(f"说明：其中 {today_count} 条是今天发布，其余是近期补位；我按影响优先级排序。")
+    else:
+        lines.append("")
+        lines.append("我按影响优先级排序，重点看它会改变什么。")
     return "\n".join(lines)
+
+
+def query_requests_today(query: str) -> bool:
+    text = (query or "").lower()
+    compact = re.sub(r"\s+", "", text)
+    return any(marker in compact or marker in text for marker in (
+        "今天",
+        "今日",
+        "today",
+    ))
+
+
+def item_published_date(item: dict[str, str]) -> date | None:
+    return parse_news_date(item.get("published") or "")
+
+
+def parse_news_date(value: str) -> date | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    iso = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
+    if iso:
+        try:
+            return date.fromisoformat(iso.group(1))
+        except ValueError:
+            return None
+    try:
+        return parsedate_to_datetime(text).date()
+    except Exception:
+        return None
 
 
 def short_published_label(value: str) -> str:
