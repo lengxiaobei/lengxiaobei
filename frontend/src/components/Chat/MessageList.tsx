@@ -124,11 +124,12 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const sending = useChatStore((s) => s.sending);
 
   const plainAnswerRun = message.role === "assistant" && isPlainAnswerRun(message.taskRun);
+  const inlineAnswerIntent = isInlineAnswerIntent(message.plan?.intent);
   const hasTaskRun = message.role === "assistant" && Boolean(message.taskRun) && !plainAnswerRun;
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const hasPlan = !!message.plan && message.plan.intent !== "chat";
   const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
-  const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message);
+  const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message) && !inlineAnswerIntent;
   const showPlanBadge = hasPlan
     && !hasTaskRun
     && !isCompactTaskReply(message.plan?.intent)
@@ -149,6 +150,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const showEvidencePanel =
     message.role === "assistant"
     && !hasUserFacingGeneralTaskReply
+    && !inlineAnswerIntent
     && !hasTaskRun
     && shouldShowEvidencePanel(message.taskAssessment)
     && (!delivery || taskAssessmentHasFailures(message.taskAssessment));
@@ -161,6 +163,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const showRawToolDetails =
     message.role === "assistant"
     && !hasUserFacingGeneralTaskReply
+    && !inlineAnswerIntent
     && hasToolCalls
     && !hasTaskRun
     && (!hasTaskAssessment || showOutcomePanel);
@@ -240,7 +243,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
               message={message}
               showPlanBadge={showPlanBadge}
               showMetaStats={showMetaStats}
-              suppressTaskStatus={hasUserFacingGeneralTaskReply || message.plan?.intent === "fast_research"}
+              suppressTaskStatus={hasUserFacingGeneralTaskReply || inlineAnswerIntent}
             />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -511,6 +514,10 @@ function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
 
 function isStaticReplyIntent(intent?: string): boolean {
   return intent === "gateway_restart";
+}
+
+function isInlineAnswerIntent(intent?: string): boolean {
+  return intent === "fast_research";
 }
 
 function isCompactTaskReply(intent?: string): boolean {
