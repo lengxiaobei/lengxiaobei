@@ -2,7 +2,7 @@
 
 This is the narrow layer that maps user text plus session context to a
 ``TaskPlan`` before the LLM loop is considered.  It owns no execution; it only
-decides whether a request is a bounded local task, static reply, or chat loop.
+decides whether a request is a bounded local task, control reply, or chat loop.
 """
 
 from __future__ import annotations

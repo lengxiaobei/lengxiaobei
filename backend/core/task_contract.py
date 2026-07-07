@@ -175,17 +175,8 @@ def infer_task_contract(text: str) -> TaskContract:
     wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
     wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
     wants_explicit_local_read = _asks_to_read_local_file(raw)
-    wants_code = bool(_CODE_TARGET_RE.search(raw)) or any(
-        marker in compact for marker in (
-            "代码", "项目", "前端", "后端", "测试", "修复", "重构", "实现",
-            "网页", "页面", "界面", "聊天", "对话", "回复", "小游戏",
-            "脚本", "应用", "工具", "app", "ui",
-        )
-    )
+    wants_code = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
-    if wants_code and not has_action and not wants_code_mutation and _looks_like_reply_quality_feedback(raw):
-        wants_code = False
-        wants_code_mutation = False
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
         wants_code_mutation = False
@@ -510,6 +501,36 @@ def _looks_like_capability_question(text: str) -> bool:
     ))
 
 
+def _has_project_code_target(text: str) -> bool:
+    raw = text or ""
+    compact = re.sub(r"\s+", "", raw.lower())
+    if bool(_CODE_TARGET_RE.search(raw)):
+        return True
+    return any(marker in compact for marker in (
+        "代码", "源码", "代码库", "项目", "仓库", "前端", "后端", "接口",
+        "组件", "页面", "路由", "测试", "单测", "构建", "修复", "重构",
+        "实现", "网页", "界面", "小游戏", "脚本", "应用", "工具", "app", "ui",
+        "静态意图",
+    ))
+
+
+def _looks_like_chat_surface_code_target(text: str) -> bool:
+    raw = text or ""
+    compact = re.sub(r"\s+", "", raw.lower())
+    lowered = raw.lower()
+    surface_hit = any(marker in compact or marker in lowered for marker in (
+        "聊天", "对话", "回复", "工作搭子", "工作达子", "chat", "message",
+    ))
+    if not surface_hit:
+        return False
+    mutation_or_project_hit = any(marker in compact or marker in lowered for marker in (
+        "优化", "改进", "改造", "更改", "修改", "修复", "调整", "重构",
+        "清理", "删掉", "删除", "收紧", "代码", "源码", "项目", "前端",
+        "后端", "界面", "页面", "ui", "webui", "web ui",
+    ))
+    return mutation_or_project_hit
+
+
 def _has_pasted_data(text: str) -> bool:
     if not text:
         return False
@@ -539,41 +560,6 @@ def _asks_to_mutate_code(text: str) -> bool:
     if any(marker in compact for marker in _CODE_MUTATION_MARKERS_CN):
         return True
     return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
-
-
-def _looks_like_reply_quality_feedback(text: str) -> bool:
-    compact = re.sub(r"\s+", "", (text or "").lower())
-    if not compact:
-        return False
-    direct_markers = (
-        "驴唇不对马嘴",
-        "答非所问",
-        "回复不对",
-        "回复有问题",
-        "回复很奇怪",
-        "回复太怪",
-        "回复弱智",
-        "很弱智",
-        "太弱智",
-        "我很无语",
-        "很无语",
-        "离谱",
-        "你没听懂",
-        "你在说什么",
-        "不是我要的",
-        "普通聊天都要证据",
-        "不需要证据",
-        "不要证据",
-        "不是聊天能力",
-    )
-    if any(marker in compact for marker in direct_markers):
-        return True
-    short_negative = compact in {"不对", "不对啊", "错了", "扯淡", "无语", "离谱了"}
-    addressed_to_agent = any(marker in compact for marker in ("你", "冷小北", "回复", "回答"))
-    return short_negative or (
-        addressed_to_agent
-        and any(marker in compact for marker in ("奇怪", "敷衍", "没用"))
-    )
 
 
 def _asks_to_read_local_file(text: str) -> bool:

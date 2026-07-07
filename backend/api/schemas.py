@@ -56,28 +56,3 @@ class MemoryNodeInput(BaseModel):
     parent_id: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     summary: str | None = None
-
-
-class SkillDraftInput(BaseModel):
-    name: str
-    trigger: str = "manual"
-    # Accepted shapes (most → least structured):
-    #   1. ``list[dict]``  — explicit ``[{"tool": "shell_exec", "args": {...}}, ...]``
-    #   2. ``list[str]``   — one step per line; lines matching
-    #      ``tool_name: key=val, key2=val2`` parse into the dict form, others
-    #      stay as text (and won't execute, but are kept for documentation).
-    #   3. ``str``         — newline-split into shape (2).
-    steps: list[dict] | list[str] | str = Field(default_factory=list)
-
-
-class SkillReviewInput(BaseModel):
-    reviewer: str = "human"
-    notes: str | None = None
-    evidence: list[str] = Field(default_factory=list)
-    checks: dict[str, Any] = Field(default_factory=dict)
-    rollback_plan: str | None = None
-
-
-class ApiStatus(BaseModel):
-    status: Literal["success", "failed", "ok", "running", "healthy"]
-    error: str | None = None

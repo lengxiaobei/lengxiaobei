@@ -117,16 +117,28 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
     mutation_hit = any(marker in compact or marker in lowered for marker in (
         "修改", "修复", "修一下", "改一下", "改造", "重构", "实现",
         "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
-        "补上", "补一个", "清理代码", "删代码", "改代码",
+        "补上", "补一个", "清理", "清理代码", "删代码", "改代码",
         "fix", "patch", "edit", "refactor", "implement", "update",
         "add", "remove", "delete", "wire", "integrate",
     ))
     target_files = extract_code_target_files(raw)
+    if any(marker in compact or marker in lowered for marker in (
+        "静态意图", "意图路由", "static intent", "deterministic intent",
+    )):
+        for path in (
+            "backend/core/static_intents.py",
+            "backend/core/deterministic_replies.py",
+            "backend/core/intent_router.py",
+            "backend/core/task_contract.py",
+            "backend/core/commander.py",
+        ):
+            if path not in target_files:
+                target_files.append(path)
     code_target_hit = bool(target_files) or any(marker in compact or marker in lowered for marker in (
         "代码", "源码", "代码库", "项目", "前端", "后端", "接口",
-        "组件", "页面", "路由", "测试", "单测", "构建", "仓库",
+        "组件", "页面", "路由", "测试", "单测", "构建", "仓库", "静态意图",
         "backend", "frontend", "api", "component", "route", "test",
-        "repo", "repository", "codebase",
+        "repo", "repository", "codebase", "static intent", "deterministic intent",
     ))
     if not (mutation_hit and code_target_hit):
         return None

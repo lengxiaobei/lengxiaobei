@@ -1,0 +1,137 @@
+"""CLI adapter regressions."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+from typing import Any
+
+from backend import cli
+
+
+class _Stdin(io.StringIO):
+    def isatty(self) -> bool:
+        return False
+
+
+class _Commander:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    async def handle_message(
+        self,
+        message: str,
+        *,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        self.calls.append({
+            "message": message,
+            "channel": channel,
+            "session_context": session_context,
+            "session_id": session_id,
+        })
+        return {
+            "text": f"收到：{message}",
+            "plan": {"intent": "chat", "tool": None},
+            "task_contract": None,
+            "task_assessment": None,
+            "task_run": None,
+            "tool_calls": [],
+            "iterations": 1,
+            "elapsed_ms": 12.3,
+            "run_id": "run-cli",
+            "skill_hits": [],
+        }
+
+
+class _Runtime:
+    def __init__(self) -> None:
+        self.commander = _Commander()
+        self.touches: list[str] = []
+
+    def touch_activity(self, source: str = "user") -> None:
+        self.touches.append(source)
+
+
+def test_read_message_joins_args_before_stdin() -> None:
+    args = cli.build_parser().parse_args(["你好", "冷小北"])
+
+    assert cli.read_message(args, _Stdin("ignored")) == "你好 冷小北"
+
+
+def test_read_message_uses_pipe_when_no_args() -> None:
+    args = cli.build_parser().parse_args([])
+
+    assert cli.read_message(args, _Stdin("从管道来的任务\n")) == "从管道来的任务"
+
+
+def test_format_text_result_is_plain_by_default() -> None:
+    text = cli.format_text_result({
+        "text": "在，我听着。",
+        "plan": {"intent": "chat"},
+        "tool_calls": [{"name": "x"}],
+        "iterations": 1,
+    })
+
+    assert text == "在，我听着。\n"
+    assert "plan:" not in text
+    assert "tool_calls:" not in text
+
+
+def test_format_text_result_can_show_plan_for_debug() -> None:
+    text = cli.format_text_result({
+        "text": "处理完了",
+        "plan": {"intent": "local_file_read", "tool": "filesystem_read"},
+        "tool_calls": [{"name": "filesystem_read"}],
+        "iterations": 0,
+    }, show_plan=True)
+
+    assert "处理完了" in text
+    assert "plan: local_file_read -> filesystem_read" in text
+    assert "tool_calls: 1" in text
+
+
+def test_run_once_uses_runtime_commander_without_web() -> None:
+    runtime = _Runtime()
+
+    result = asyncio.run(cli.run_once(
+        "普通聊天不要任务卡",
+        channel="cli-test",
+        session_context="[user] 上下文",
+        runtime=runtime,
+    ))
+
+    assert result["text"] == "收到：普通聊天不要任务卡"
+    assert runtime.touches == ["cli-test"]
+    assert runtime.commander.calls == [{
+        "message": "普通聊天不要任务卡",
+        "channel": "cli-test",
+        "session_context": "[user] 上下文",
+        "session_id": None,
+    }]
+
+
+def test_main_prints_text_from_cli_runtime(monkeypatch, capsys) -> None:
+    runtime = _Runtime()
+    monkeypatch.setattr(cli, "build_runtime", lambda **_kwargs: runtime)
+
+    assert cli.main(["你好"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "收到：你好\n"
+    assert runtime.commander.calls[0]["channel"] == "cli"
+
+
+def test_main_json_prints_structured_result(monkeypatch, capsys) -> None:
+    runtime = _Runtime()
+    monkeypatch.setattr(cli, "build_runtime", lambda **_kwargs: runtime)
+
+    assert cli.main(["--json", "你好"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["text"] == "收到：你好"
+    assert payload["plan"]["intent"] == "chat"
+    assert payload["tool_calls"] == []

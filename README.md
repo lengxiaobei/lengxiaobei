@@ -126,6 +126,15 @@ open http://127.0.0.1:5173
 
 后端默认地址为 `http://127.0.0.1:8000`，FastAPI 文档位于 `http://127.0.0.1:8000/docs`。
 
+后端内核也可以直接从 CLI 跑一轮消息，适合本地工作助手调试和验证，不需要先打开 Web 前端：
+
+```bash
+python -m backend.cli "检查项目状态，告诉我最需要先修什么"
+
+# 安装 editable 包后也可以用 console script
+lengxiaobei "你好，直接说你能帮我处理什么本地工作"
+```
+
 ### 手动安装后端依赖
 
 ```bash
@@ -170,7 +179,7 @@ docker compose up -d
 | `commander.py` | 任务拆解、规划器、LLM 调用入口 | OpenClaw Agent Core |
 | `dispatcher.py` | 工具调度、子任务分发、trace 记录 | OpenClaw Dispatcher |
 | `context.py` | 会话上下文管理和短期记忆 | - |
-| `runtime_factory.py` | 组装 SQLite、Memory、Tools、Evolution 等运行时依赖 | - |
+| `runtime_factory.py` | 组装 SQLite、Memory、Tools、SKILL.md、Commander 等运行时依赖 | - |
 | `llm/router.py` | 多 provider 模型路由、健康检查和切换 | - |
 | `llm/ollama.py` | 本地 fallback 与兼容旧入口 | - |
 
@@ -227,12 +236,10 @@ registered as HTTP APIs.
 
 | 页面 | 路由 | 功能 |
 |------|------|------|
-| `ChatPage` | `/` | 主聊天界面，支持多渠道会话 |
+| `ChatPage` | `/` | 主聊天界面，执行本地任务并展示结果 |
 | `MemoryPage` | `/memory` | 记忆树可视化和节点编辑 |
-| `SkillsPage` | `/skills` | SKILL.md 技能列表和编辑 |
-| `AutonomyPage` | `/autonomy` | 自治目标、影响指标和暂停状态 |
-| `MicroTasksPage` | `/microtasks` | 微任务和用户定时任务 |
-| `TracePage` | `/trace` | 工具调用轨迹和调试记录 |
+
+Skills、Autonomy、MicroTasks、Trace、Crons 是内部/debug API，不是当前前台产品页面。
 
 ### 核心组件
 
@@ -240,9 +247,9 @@ registered as HTTP APIs.
 |------|------|
 | `MessageList` | 对话消息、重试、编辑、复制和工具卡片 |
 | `InputArea` | 文本输入、发送和输入法处理 |
-| `ToolCallCard` | 工具调用摘要与展开详情 |
+| `TaskDeliveryCard` | 任务结果、产物和下一步操作 |
+| `TaskEvidencePanel` | 工具执行记录和来源入口 |
 | `MarkdownText` | 轻量 Markdown 渲染 |
-| `CronsPanel` | 用户定时任务列表和控制 |
 
 ### 状态管理
 

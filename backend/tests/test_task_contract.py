@@ -383,6 +383,18 @@ def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources(
     assert "backend/core/task_run.py" in plan.args["target_files"]
 
 
+def test_planner_routes_static_intent_cleanup_to_source_files():
+    cmd = _make_commander()
+
+    plan = cmd._plan("所以进行静态意图清理工作")
+
+    assert plan.intent == "code_engineer_task"
+    assert "backend/core/static_intents.py" in plan.args["target_files"]
+    assert "backend/core/deterministic_replies.py" in plan.args["target_files"]
+    assert "backend/core/intent_router.py" in plan.args["target_files"]
+    assert "backend/core/task_contract.py" in plan.args["target_files"]
+
+
 def test_planner_understands_pronoun_followup_for_current_ui():
     cmd = _make_commander()
 

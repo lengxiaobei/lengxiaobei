@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.api.routes import conversations, local_actions, memory, llm_router, profile, sessions, system
 from backend.config import get_settings
 from backend.core.runtime_factory import build_runtime
+from backend.core.turn_result import public_turn_result
 
 
 def _flag_on(name: str, default: str = "0") -> bool:
@@ -39,7 +40,11 @@ def create_app(
         if include_internal_apis is None
         else include_internal_apis
     )
-    runtime = build_runtime(project_root=project_root, data_dir=data_dir)
+    runtime = build_runtime(
+        project_root=project_root,
+        data_dir=data_dir,
+        enable_internal_runtime=internal_apis_enabled,
+    )
     settings = get_settings()
     app = FastAPI(
         title="LengXiaobei YourAgent Gateway",
@@ -61,14 +66,18 @@ def create_app(
                 runtime.logger.info("MCP tools registered: %d", len(runtime.mcp_manager.get_tools()))
             except Exception as exc:
                 runtime.logger.warning("Failed to initialize MCP connections on startup: %s", exc, exc_info=True)
-        # Hydrate user-defined cron jobs into the scheduler.
-        try:
-            from backend.cron.user_cron import load_and_schedule
-            from backend.tools.builtin.send_message import send_message as builtin_send
-            count = load_and_schedule(runtime.scheduler, runtime.commander, builtin_send, runtime.project_root)
-            runtime.logger.info("User crons registered: %d", count)
-        except Exception as exc:
-            runtime.logger.warning("Failed to register user crons: %s", exc, exc_info=True)
+        # User crons are an internal/debug surface until there is a complete
+        # foreground UX for scheduling, reviewing, and canceling background work.
+        if internal_apis_enabled or _flag_on("ENABLE_USER_CRONS"):
+            try:
+                from backend.cron.user_cron import load_and_schedule
+                from backend.tools.builtin.send_message import send_message as builtin_send
+                count = load_and_schedule(runtime.scheduler, runtime.commander, builtin_send, runtime.project_root)
+                runtime.logger.info("User crons registered: %d", count)
+            except Exception as exc:
+                runtime.logger.warning("Failed to register user crons: %s", exc, exc_info=True)
+        else:
+            runtime.logger.info("User crons disabled (set ENABLE_USER_CRONS=1 to enable)")
 
     @app.on_event("shutdown")
     async def _stop_scheduler() -> None:
@@ -201,14 +210,10 @@ def create_app(
                 await ws.send_json(
                     {
                         "type": "chat.response",
-                        "payload": {
-                            "text": reply_text,
-                            "plan": result.get("plan"),
-                            "tool_calls": tool_calls,
-                            "iterations": result.get("iterations", 0),
-                            "elapsed_ms": result.get("elapsed_ms", 0),
-                            "run_id": result.get("run_id", ""),
-                        },
+                        "payload": public_turn_result(
+                            {**result, "text": reply_text, "tool_calls": tool_calls},
+                            default_text="",
+                        ),
                     }
                 )
         except WebSocketDisconnect:

@@ -19,6 +19,7 @@ from backend.api.routes import runtime
 from backend.api.schemas import ConversationInput, FailureFeedbackInput
 from backend.autonomy.failure_event import FailureEventJournal
 from backend.core.stream_events import set_event_sink, reset_event_sink
+from backend.core.turn_result import public_turn_result
 
 logger = logging.getLogger(__name__)
 
@@ -260,19 +261,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     # thinking / tool calls / plan / iterations as distinct blocks.
     return {
         "status": "success",
-        "result": {
-            "text": result.get("text", "没有返回内容"),
-            "plan": result.get("plan"),
-            "task_contract": result.get("task_contract"),
-            "task_assessment": result.get("task_assessment"),
-            "task_run": result.get("task_run"),
-            "tool_calls": result.get("tool_calls"),
-            "iterations": result.get("iterations"),
-            "elapsed_ms": result.get("elapsed_ms"),
-            "run_id": result.get("run_id"),
-            # SKILL.md playbooks injected on this turn (names only).
-            "skill_hits": result.get("skill_hits") or [],
-        },
+        "result": public_turn_result(result, default_text="没有返回内容"),
     }
 
 
@@ -429,63 +418,50 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                     f"data: {json.dumps(ev_payload, ensure_ascii=False)}\n\n"
                 ).encode("utf-8")
         finally:
-            # Always await the task so it can finish + drain its
-            # exception (if any) — the SSE consumer needs to see the
-            # final ``done`` packet for non-error completions.
-            try:
-                if not task.done():
-                    await task
-                else:
-                    # Trigger exception propagation if any.
-                    task.result()
-                result = task.result() if not task.cancelled() else None
-            except Exception as exc:  # noqa: BLE001
-                yield (
-                    "event: error\n"
-                    f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
-                ).encode("utf-8")
-                return
+            # Always let the task wind down so exceptions are drained.  Result
+            # handling happens after ``finally`` so we do not hide errors with a
+            # return from cleanup code.
+            if not task.done():
+                await task
 
-            if result is None:
-                return
-
-            # Persist + emit the final done frame (same shape as POST).
-            if rt.session_manager:
-                try:
-                    s = session or rt.session_manager.get_or_create()
-                    rt.session_manager.add_message(
-                        s.id, "assistant", result.get("text", ""),
-                        metadata=_assistant_message_metadata(result, user_client_id),
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to store assistant response: %s", exc)
-            try:
-                if rt.sqlite:
-                    rt.sqlite.record_conversation_turn(
-                        channel=payload.channel,
-                        user_message=payload.message.strip(),
-                        assistant_message=result.get("text", ""),
-                        session_id=session.id if session else None,
-                    )
-            except Exception:
-                logger.exception("Conversation persistence failed (stream path)")
-
-            done_payload = {
-                "text": result.get("text", "没有返回内容"),
-                "plan": result.get("plan"),
-                "task_contract": result.get("task_contract"),
-                "task_assessment": result.get("task_assessment"),
-                "task_run": result.get("task_run"),
-                "tool_calls": result.get("tool_calls"),
-                "iterations": result.get("iterations"),
-                "elapsed_ms": result.get("elapsed_ms"),
-                "run_id": result.get("run_id"),
-                "skill_hits": result.get("skill_hits") or [],
-            }
+        try:
+            result = None if task.cancelled() else task.result()
+        except Exception as exc:  # noqa: BLE001
             yield (
-                "event: done\n"
-                f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+                "event: error\n"
+                f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
             ).encode("utf-8")
+            return
+
+        if result is None:
+            return
+
+        # Persist + emit the final done frame (same shape as POST).
+        if rt.session_manager:
+            try:
+                s = session or rt.session_manager.get_or_create()
+                rt.session_manager.add_message(
+                    s.id, "assistant", result.get("text", ""),
+                    metadata=_assistant_message_metadata(result, user_client_id),
+                )
+            except Exception as exc:
+                logger.warning("Failed to store assistant response: %s", exc)
+        try:
+            if rt.sqlite:
+                rt.sqlite.record_conversation_turn(
+                    channel=payload.channel,
+                    user_message=payload.message.strip(),
+                    assistant_message=result.get("text", ""),
+                    session_id=session.id if session else None,
+                )
+        except Exception:
+            logger.exception("Conversation persistence failed (stream path)")
+
+        done_payload = public_turn_result(result, default_text="没有返回内容")
+        yield (
+            "event: done\n"
+            f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+        ).encode("utf-8")
 
     return StreamingResponse(
         event_stream(),

@@ -39,7 +39,7 @@ dev = [
 ]
 
 [project.scripts]
-lengxiaobei = "backend.main:app"
+lengxiaobei = "backend.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/lengxiaobei/lengxiaobei"

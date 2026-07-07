@@ -2,7 +2,7 @@
 
 Uses a single Hermes-style loop:
 
-    message → intent routing → [static reply | multi-turn LLM loop] → memory → response
+    message → intent routing → [control reply | multi-turn LLM loop] → memory → response
 
 Natural-language turns enter the model or a bounded task executor.
 Only narrow system-control intents get deterministic replies.
@@ -148,7 +148,7 @@ class Commander:
     ) -> dict[str, Any]:
         """处理单轮消息 — 唯一入口。
 
-        静态意图直接回复；其他进入 Hermes 风格多轮 LLM 循环。
+        系统控制类指令可直接回复；自然语言进入模型循环或有界任务执行。
 
         ``session_id`` is propagated into the trace row so the trace
         console can scope a view to a single chat session.
@@ -201,7 +201,7 @@ class Commander:
         if stream_task_metadata:
             self._emit_task_progress(plan, "executing")
         if plan.intent in DETERMINISTIC_INTENTS:
-            # Truly static intents get deterministic replies without LLM
+            # Narrow system-control intents get deterministic replies without LLM.
             reply, observation = await self._deterministic_dispatch(plan, text, recall, session_context)
             tool_calls = []
             iterations = 0
@@ -1601,7 +1601,7 @@ class Commander:
         return result
 
     # ------------------------------------------------------------------
-    # Static replies
+    # Deterministic control replies
     # ------------------------------------------------------------------
 
     def _is_terminal_interaction_clarification(self, compact: str, context_compact: str) -> bool:

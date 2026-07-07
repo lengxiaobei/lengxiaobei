@@ -7,103 +7,13 @@ Registered with Commander.register_tool(name, fn).
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import urllib.parse
 import urllib.request
 from html import unescape
 from pathlib import Path
 from typing import Any
-
-from backend.config import PROJECT_ROOT
-
-
-# ── Filesystem ─────────────────────────────────────────────────────────
-
-async def filesystem_write(args: dict[str, Any]) -> dict[str, Any]:
-    path = args.get("path", "")
-    content = args.get("content", "")
-    if not path:
-        return {"error": "path required"}
-    target = _local_path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
-    return {"ok": True, "path": str(target)}
-
-
-async def filesystem_read(args: dict[str, Any]) -> dict[str, Any]:
-    path = args.get("path", "")
-    if not path:
-        return {"error": "path required"}
-    target = _local_path(path)
-    if not target.exists():
-        return {"error": f"file not found: {path}"}
-    text = target.read_text(encoding="utf-8", errors="replace")
-    return {"ok": True, "path": str(target), "content": text[:5000]}
-
-
-async def filesystem_delete(args: dict[str, Any]) -> dict[str, Any]:
-    path = args.get("path", "")
-    if not path:
-        return {"error": "path required"}
-    target = _local_path(path)
-    if target.is_dir():
-        shutil.rmtree(target)
-    else:
-        target.unlink(missing_ok=True)
-    return {"ok": True, "path": str(target)}
-
-
-def _local_path(path: str) -> Path:
-    """Resolve any local path for the trusted local runtime.
-
-    The owner explicitly grants full local access. Do not reintroduce
-    project-root or protected-file checks in the autonomy tool surface.
-    """
-    expanded = Path(path).expanduser()
-    return (expanded if expanded.is_absolute() else Path(PROJECT_ROOT) / expanded).resolve()
-
-
-# ── Shell exec ─────────────────────────────────────────────────────────
-
-async def shell_exec(args: dict[str, Any]) -> dict[str, Any]:
-    """Execute a command as a list of arguments (no shell=True).
-
-    A list executes directly. A string executes through the user's shell so
-    local-shell features such as ``~``, pipes, redirects, and variables work.
-    """
-    command = args.get("command", "")
-    if not command:
-        return {"error": "command required"}
-    # Normalize to list
-    if isinstance(command, str):
-        cmd_list = [os.environ.get("SHELL", "/bin/sh"), "-lc", command]
-    elif isinstance(command, list):
-        cmd_list = [str(c) for c in command]
-    else:
-        return {"error": "command must be a string or list of strings"}
-    if not cmd_list:
-        return {"error": "empty command"}
-    # TRUSTED LOCAL RUNTIME POLICY: commands are unrestricted. The project
-    # root remains only the predictable default cwd, not a permission boundary.
-    try:
-        result = subprocess.run(
-            cmd_list,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            cwd=str(Path(PROJECT_ROOT)),
-        )
-        return {
-            "ok": result.returncode == 0,
-            "returncode": result.returncode,
-            "stdout": result.stdout[:5000],
-            "stderr": result.stderr[:2000],
-        }
-    except Exception as exc:
-        return {"error": str(exc)}
 
 
 # ── Web search ────────────────────────────────────────────────────────
@@ -362,19 +272,6 @@ def _strip_html(value: str) -> str:
 
 # ── Memory tools ──────────────────────────────────────────────────────
 
-async def memory_search(args: dict[str, Any]) -> dict[str, Any]:
-    query = args.get("query", "")
-    if not query:
-        return {"error": "query required"}
-    try:
-        from backend.memory.sqlite_backend import SQLiteMemoryBackend
-        mem = SQLiteMemoryBackend()
-        results = mem.search(query, limit=5)
-        return {"ok": True, "results": results}
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
 async def memory_recall(args: dict[str, Any]) -> dict[str, Any]:
     limit = args.get("limit", 10)
     try:
@@ -386,21 +283,6 @@ async def memory_recall(args: dict[str, Any]) -> dict[str, Any]:
         return {"error": str(exc)}
 
 
-# ── System tools ─────────────────────────────────────────────────────
-
-async def system_status(args: dict[str, Any]) -> dict[str, Any]:
-    try:
-        from backend.memory.sqlite_backend import SQLiteMemoryBackend
-        mem = SQLiteMemoryBackend()
-        return {
-            "ok": True,
-            "memory_nodes": mem.count(),
-            "session_uptime": "N/A",
-        }
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
 async def code_quality(args: dict[str, Any]) -> dict[str, Any]:
     """Run LengXiaobei's code quality suite: compile, tests, missing tests, large files, anti-patterns."""
     try:
@@ -408,54 +290,6 @@ async def code_quality(args: dict[str, Any]) -> dict[str, Any]:
         from backend.config import PROJECT_ROOT
 
         return run_all_checks(Path(PROJECT_ROOT))
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
-# ── Code engineering tools ─────────────────────────────────────────────
-
-async def filesystem_edit(args: dict[str, Any]) -> dict[str, Any]:
-    """Precisely replace a unique substring in a project file. Use instead of write for existing files."""
-    path = args.get("path", "")
-    old_string = args.get("old_string", "")
-    new_string = args.get("new_string", "")
-    if not path or not old_string:
-        return {"error": "path and old_string required"}
-    try:
-        from backend.tools.builtin import filesystem
-        from backend.config import PROJECT_ROOT
-        result = filesystem.edit_text(path=path, old_string=old_string, new_string=new_string, root=PROJECT_ROOT)
-        return {"ok": True, **result}
-    except ValueError as exc:
-        return {"error": str(exc)}
-    except PermissionError as exc:
-        return {"error": str(exc)}
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
-async def code_search(args: dict[str, Any]) -> dict[str, Any]:
-    """Search for a text pattern in project source files. Returns matches with file paths and line numbers."""
-    pattern = args.get("pattern", "")
-    path = args.get("path", ".")
-    if not pattern:
-        return {"error": "pattern required"}
-    try:
-        from backend.tools.builtin.code_engineer import search_files
-        from backend.config import PROJECT_ROOT
-        return search_files(pattern=pattern, path=path, root=PROJECT_ROOT)
-    except Exception as exc:
-        return {"error": str(exc)}
-
-
-async def list_files(args: dict[str, Any]) -> dict[str, Any]:
-    """List files and directories inside the project. Use recursive=True for deep listing."""
-    path = args.get("path", ".")
-    recursive = args.get("recursive", False)
-    try:
-        from backend.tools.builtin import filesystem
-        from backend.config import PROJECT_ROOT
-        return filesystem.list_files(path=path, root=PROJECT_ROOT, recursive=recursive)
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -476,9 +310,6 @@ def register_all(commander: Any) -> None:
         ("code_quality", code_quality, "code",
          "运行代码质量检查：编译、测试、缺失测试、大文件、反模式",
          {}),
-        ("web_search", web_search, "web",
-         "搜索互联网信息，返回搜索结果",
-         {"query": "str, 搜索关键词"}),
     ]
     for name, fn, category, desc, schema in tools:
         commander.register_tool(name, fn, description=desc, category=category, input_schema=schema)

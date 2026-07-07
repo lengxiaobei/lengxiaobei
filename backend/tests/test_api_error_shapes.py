@@ -3,6 +3,8 @@ either 2xx with structured body, 4xx with detail, or 404; never 5xx."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,9 +20,25 @@ def client(tmp_path_factory):
 
 
 def test_internal_routes_are_hidden_by_default(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True)
+    (data_dir / "user_crons.json").write_text(
+        json.dumps([
+            {
+                "id": "hidden-cron",
+                "name": "hidden cron",
+                "prompt": "noop",
+                "interval_seconds": 86400,
+                "enabled": True,
+            }
+        ]),
+        encoding="utf-8",
+    )
     app = create_app(project_root=tmp_path, data_dir=tmp_path / "data")
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
+        assert app.state.runtime.task_runner is None
+        assert app.state.runtime.scheduler.has_job("user-cron-hidden-cron") is False
         assert c.get("/api/skills/does-not-exist-12345").status_code == 404
         assert c.get("/api/crons").status_code == 404
         assert c.post("/api/system/tools/system_status", json={"args": {}}).status_code == 404
@@ -41,6 +59,7 @@ def test_internal_routes_expose_microtask_not_legacy_autonomy(tmp_path):
     )
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
+        assert app.state.runtime.task_runner is not None
         api_index = c.get("/api").json()
         assert "/api/autonomy" not in api_index["routes"]
         assert "/api/autonomy/v2" in api_index["routes"]

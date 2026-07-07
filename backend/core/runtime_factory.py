@@ -9,11 +9,6 @@ from typing import Any
 
 from backend.config import get_settings
 from backend.autonomy.tools import register_all as register_agent_tools, register_dispatcher_tools
-from backend.autonomy.microtask import MicroTaskStore
-from backend.autonomy.task_source import TaskDiscovery
-from backend.autonomy.task_runner import TaskRunner
-from backend.autonomy.worktree import WorktreeManager
-from backend.autonomy.llm_patch import make_llm_patch_generator
 from backend.core.commander import Commander
 from backend.core.context import RuntimeContext
 from backend.core.dispatcher import Dispatcher
@@ -54,6 +49,7 @@ def build_runtime(
     project_root: Path | None = None,
     data_dir: Path | None = None,
     logger_name: str = "backend.gateway",
+    enable_internal_runtime: bool = False,
 ) -> RuntimeContext:
     """Build the shared agent runtime once per app process."""
     settings = get_settings()
@@ -197,15 +193,44 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    # ── v2 MicroTask runner (autonomy redesign) ──────────────────────
-    # Built last so it can borrow the LLM completer that's already wired into
-    # the commander.  Optional: if construction fails we log and continue with
-    # normal chat; the MicroTask APIs will return unavailable.
+    if enable_internal_runtime or _flag_on("AUTONOMY_V2_AUTO_TICK"):
+        _wire_microtask_runner(
+            runtime,
+            sqlite=sqlite,
+            root=root,
+            data=data,
+            scheduler=scheduler,
+            llm_complete=_llm_complete,
+            logger=logger,
+        )
+    else:
+        logger.info("autonomy v2 runner: DISABLED (internal APIs are off)")
+
+    return runtime
+
+
+def _wire_microtask_runner(
+    runtime: RuntimeContext,
+    *,
+    sqlite: SQLiteBackend,
+    root: Path,
+    data: Path,
+    scheduler: RuntimeScheduler,
+    llm_complete: Any,
+    logger: Any,
+) -> None:
+    """Wire the internal MicroTask runner only for debug/internal runtime."""
     try:
+        from backend.autonomy.llm_patch import make_llm_patch_generator
+        from backend.autonomy.microtask import MicroTaskStore
+        from backend.autonomy.task_runner import TaskRunner
+        from backend.autonomy.task_source import TaskDiscovery
+        from backend.autonomy.worktree import WorktreeManager
+
         microtask_store = MicroTaskStore(sqlite)
         discovery = TaskDiscovery(microtask_store, root)
         worktree_mgr = WorktreeManager(root, worktree_root=data / "autonomy" / "worktrees")
-        patch_generator = make_llm_patch_generator(_llm_complete)
+        patch_generator = make_llm_patch_generator(llm_complete)
         runtime.task_runner = TaskRunner(
             store=microtask_store,
             discovery=discovery,
@@ -213,11 +238,7 @@ def build_runtime(
             project_root=root,
             patch_generator=patch_generator,
         )
-        # Self-running v2 loop is OFF by default. During active product
-        # testing, surprise background patch attempts make the system feel
-        # untrustworthy and can dirty state while the user is just chatting.
-        # The runner is still wired for manual API calls; opt into background
-        # ticks explicitly with AUTONOMY_V2_AUTO_TICK=1.
+
         def _autonomy_v2_tick():
             try:
                 outcome = runtime.task_runner.tick()  # type: ignore[union-attr]
@@ -242,11 +263,9 @@ def build_runtime(
             scheduler.add_interval_job("autonomy-v2-cleanup", 3600, _autonomy_v2_cleanup)
             logger.info("autonomy v2 auto-tick: ENABLED (AUTONOMY_V2_AUTO_TICK=1)")
         else:
-            logger.info("autonomy v2 auto-tick: DISABLED (set AUTONOMY_V2_AUTO_TICK=1 to re-enable)")
+            logger.info("autonomy v2 runner: ENABLED for internal API/manual use")
     except Exception as exc:  # noqa: BLE001
         _logger.warning("MicroTask runner setup failed; v2 endpoints will 503: %s", exc)
-
-    return runtime
 
 
 async def _run_promotion(hooks: MemoryHooks, settings: Any) -> None:

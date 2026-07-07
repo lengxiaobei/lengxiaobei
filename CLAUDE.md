@@ -86,21 +86,21 @@ If the UI shows `连接失败：Failed to fetch`, first verify both local servic
 
 ## High-level architecture
 
-LengXiaobei is a local-first autonomous agent system inspired by OpenClaw, Hermes, and OpenHuman. The React console talks to a FastAPI gateway. The gateway builds a shared runtime that wires together conversation planning, tool dispatch, memory, synchronization, skill evolution, local agent integrations, and background scheduling.
+LengXiaobei is a local-first execution agent inspired by OpenClaw, Hermes, and OpenHuman. The React console and CLI both talk to the same FastAPI/Commander runtime. The current product surface is intentionally small: chat-driven local execution, memory/profile, local tools, model routing, and internal-only debug APIs.
 
 The canonical backend entrypoint is `backend/main.py`, which exposes `backend.gateway.server:create_app()`. `backend/gateway/server.py` creates the FastAPI app, installs CORS from settings, mounts all `/api/*` routers, starts/stops the runtime scheduler, and exposes `/ws` for realtime gateway messages.
 
-Runtime composition happens in `backend/core/runtime_factory.py`. It constructs the SQLite-backed memory tree, vector store, graph store, sync manager, skill store, local agent hub, tool registry, dispatcher, reflector, autonomy engine, scheduler, and commander, then packages them into a `RuntimeContext`.
+Runtime composition happens in `backend/core/runtime_factory.py`. It constructs the SQLite-backed memory tree, vector store, SKILL.md playbook library, tool registry, dispatcher, scheduler, model router, and commander, then packages them into a `RuntimeContext`. Internal MicroTask/autonomy runtime is only wired when internal APIs or the explicit autonomy tick flag are enabled.
 
 The main conversation flow is: frontend chat store posts a message to `/api/conversations`; `backend/api/routes/conversations.py` calls `RuntimeContext.commander.handle_message`; `backend/core/commander.py` records the user message into memory, recalls related memory, builds a lightweight rule-based plan, optionally dispatches a tool through `backend/core/dispatcher.py`, or falls back to the configured LLM adapter; then it writes the assistant response back to memory and returns it to the frontend.
 
-The tool layer is centered on `backend/tools/registry.py` and `backend/core/dispatcher.py`. Built-in tools live under `backend/tools/builtin/` for filesystem, shell, web, browser, and local/controlled agent operations. Dynamic or generated skills are stored under `data/skills` and indexed by `backend/evolution/skill_store.py`.
+The tool layer is centered on `backend/tools/registry.py` and `backend/core/dispatcher.py`. Built-in tools live under `backend/tools/builtin/` for filesystem, shell, web, browser, code engineering, todo, and local message delivery. Skills are SKILL.md playbooks stored under `data/skills`; they are instructions injected into the model context, not executable YAML or generated code.
 
-The memory layer uses `backend/memory/sqlite_backend.py` as primary persistence under `data/sqlite/agent.db`. `backend/memory/tree.py` provides structured long-term memory, `backend/memory/vector_store.py` provides semantic-ish retrieval with local fallback behavior, `backend/memory/graph_store.py` stores relationships, and `backend/memory/sync/` handles external-source synchronization.
+The memory layer uses `backend/memory/sqlite_backend.py` as primary persistence under `data/sqlite/agent.db`. `backend/memory/tree.py` provides structured long-term memory, `backend/memory/vector_store.py` provides semantic-ish retrieval with local fallback behavior, and `backend/memory/curator.py` handles local memory cleanup.
 
-The evolution and autonomy layers are separate from the core request path. `backend/evolution/reflector.py`, `skill_gen.py`, `evaluator.py`, and `skill_store.py` implement reflection, draft skill generation, evaluation, and storage. `backend/autonomy/` implements goal selection, auditing, learning, evolution, and periodic autonomous execution. The scheduler configured in `runtime_factory.py` periodically runs memory reindexing, reflection, and autonomy ticks.
+Internal-only repair/autonomy code lives under `backend/autonomy/` and is not part of the normal foreground product path. The default scheduler runs maintenance such as memory reindexing and memory curation; user crons and MicroTask ticks require explicit flags/internal APIs.
 
-The frontend is a React 18 + TypeScript + Zustand app under `frontend/src`. `frontend/src/App.tsx` switches between major console tabs using `systemStore.activeTab`; tab pages live in `frontend/src/pages/`. State is mostly colocated in Zustand stores under `frontend/src/stores/`, while API helpers and WebSocket setup live under `frontend/src/api/`.
+The frontend is a React 18 + TypeScript + Zustand app under `frontend/src`. `frontend/src/App.tsx` currently exposes Chat and Memory tabs only. Internal pages for skills, autonomy, trace, and crons were removed from the product surface until each has a complete user-facing loop.
 
 ## Working principles
 
