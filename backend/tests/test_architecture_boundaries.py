@@ -416,7 +416,7 @@ def test_task_interpreter_does_not_own_prompt_formatting_or_assessment():
 
     forbidden = [
         "def format_task_contract_for_prompt",
-        "class TaskContract",
+        "class TaskContract:",
         "class TaskAssessment",
         "def assess_task_result",
         "TaskRun",
@@ -466,3 +466,26 @@ def test_task_interpreter_centralizes_task_contract_construction():
 
     assert "def _contract" in source
     assert source.count("TaskContract(") == 1
+
+
+def test_task_interpreter_uses_contract_draft_for_execution_assembly():
+    source = _read("backend/core/task_interpreter.py")
+    start = source.index("def infer_task_contract")
+    end = source.index("def _has_action")
+    infer_source = source[start:end]
+
+    assert "class TaskContractDraft" in source
+    assert "draft = TaskContractDraft()" in infer_source
+
+    forbidden = [
+        "capabilities: list[str] = []",
+        "preferred_tools: list[str] = []",
+        "checks: list[str] = []",
+        'kind = "chat"',
+        'reason = "ordinary conversational turn"',
+        "requires_tools = False",
+        "verification_required = False",
+    ]
+
+    for marker in forbidden:
+        assert marker not in infer_source

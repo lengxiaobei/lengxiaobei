@@ -8,7 +8,7 @@ capability-family rules.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 from backend.core.task_contract import TaskContract
@@ -170,6 +170,44 @@ class TaskSignals:
     wants_code_mutation: bool
 
 
+@dataclass
+class TaskContractDraft:
+    """Mutable contract assembly state for execution-capable requests."""
+
+    kind: str = "chat"
+    capabilities: list[str] = field(default_factory=list)
+    preferred_tools: list[str] = field(default_factory=list)
+    checks: list[str] = field(default_factory=list)
+    reason: str = "ordinary conversational turn"
+    requires_tools: bool = False
+    verification_required: bool = False
+
+    def set_kind(self, kind: str) -> None:
+        self.kind = kind
+
+    def promote_kind(self, kind: str) -> None:
+        if self.kind == "chat":
+            self.kind = kind
+
+    def add_capability(
+        self,
+        capability: str,
+        *,
+        tools: list[str] | None = None,
+        checks: list[str] | None = None,
+        requires_tools: bool = False,
+        verification_required: bool = False,
+        reason: str | None = None,
+    ) -> None:
+        self.capabilities.append(capability)
+        self.preferred_tools.extend(tools or [])
+        self.checks.extend(checks or [])
+        self.requires_tools = self.requires_tools or requires_tools
+        self.verification_required = self.verification_required or verification_required
+        if reason:
+            self.reason = reason
+
+
 def _contract(
     signals: TaskSignals,
     *,
@@ -296,13 +334,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is giving feedback about assistant behavior, not requesting execution",
         )
 
-    capabilities: list[str] = []
-    preferred_tools: list[str] = []
-    checks: list[str] = []
-    kind = "chat"
-    reason = "ordinary conversational turn"
-    requires_tools = False
-    verification_required = False
+    draft = TaskContractDraft()
 
     # Pasted logs/code/content can often be answered directly.  This
     # prevents "the user gave me the data, I still searched the repo"
@@ -317,119 +349,133 @@ def infer_task_contract(text: str) -> TaskContract:
         )
 
     if signals.wants_research:
-        kind = "research"
-        capabilities.append("web_research")
-        preferred_tools.extend(["web_search", "web_fetch", "browser_fetch_text"])
-        checks.extend([
-            "至少完成一次真实搜索或抓取",
-            "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
-        ])
-        requires_tools = True
-        verification_required = True
-        reason = "current or external information requires tool-backed research"
+        draft.set_kind("research")
+        draft.add_capability(
+            "web_research",
+            tools=["web_search", "web_fetch", "browser_fetch_text"],
+            checks=[
+                "至少完成一次真实搜索或抓取",
+                "正文基于工具结果给结论，不输出证据/原文等审计脚手架",
+            ],
+            requires_tools=True,
+            verification_required=True,
+            reason="current or external information requires tool-backed research",
+        )
 
     if signals.wants_weather:
-        kind = "local_work" if kind == "chat" else kind
-        capabilities.append("weather_lookup")
-        preferred_tools.append("shell_readonly")
-        checks.append("天气必须基于真实查询结果回答")
-        requires_tools = True
-        reason = "weather requires current tool-backed lookup"
+        draft.promote_kind("local_work")
+        draft.add_capability(
+            "weather_lookup",
+            tools=["shell_readonly"],
+            checks=["天气必须基于真实查询结果回答"],
+            requires_tools=True,
+            reason="weather requires current tool-backed lookup",
+        )
 
     if signals.wants_browser:
-        kind = "browser_work" if kind == "chat" else kind
-        capabilities.append("browser_work")
-        preferred_tools.extend(["browser_search", "browser_open", "browser_fetch_text"])
-        checks.append("如果用户要求打开浏览器，必须产生真实浏览器动作")
-        requires_tools = True
-        reason = "user requested visible browser interaction"
+        draft.promote_kind("browser_work")
+        draft.add_capability(
+            "browser_work",
+            tools=["browser_search", "browser_open", "browser_fetch_text"],
+            checks=["如果用户要求打开浏览器，必须产生真实浏览器动作"],
+            requires_tools=True,
+            reason="user requested visible browser interaction",
+        )
 
     if signals.wants_memory_search:
-        kind = "local_work" if kind == "chat" else kind
-        capabilities.append("memory_search")
-        preferred_tools.append("memory_search")
-        checks.append("必须基于真实 memory_search 结果回答")
-        requires_tools = True
-        reason = "user requested memory lookup"
+        draft.promote_kind("local_work")
+        draft.add_capability(
+            "memory_search",
+            tools=["memory_search"],
+            checks=["必须基于真实 memory_search 结果回答"],
+            requires_tools=True,
+            reason="user requested memory lookup",
+        )
 
     if signals.wants_system_status:
-        kind = "local_work" if kind == "chat" else kind
-        capabilities.append("system_status")
-        preferred_tools.extend(["system_status", "shell_readonly"])
-        checks.append("必须基于真实系统状态或命令结果回答")
-        requires_tools = True
-        reason = "user requested system status"
+        draft.promote_kind("local_work")
+        draft.add_capability(
+            "system_status",
+            tools=["system_status", "shell_readonly"],
+            checks=["必须基于真实系统状态或命令结果回答"],
+            requires_tools=True,
+            reason="user requested system status",
+        )
 
     if signals.wants_failure_reflection:
-        kind = "local_work" if kind == "chat" else kind
-        capabilities.append("failure_reflection")
-        preferred_tools.extend(["memory_search", "shell_readonly"])
-        checks.append("必须基于真实失败记录或上下文回答")
-        requires_tools = True
-        reason = "user requested reflection on recent failure"
+        draft.promote_kind("local_work")
+        draft.add_capability(
+            "failure_reflection",
+            tools=["memory_search", "shell_readonly"],
+            checks=["必须基于真实失败记录或上下文回答"],
+            requires_tools=True,
+            reason="user requested reflection on recent failure",
+        )
 
     if signals.wants_code and not signals.wants_explicit_local_read:
-        kind = "code_work"
-        capabilities.append("code_work")
+        draft.set_kind("code_work")
+        draft.add_capability("code_work")
         if signals.wants_project_check:
-            preferred_tools.extend(["shell_exec", "shell_readonly"])
-            checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
+            draft.preferred_tools.extend(["shell_exec", "shell_readonly"])
+            draft.checks.extend(["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"])
         else:
-            preferred_tools.extend([
+            draft.preferred_tools.extend([
                 "code_search", "filesystem_read", "filesystem_edit",
                 "filesystem_write", "shell_readonly", "shell_exec", "code_engineer",
             ])
-            checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
+            draft.checks.extend(["修改前定位相关文件", "修改后运行匹配的检查或说明无法检查的原因"])
         if signals.wants_code_mutation:
-            checks.append("代码修改必须产生真实源码文件变更")
-        requires_tools = True
-        verification_required = True
-        reason = "code/project work requires local tools and verification"
+            draft.checks.append("代码修改必须产生真实源码文件变更")
+        draft.requires_tools = True
+        draft.verification_required = True
+        draft.reason = "code/project work requires local tools and verification"
 
     if signals.wants_artifact or signals.wants_local_file or signals.wants_explicit_local_read:
-        if kind == "chat":
-            kind = "local_work"
-        capabilities.append("local_work")
-        preferred_tools.extend(["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"])
+        draft.promote_kind("local_work")
+        draft.add_capability(
+            "local_work",
+            tools=["filesystem_write", "filesystem_edit", "shell_exec", "filesystem_read"],
+            requires_tools=True,
+            reason="user expects local file or artifact work",
+        )
         if signals.wants_artifact:
-            checks.append("产物必须落到真实路径")
-            if kind == "code_work":
-                checks.append("回复中给出产物路径和验证方式")
-                verification_required = True
+            draft.checks.append("产物必须落到真实路径")
+            if draft.kind == "code_work":
+                draft.checks.append("回复中给出产物路径和验证方式")
+                draft.verification_required = True
             else:
-                checks.append("回复中用用户能懂的话说明产物放在哪里")
+                draft.checks.append("回复中用用户能懂的话说明产物放在哪里")
         elif signals.wants_explicit_local_read:
-            checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
+            draft.checks.append("读取明确路径或文件名，并把内容/摘要直接返回给用户")
         else:
-            checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
-        requires_tools = True
-        reason = "user expects local file or artifact work"
+            draft.checks.append("文件/目录操作必须基于真实 filesystem 工具结果")
 
-    if signals.has_action and kind == "chat" and not _looks_like_temporal_small_talk(raw):
-        kind = "local_work"
-        capabilities.append("local_work")
-        preferred_tools.extend(["filesystem_read", "shell_readonly", "web_search"])
-        checks.append("如果能直接执行就调用工具；不能执行时说明缺少什么")
-        requires_tools = True
-        reason = "action verb implies the user wants work done, not a pure chat answer"
+    if signals.has_action and draft.kind == "chat" and not _looks_like_temporal_small_talk(raw):
+        draft.set_kind("local_work")
+        draft.add_capability(
+            "local_work",
+            tools=["filesystem_read", "shell_readonly", "web_search"],
+            checks=["如果能直接执行就调用工具；不能执行时说明缺少什么"],
+            requires_tools=True,
+            reason="action verb implies the user wants work done, not a pure chat answer",
+        )
 
-    if not capabilities:
-        capabilities.append("conversation")
-        checks.append("直接回答用户问题")
+    if not draft.capabilities:
+        draft.add_capability("conversation", checks=["直接回答用户问题"])
 
     return _contract(
         signals,
-        kind=kind,
-        capabilities=capabilities,
-        requires_tools=requires_tools,
+        kind=draft.kind,
+        capabilities=draft.capabilities,
+        requires_tools=draft.requires_tools,
         artifact_expected=(
             signals.wants_artifact or signals.wants_code_mutation
         ) and not signals.wants_delete_artifact,
-        verification_required=verification_required,
+        verification_required=draft.verification_required,
         browser_expected=signals.wants_browser,
-        acceptance_checks=checks,
-        preferred_tools=preferred_tools,
-        reason=reason,
+        acceptance_checks=draft.checks,
+        preferred_tools=draft.preferred_tools,
+        reason=draft.reason,
     )
 
 

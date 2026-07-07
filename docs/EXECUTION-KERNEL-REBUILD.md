@@ -52,8 +52,8 @@ of the product path.
   paths.
 - `backend/core/task_interpreter.py` infers task obligations from the user
   request. Its current internal boundary is `TaskSignals` collection first,
-  contract assembly second, with marker matching centralized in helper
-  functions and `TaskContract` construction centralized in `_contract()`.
+  `TaskContractDraft` assembly second, with marker matching centralized in
+  helper functions and `TaskContract` construction centralized in `_contract()`.
 - `backend/core/task_contract.py` stores the task-contract dataclass, prompt
   formatting, and a compatibility wrapper only.
 - `backend/core/task_assessment.py` collects tool evidence and assesses whether
@@ -316,7 +316,7 @@ that failures have one obvious owner.
 | --- | --- | --- | --- | --- |
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
 | `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
-| `backend/core/task_interpreter.py` | objective/capability inference | phrase and example accumulation now isolated in one owner; signal extraction split from contract assembly; marker matching and contract construction centralized | refactor | capability families, not wording branches; new signals go through `TaskSignals`; branches use `_contract()` |
+| `backend/core/task_interpreter.py` | objective/capability inference | phrase and example accumulation now isolated in one owner; signal extraction, draft assembly, marker matching, and contract construction have explicit boundaries | refactor | capability families, not wording branches; new signals go through `TaskSignals`; execution state goes through `TaskContractDraft`; branches use `_contract()` |
 | `backend/core/task_contract.py` | task contract model and prompt formatting | now small; must not reabsorb interpreter or assessment logic | keep guarded | dataclass/formatting/compatibility only |
 | `backend/core/task_assessment.py` | tool-evidence completion assessment | new owner for files/commands/browser/artifact/verification evidence | keep guarded | no contract inference or static intent markers |
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
@@ -468,7 +468,8 @@ The project is still too large. Biggest pressure points:
   The next cut should replace groups of markers with capability-family
   interpretation or planner fixtures, not add new branches or local `wants_*`
   variables in `infer_task_contract()`. New marker checks must use the
-  centralized helpers, and new interpreter branches must use `_contract()`.
+  centralized helpers, execution-path state must use `TaskContractDraft`, and
+  new interpreter branches must use `_contract()`.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.
