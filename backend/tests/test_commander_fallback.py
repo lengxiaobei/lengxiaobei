@@ -337,13 +337,19 @@ def test_artifact_request_keeps_legacy_local_route_without_runner():
     assert plan.intent == "local_html_artifact"
 
 
-def test_user_tool_queries_enter_llm_loop():
-    """User-visible tool queries enter the LLM loop; internal tools stay hidden."""
+def test_user_tool_queries_enter_foreground_task_loop():
+    """User-visible tool queries are foreground tasks; internal tools stay hidden."""
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
 
     plan = commander._plan("搜索记忆：联网能力")
-    assert plan.intent == "chat"
+    assert plan.intent == "general_task"
     assert plan.tool is None
+    assert plan.args["capabilities"] == ["memory_search"]
+
+    plan = commander._plan("查一下系统状态")
+    assert plan.intent == "general_task"
+    assert plan.tool is None
+    assert plan.args["capabilities"] == ["system_status"]
 
     for text in ("反思最近一次失败", "看看现在有什么技能"):
         plan = commander._plan(text)

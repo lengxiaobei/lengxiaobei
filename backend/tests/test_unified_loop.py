@@ -252,7 +252,7 @@ def test_handle_message_memory_search_enters_llm_loop():
 
     cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("搜索记忆：联网能力"))
-    assert result["plan"]["intent"] == "chat"
+    assert result["plan"]["intent"] == "general_task"
     assert result["iterations"] >= 1
 
 

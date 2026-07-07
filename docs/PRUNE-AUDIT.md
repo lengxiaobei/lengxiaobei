@@ -631,6 +631,12 @@ Expected complexity reduction:
 - Done: removed the non-executing `terminal_interaction` plan kind. Follow-up
   questions about terminal interaction now stay in the normal model chat path
   instead of creating a plan that had no dedicated execution loop.
+- Done: removed the legacy `should_keep_chat_plan_for_tool_loop` exception.
+  Memory search and system-status requests are now `TaskContract`
+  foreground tasks with preferred tools instead of plain-chat special cases.
+- Done: frontend stream/request connection failures no longer render raw
+  `连接失败：...` strings; they show a recoverable user-facing blocker and
+  next action.
 - Next: address Memory page internal-language leakage, then split bounded
   plan execution glue; do not add new user-facing features until Commander is
   a thinner orchestration shell and the visible product path is non-technical.

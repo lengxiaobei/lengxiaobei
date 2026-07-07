@@ -1561,17 +1561,6 @@ class Commander:
             local_doc_shortcuts=self._LOCAL_DOC_SHORTCUTS,
         )
 
-    @staticmethod
-    def _should_keep_chat_plan_for_tool_loop(text: str) -> bool:
-        """Keep legacy tool-loop prompts as `chat`.
-
-        `general_task` is for user-facing work that should show up as a
-        foreground task. Internal capability/tool queries such as memory
-        search and system status still enter the same LLM loop, but the old
-        `chat` plan keeps tests and UI semantics stable.
-        """
-        return intent_router.should_keep_chat_plan_for_tool_loop(text)
-
     def _is_gateway_restart_request(self, compact: str, norm: str) -> bool:
         mentions_gateway = "网关" in compact or "gateway" in norm
         asks_restart = any(word in compact for word in ("重启", "重新启动", "restart", "reload"))

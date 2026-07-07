@@ -103,6 +103,17 @@ _BROWSER_MARKERS = (
     "打开浏览器", "浏览器", "网页里", "页面上", "点击", "搜索页",
     "browser", "chrome", "open the page", "click",
 )
+_MEMORY_SEARCH_MARKERS = (
+    "搜索记忆", "查记忆", "查一下记忆", "记忆搜索",
+    "memory search", "search memory",
+)
+_SYSTEM_STATUS_MARKERS = (
+    "系统状态", "查一下系统状态", "看下系统状态",
+    "system status",
+)
+_REFERENCE_AGENT_MARKERS = (
+    "openclaw", "hermes", "openhuman",
+)
 _LOCAL_FILE_MARKERS = (
     "桌面", "文件", "目录", "文档", "本地", "路径", "下载", "保存",
     "desktop", "file", "folder", "directory", "local path",
@@ -167,10 +178,26 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is asking about capability, not requesting execution",
         )
 
+    if _looks_like_reference_agent_request(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "reference_agent_boundary"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接回答或说明边界，不默认控制外部 Agent"],
+            preferred_tools=[],
+            reason="user is referencing another agent, not a bounded local task",
+        )
+
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
     wants_research = any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS)
     wants_browser = any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS)
+    wants_memory_search = any(marker in compact or marker in lowered for marker in _MEMORY_SEARCH_MARKERS)
+    wants_system_status = any(marker in compact or marker in lowered for marker in _SYSTEM_STATUS_MARKERS)
     wants_artifact = any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS)
     wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
     wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
@@ -222,6 +249,22 @@ def infer_task_contract(text: str) -> TaskContract:
         checks.append("如果用户要求打开浏览器，必须产生真实浏览器动作")
         requires_tools = True
         reason = "user requested visible browser interaction"
+
+    if wants_memory_search:
+        kind = "local_work" if kind == "chat" else kind
+        capabilities.append("memory_search")
+        preferred_tools.append("memory_search")
+        checks.append("必须基于真实 memory_search 结果回答")
+        requires_tools = True
+        reason = "user requested memory lookup"
+
+    if wants_system_status:
+        kind = "local_work" if kind == "chat" else kind
+        capabilities.append("system_status")
+        preferred_tools.extend(["system_status", "shell_readonly"])
+        checks.append("必须基于真实系统状态或命令结果回答")
+        requires_tools = True
+        reason = "user requested system status"
 
     if wants_code and not wants_explicit_local_read:
         kind = "code_work"
@@ -499,6 +542,15 @@ def _looks_like_capability_question(text: str) -> bool:
         "can you modify your own source",
         "can you self modify",
     ))
+
+
+def _looks_like_reference_agent_request(text: str) -> bool:
+    lowered = (text or "").lower()
+    if not any(marker in lowered for marker in _REFERENCE_AGENT_MARKERS):
+        return False
+    if _LOCAL_FILE_PATH_RE.search(text or ""):
+        return False
+    return True
 
 
 def _has_project_code_target(text: str) -> bool:

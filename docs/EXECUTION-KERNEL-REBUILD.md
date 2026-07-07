@@ -218,6 +218,9 @@ correct action is extraction behind stable contracts, not removal.
    - `intent_router.py` still owns many pre-LLM task branches. Keep branches
      only when they route into a closed execution loop with evidence and
      verification; remove plan names that only change wording or metadata.
+   - Tool-shaped user requests such as memory search or system status should
+     be classified by `TaskContract` and enter foreground task handling; they
+     should not be kept in plain chat by router exceptions.
 3. The frontend re-infers backend semantics.
    - UI should render a user-facing result model, not decode internal agent
      machinery.

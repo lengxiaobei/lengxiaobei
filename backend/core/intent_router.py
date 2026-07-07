@@ -65,23 +65,6 @@ def normalize_text(text: str) -> tuple[str, str]:
     return norm, compact
 
 
-def should_keep_chat_plan_for_tool_loop(text: str) -> bool:
-    """Keep legacy tool-loop prompts as ``chat`` instead of foreground task."""
-    raw = text or ""
-    norm, compact = normalize_text(raw)
-    if any(marker in compact or marker in norm for marker in (
-        "搜索记忆", "查记忆", "记忆搜索", "memory search",
-        "系统状态", "system status",
-    )):
-        return True
-    reference_agent = any(marker in norm for marker in ("openclaw", "hermes", "openhuman"))
-    if reference_agent and any(marker in compact for marker in (
-        "接入", "连接", "调用", "反思", "任务",
-    )):
-        return True
-    return False
-
-
 def plan_text(
     text: str,
     *,
@@ -286,7 +269,7 @@ def plan_text(
             "用户请求修改项目代码",
         )
 
-    if task_contract.requires_tools and not should_keep_chat_plan_for_tool_loop(text):
+    if task_contract.requires_tools:
         return TaskPlan(
             "general_task",
             None,

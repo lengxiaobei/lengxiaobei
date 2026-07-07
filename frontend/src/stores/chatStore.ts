@@ -4,6 +4,26 @@ import { recordFailureFeedback } from "../api/failureFeedback";
 
 const EMPTY_ASSISTANT_REPLY = "这轮没有拿到可用回复，我不会假装完成。可以让我重试一次，或把目标拆成一个能直接执行的小动作。";
 
+function formatChatConnectionFailure(error: unknown, fallback = "请求失败"): string {
+  const raw = error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : fallback;
+  const text = String(raw || fallback).trim();
+  let detail = "";
+  if (error instanceof ApiError && error.status === 404) {
+    detail = "后端没有这个接口，可能前后端版本不一致。";
+  } else if (/stream truncated|no done event|SSE response has no body|stream error/i.test(text)) {
+    detail = "流式回复中断了，后端没有完整发回结果。";
+  } else if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
+    detail = "浏览器没有连上后端。";
+  } else if (text) {
+    detail = `原因：${text.length > 140 ? `${text.slice(0, 139)}…` : text}`;
+  }
+  return `这轮连接断了，我没有拿到可用回复。${detail ? `${detail} ` : ""}可以重试一次，或先确认后端还在运行。`;
+}
+
 export type ToolCall = {
   name: string;
   args: Record<string, unknown>;
@@ -641,7 +661,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           },
           error: (p) => {
             const errText = (p.error as string) || "stream error";
-            patchDraft((m) => ({ ...m, text: `连接失败：${errText}`, streaming: undefined }));
+            patchDraft((m) => ({ ...m, text: formatChatConnectionFailure(errText), streaming: undefined }));
             saveMessagesForSession(get().messages, get().activeSessionId);
           },
         },
@@ -659,7 +679,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (isMissing || isProtocol) {
         patchDraft((m) => ({
           ...m,
-          text: `连接失败：${(err as Error).message || "stream error"}`,
+          text: formatChatConnectionFailure(err, "stream error"),
           streaming: undefined,
         }));
         saveMessagesForSession(get().messages, get().activeSessionId);
@@ -696,7 +716,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           if ((fallbackErr as Error)?.name === "AbortError") return;
           patchDraft((m) => ({
             ...m,
-            text: `连接失败：${(fallbackErr as Error).message || "请求失败"}`,
+            text: formatChatConnectionFailure(fallbackErr),
             streaming: undefined,
           }));
           saveMessagesForSession(get().messages, get().activeSessionId);

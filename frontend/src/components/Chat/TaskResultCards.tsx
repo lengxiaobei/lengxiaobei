@@ -1,4 +1,5 @@
-import { AlertTriangle, Brain, FileText, Globe2, ListChecks, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Brain, ChevronDown, ChevronUp, FileText, Globe2, ListChecks, ShieldCheck } from "lucide-react";
 import type { ChatMessage } from "../../stores/chatStore";
 import {
   EvidenceBrowserAction,
@@ -131,6 +132,9 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
 }
 
 export function TaskResearchCard({ research }: { research: TaskResearch }) {
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const sourceCount = research.sources.length + research.browserActions.length;
+
   return (
     <div className={`task-research-card task-research-${research.tone}`}>
       <div className="task-research-head">
@@ -144,12 +148,24 @@ export function TaskResearchCard({ research }: { research: TaskResearch }) {
         {research.verified && (
           <span className="task-delivery-pill">
             <ShieldCheck size={12} />
-            有来源
+            已查阅
           </span>
         )}
       </div>
       <p>{research.detail}</p>
-      {(research.sources.length > 0 || research.browserActions.length > 0) && (
+      {sourceCount > 0 && (
+        <button
+          type="button"
+          className="task-evidence-details-toggle"
+          onClick={() => setSourcesOpen((value) => !value)}
+          aria-expanded={sourcesOpen}
+        >
+          {sourcesOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          查看来源
+          <span>{sourceCount} 项</span>
+        </button>
+      )}
+      {sourcesOpen && sourceCount > 0 && (
         <div className="task-research-actions">
           {research.browserActions.slice(0, 2).map((action) => (
             <EvidenceBrowserAction key={`browser-${action}`} action={action} />
