@@ -344,6 +344,63 @@ def test_conversation_route_includes_recent_local_artifact_context():
     assert '"kind": "snake"' in rt.commander.session_context
 
 
+def test_conversation_route_uses_task_run_artifacts_for_recent_local_context():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+    rt.session_manager.add_message("session-1", "user", "给我做一个番茄钟")
+    rt.session_manager.add_message(
+        "session-1",
+        "assistant",
+        "番茄钟做好了",
+        metadata={
+            "task_run": {
+                "id": "run-local-artifact",
+                "session_id": "session-1",
+                "objective": "番茄钟",
+                "kind": "local_artifact",
+                "status": "completed",
+                "plan": [],
+                "actions": [],
+                "evidence": {},
+                "artifacts": [
+                    {
+                        "path": "/tmp/lengxiaobei-artifacts/pomodoro/index.html",
+                        "kind": "html",
+                        "label": "本地页面",
+                        "actions": ["open", "install", "remove"],
+                    },
+                    {
+                        "path": "/tmp/lengxiaobei-artifacts/pomodoro/preview.png",
+                        "kind": "image",
+                        "label": "预览截图",
+                        "actions": [],
+                    },
+                    {
+                        "path": "/tmp/番茄钟 启动.command",
+                        "kind": "launcher",
+                        "label": "桌面入口",
+                        "actions": ["open", "remove"],
+                    },
+                ],
+                "verification": {"status": "passed", "summary": "检查通过", "checks": []},
+                "failure": None,
+                "next_actions": [],
+                "user_result": "番茄钟做好了",
+            },
+        },
+    )
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="打开刚才那个", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert "[recent_local_artifact]" in rt.commander.session_context
+    assert "/tmp/lengxiaobei-artifacts/pomodoro/index.html" in rt.commander.session_context
+    assert "/tmp/番茄钟 启动.command" in rt.commander.session_context
+    assert '"intent": "local_html_artifact"' in rt.commander.session_context
+
+
 def test_conversation_route_uses_recent_installed_launcher_context():
     rt = _Runtime()
     rt.session_manager = _SessionManager()
