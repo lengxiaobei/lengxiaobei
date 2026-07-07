@@ -138,9 +138,9 @@ def compact_general_task_reply(
         if brief_answer_requested:
             return user_reply
         lines = [user_reply]
-        if record_requested and evidence_lines and "处理记录：" not in user_reply:
+        if record_requested and evidence_lines and "执行细节：" not in user_reply:
             lines.append("")
-            lines.append("处理记录：")
+            lines.append("执行细节：")
             lines.extend(evidence_lines)
         next_action = _general_task_next_action(status)
         if next_action and next_action not in user_reply:
@@ -155,7 +155,7 @@ def compact_general_task_reply(
         lines = [source_file_answer]
         if record_requested and evidence_lines:
             lines.append("")
-            lines.append("处理记录：")
+            lines.append("执行细节：")
             lines.extend(evidence_lines)
         return "\n".join(lines).strip()
 
@@ -187,7 +187,7 @@ def compact_general_task_reply(
     lines = [f"{title}：{objective}"]
     if evidence_lines:
         lines.append("")
-        lines.append("处理记录：" if record_requested else "做过的事：")
+        lines.append("执行细节：" if record_requested else "做过的事：")
         lines.extend(evidence_lines)
 
     next_action = _general_task_next_action(status)

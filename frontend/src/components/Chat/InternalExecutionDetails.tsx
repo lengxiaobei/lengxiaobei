@@ -12,7 +12,7 @@ export function InternalExecutionDetails({ toolCalls }: { toolCalls: NonNullable
         aria-expanded={open}
       >
         {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        执行记录
+        执行细节
         <span>{toolCalls.length} 步</span>
       </button>
       {open && (

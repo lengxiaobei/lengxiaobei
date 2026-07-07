@@ -100,8 +100,8 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
       tone: "ok",
       headline: isSplitSmall ? "拆小修复完成" : "代码修改完成",
       detail: files.length
-        ? `已处理 ${files.length} 个文件，验证结果已保留。`
-        : isSplitSmall ? "已完成一个受限的小修复，验证结果已保留。" : "代码处理已完成，验证结果已保留。",
+        ? `已处理 ${files.length} 个文件，验证结果可查看。`
+        : isSplitSmall ? "已完成一个受限的小修复，验证结果可查看。" : "代码处理已完成，验证结果可查看。",
       files,
       checks,
       failures,
@@ -114,7 +114,7 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
       headline: isSplitSmall ? "拆小修复未闭环" : "代码改了，但还没闭环",
       detail: files.length
         ? `已看到 ${files.length} 个文件变化，还缺少足够验证。`
-        : "有执行记录，但还没有足够验证证明代码已经改好。",
+        : "已经有动作，但还没有足够验证证明代码已经改好。",
       files,
       checks,
       failures,

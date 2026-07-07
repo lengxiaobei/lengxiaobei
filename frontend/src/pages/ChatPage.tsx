@@ -413,7 +413,7 @@ export function ChatPage() {
 // ── Streaming draft ──────────────────────────────────────────────
 //
 // Renders the in-flight assistant message as a user-facing work status.
-// The detailed action trail still exists behind "处理记录", but the default
+// The detailed action trail still exists behind an optional details view, but the default
 // view answers the question users actually have: "它现在在干什么?"
 
 function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; elapsed: number; onCancel: () => void }) {

@@ -132,7 +132,7 @@ function taskStatusIcon(status: string, assessment?: NonNullable<ChatMessage["ta
 
 function taskStatusTitle(status: string, assessment: NonNullable<ChatMessage["taskAssessment"]>): string {
   const failures = uniqueStrings(assessment.evidence?.failures ?? []);
-  if (status === "completed") return "这轮已经完成，并留下了可查看的执行记录。";
+  if (status === "completed") return "这轮已经完成，细节可以按需查看。";
   if (status === "answered") return "这轮是直接回答，没有要求外部动作。";
   return humanOutcomeReason(assessment.reason, status, failures);
 }

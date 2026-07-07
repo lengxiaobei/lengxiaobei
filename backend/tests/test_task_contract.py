@@ -456,7 +456,7 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
     assert "这轮已经动手，但还没形成可用结论：继续改造吧" in result["text"]
     assert "做过的事：" in result["text"]
-    assert "处理记录：" not in result["text"]
+    assert "执行细节：" not in result["text"]
     assert "运行：pwd" in result["text"]
     assert "处理完了：" not in result["text"]
     assert "## 执行日志" not in result["text"]
@@ -481,7 +481,7 @@ def test_general_task_preserves_substantive_answer_after_tools():
     assert "backend/core/prompting.py" in result["text"]
     assert "下一步应该先把普通聊天" in result["text"]
     assert "处理完了：" not in result["text"]
-    assert "处理记录：" not in result["text"]
+    assert "执行细节：" not in result["text"]
     assert "运行：pwd" not in result["text"]
 
 
@@ -500,7 +500,7 @@ def test_general_task_includes_processing_record_only_when_requested():
 
     assert result["plan"]["intent"] == "general_task"
     assert "backend/core/prompting.py" in result["text"]
-    assert "处理记录：" in result["text"]
+    assert "执行细节：" in result["text"]
     assert "运行：pwd" in result["text"]
 
 
@@ -524,7 +524,7 @@ def test_general_task_source_file_request_summarizes_from_evidence_when_model_st
     assert result["plan"]["intent"] == "general_task"
     assert "最可能的源头文件是 `backend/core/prompting.py`" in result["text"]
     assert "本轮读取过这个文件" in result["text"]
-    assert "处理记录：" not in result["text"]
+    assert "执行细节：" not in result["text"]
     assert "## 执行日志" not in result["text"]
 
 
@@ -542,7 +542,7 @@ def _split_small_prompt() -> str:
 要求：
 - 不要写长报告。
 - 只选一个最小动作执行。
-- 必须留下执行记录：改了什么/查了什么/跑了什么。
+- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。
 - 如果还是不能执行，直接说阻塞点。"""
 
 

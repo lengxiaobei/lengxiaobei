@@ -227,7 +227,6 @@ async def run_open_recent_artifact(
         opened = recent_artifact_display_label(target_kind, target_path)
         return (
             f"已打开「{title}」的{opened}。"
-            "如果窗口没有弹到最前面，可以展开执行细节看看系统返回。"
         ), tool_calls, observations
 
     error = ""
@@ -356,13 +355,13 @@ async def run_install_recent_artifact(
     if not chmod_ok:
         return (
             f"我把「{title}」的桌面入口写好了，但系统权限步骤没有通过。"
-            "可以展开执行细节看原因。"
+            "需要重新检查启动文件权限。"
         ), tool_calls, observations
 
     if not verify_ok:
         return (
             f"我把「{title}」的桌面入口写好了，但还没确认它可执行。"
-            "可以展开执行细节看原因。"
+            "需要重新检查启动文件权限。"
         ), tool_calls, observations
 
     open_detail = "我也已经帮你打开。" if open_ok else ""
