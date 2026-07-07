@@ -67,6 +67,9 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
         "plain_chat_quality_warned",
         "直接补一个具体判断",
         "把问题交还给用户要材料",
+        "普通聊天最终句不用问号",
+        "判断点明错位",
+        "理由说明为什么让人不舒服",
     ]
 
     for marker in forbidden:
@@ -157,6 +160,20 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
         "_looks_like_self_design_opinion",
         "输出最多两句",
         "第二句后直接结束",
+        "不让用户重说当前这句话",
+        "不要把当前这句话退回去",
+        "选最可能的一种判断",
+        "选一个最可能的错位方向",
+        "最后一句必须是陈述判断",
+        "范围明确的暂定判断",
+        "落点要清楚",
+        "用陈述句收尾",
+        "最终句不用问号",
+        "索取补充信息结尾",
+        "判断 + 理由",
+        "为什么让人不舒服",
+        "判断点明错位",
+        "理由说明为什么让人不舒服",
     ]
 
     for marker in forbidden:

@@ -83,6 +83,9 @@ in the product tree.
   `backend/tests/test_task_planner.py`. `backend/tests/test_task_contract.py`
   is now limited to task-contract inference plus the remaining commander
   compaction regressions.
+- Split general-task reply compaction and processing-record tests into
+  `backend/tests/test_general_task_reply.py`, keeping user-facing reply
+  presentation checks out of the task-contract file.
 
 ## Current Size
 
@@ -107,8 +110,9 @@ Largest current files:
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
 - `backend/tests/test_commander_fallback.py`: about 1.3k lines.
-- `backend/tests/test_task_contract.py`: about 0.4k lines after moving local
-  artifact, bounded-execution, assessment, and planner tests out.
+- `backend/tests/test_task_contract.py`: about 0.25k lines after moving local
+  artifact, bounded-execution, assessment, planner, and general-task reply
+  tests out.
 
 ## Product Boundary
 
@@ -137,9 +141,9 @@ Delete or isolate code that only exists as:
 1. `backend/tests/test_task_contract.py`
 
    This is no longer the main test-size problem, but it still mixes
-   task-contract inference with a few commander reply-compaction regressions.
-   Continue moving end-to-end commander behavior into ownership-specific files
-   instead of expanding this file again.
+   task-contract inference with a few code-engineer recovery and stall
+   regressions. Continue moving end-to-end commander behavior into
+   ownership-specific files instead of expanding this file again.
 
 2. `frontend/src/styles.css`
 
