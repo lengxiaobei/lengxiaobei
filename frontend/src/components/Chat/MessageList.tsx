@@ -472,7 +472,7 @@ function isPlainAnswerAssessment(message: ChatMessage): boolean {
 }
 
 function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
-  if (message.role !== "assistant" || message.plan?.intent !== "general_task") return false;
+  if (message.role !== "assistant" || message.taskRun || !message.taskAssessment) return false;
   const status = normalizeTaskStatus(message.taskAssessment?.status || "unknown", message.text);
   if (["blocked", "failed", "incomplete", "stalled"].includes(status)) return false;
   const text = message.text.trim();
