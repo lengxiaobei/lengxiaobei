@@ -362,6 +362,10 @@ _PUSHY_CHAT_FOLLOWUP_RE = re.compile(
 _PLAIN_CHAT_QUESTION_TAIL_RE = re.compile(
     r"\s*(?:你|这个|这点|这些|那你|所以你|现在你)[^。\n]{0,120}[？?]\s*$"
 )
+_EMOTIONAL_PROBE_TAIL_RE = re.compile(
+    r"\s*[^。！？\n!?]{0,80}(?:烦什么|哪里无语|哪儿无语|怎么了|"
+    r"碰上什么事了|发生什么了|要说吗|想说吗)[^。！？\n!?]{0,40}[？?]\s*$"
+)
 _OFFER_QUESTION_TAIL_RE = re.compile(
     r"(?:\n\s*)+(?:---\s*)?"
     r"(?:"
@@ -422,6 +426,10 @@ def strip_plain_chat_question_tail(text: str, user_text: str) -> str:
         return text
     if contract.requires_tools or contract.kind not in {"chat", "analysis"}:
         return text
+    if "emotional_frustration" in set(contract.capabilities):
+        cleaned = _EMOTIONAL_PROBE_TAIL_RE.sub("", text).rstrip()
+        cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
+        return cleaned or text
     cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", text).rstrip()
     cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
     return cleaned or text

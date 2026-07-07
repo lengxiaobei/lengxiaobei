@@ -117,7 +117,10 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
         return (
             "## 回复方式\n\n"
             "用户只是在表达烦躁、无语或心累。先接住，不追问“烦什么/哪里无语”，"
-            "不索要材料，不转成任务确认。回复一到两句，像人在旁边听见了，停住。"
+            "不问“碰上什么事了/怎么了”，不用任何问句收尾，不索要材料，不转成任务确认。"
+            "语气要稳，不要说“想骂就骂”、"
+            "“随便骂”或“发泄出来”这类怂恿发泄的话。回复一到两句，"
+            "像人在旁边听见了，停住。"
         )
     if "reply_review" in capabilities:
         return (

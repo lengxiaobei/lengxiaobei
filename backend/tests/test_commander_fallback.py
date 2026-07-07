@@ -504,6 +504,11 @@ def test_emotional_frustration_prompt_does_not_probe_user():
     assert "不索要材料" in prompt
     assert "烦什么" in prompt
     assert "哪里无语" in prompt
+    assert "碰上什么事" in prompt
+    assert "不用任何问句收尾" in prompt
+    assert "语气要稳" in prompt
+    assert "想骂就骂" in prompt
+    assert "怂恿发泄" in prompt
     assert "## 当前阶段" not in prompt
 
 
@@ -889,6 +894,14 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
 
     assert frustration_probe == "嗯，先缓一下。"
     assert "烦啥" not in frustration_probe
+
+    generic_emotion_probe = commander._sanitize_assistant_reply(
+        "嗯，听到了。\n\n碰上什么事了？",
+        "真的服了",
+    )
+
+    assert generic_emotion_probe == "嗯，听到了。"
+    assert "碰上什么事了" not in generic_emotion_probe
 
     direct_pitch = commander._sanitize_assistant_reply(
         "行，知道毛病了。\n\n接下来的回复我照这个改：闲聊接一句就收。\n\n你现在有啥要处理的，直接丢过来。",
