@@ -120,23 +120,30 @@ export function TaskOutcomePanel({
 }
 
 export function buildVerifyPrompt(message: ChatMessage): string {
+  const run = message.taskRun;
   const contract = message.taskContract;
   const assessment = message.taskAssessment;
-  const evidence = assessment?.evidence;
-  const status = normalizeTaskStatus(assessment?.status || "unknown", message.text);
-  const objective = contract?.objective?.trim() || "上一次处理";
+  const evidence = run?.evidence || assessment?.evidence;
+  const status = normalizeTaskStatus(run?.status || assessment?.status || "unknown", run?.user_result || message.text);
+  const objective = run?.objective?.trim() || contract?.objective?.trim() || "上一次处理";
   const changed = uniqueStrings([
     ...(evidence?.files_changed ?? []),
     ...(evidence?.artifacts ?? []),
+    ...taskRunArtifactPaths(run),
   ]).slice(0, 6);
   const commands = uniqueStrings(evidence?.commands_run ?? []).slice(0, 4);
-  const failures = uniqueStrings(evidence?.failures ?? []).slice(0, 3);
+  const failures = uniqueStrings([
+    ...(evidence?.failures ?? []),
+    ...(run?.failure?.evidence ?? []),
+    ...(run?.failure?.summary ? [run.failure.summary] : []),
+  ]).slice(0, 3);
+  const statusLabel = run?.presentation?.status_label || taskStatusLabel(status, assessment);
 
   const lines = [
     "补一次检查，确认上一次处理真的可用。",
     "",
     `原目标：${objective}`,
-    `上一轮状态：${taskStatusLabel(status, assessment)}`,
+    `上一轮状态：${statusLabel}`,
   ];
   if (changed.length) {
     lines.push(`相关文件/产物：${changed.join("；")}`);
@@ -189,21 +196,36 @@ export function compactUserActionText(text: string): string | null {
 }
 
 export function buildSplitSmallPrompt(message: ChatMessage): string {
+  const run = message.taskRun;
   const contract = message.taskContract;
   const assessment = message.taskAssessment;
-  const evidence = assessment?.evidence;
-  const status = normalizeTaskStatus(assessment?.status || "unknown", message.text);
-  const objective = contract?.objective?.trim() || "上一次处理";
-  const checks = (contract?.acceptance_checks || []).slice(0, 4);
-  const failures = uniqueStrings(evidence?.failures ?? []).slice(0, 3);
-  const changed = uniqueStrings(evidence?.files_changed ?? []).slice(0, 5);
-  const verification = uniqueStrings(evidence?.verification ?? []).slice(0, 3);
+  const evidence = run?.evidence || assessment?.evidence;
+  const status = normalizeTaskStatus(run?.status || assessment?.status || "unknown", run?.user_result || message.text);
+  const objective = run?.objective?.trim() || contract?.objective?.trim() || "上一次处理";
+  const checks = uniqueStrings([
+    ...(run?.plan ?? []),
+    ...(contract?.acceptance_checks ?? []),
+  ]).slice(0, 4);
+  const failures = uniqueStrings([
+    ...(evidence?.failures ?? []),
+    ...(run?.failure?.evidence ?? []),
+    ...(run?.failure?.summary ? [run.failure.summary] : []),
+  ]).slice(0, 3);
+  const changed = uniqueStrings([
+    ...(evidence?.files_changed ?? []),
+    ...taskRunArtifactPaths(run),
+  ]).slice(0, 5);
+  const verification = uniqueStrings([
+    ...(evidence?.verification ?? []),
+    ...(run?.verification?.checks ?? []),
+  ]).slice(0, 3);
+  const statusLabel = run?.presentation?.status_label || taskStatusLabel(status, assessment);
 
   const lines = [
     "把上一次处理拆成一个最小可验证动作，然后只执行第一步。",
     "",
     `原目标：${objective}`,
-    `上一轮状态：${taskStatusLabel(status, assessment)}`,
+    `上一轮状态：${statusLabel}`,
   ];
   if (failures.length) {
     lines.push(`失败点：${failures.join("；")}`);
@@ -225,6 +247,10 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   lines.push("- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。");
   lines.push("- 如果还是不能执行，直接说阻塞点。");
   return lines.join("\n");
+}
+
+function taskRunArtifactPaths(run?: ChatMessage["taskRun"]): string[] {
+  return uniqueStrings((run?.artifacts ?? []).map((item) => item.path));
 }
 
 export function taskStatusLabel(
