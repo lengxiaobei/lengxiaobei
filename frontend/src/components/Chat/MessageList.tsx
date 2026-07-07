@@ -128,13 +128,11 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const hasPlan = !!message.plan && message.plan.intent !== "chat";
   const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
-  const hasTaskContract = !!message.taskContract && message.taskContract.kind !== "chat" && !hasSpecificPlan && !hasTaskRun;
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message);
   const showPlanBadge = hasPlan
     && !hasTaskRun
     && !isCompactTaskReply(message.plan?.intent)
     && !isStaticReplyIntent(message.plan?.intent);
-  const showTaskKindBadge = hasTaskContract && !hasTaskAssessment;
   const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
   const isLong = collapseAllowed && renderText.length > COLLAPSE_THRESHOLD;
@@ -241,7 +239,6 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
             <AssistantMetaBadges
               message={message}
               showPlanBadge={showPlanBadge}
-              showTaskKindBadge={showTaskKindBadge}
               showMetaStats={showMetaStats}
               suppressTaskStatus={hasUserFacingGeneralTaskReply || message.plan?.intent === "fast_research"}
             />

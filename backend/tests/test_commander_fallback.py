@@ -260,6 +260,32 @@ def test_local_file_read_executes_and_closes_loop():
     assert "route details" in result["text"]
 
 
+def test_local_file_read_summarizes_when_user_asks_what_it_does():
+    content = '''"""Unified commander — the single conversation handler."""
+
+from backend.core.bounded_execution import run_bounded_plan
+
+class Commander:
+    async def handle_message(self, text):
+        return await run_bounded_plan(text=text)
+'''
+    dispatcher = _ReadDispatcher(content=content)
+    commander = Commander(dispatcher=dispatcher, memory=_Memory(), logger=None)
+
+    result = asyncio.run(
+        commander.handle_message("看下 backend/core/commander.py，告诉我它主要负责什么")
+    )
+
+    assert result["plan"]["intent"] == "local_file_read"
+    assert result["iterations"] == 0
+    assert "主要负责" in result["text"]
+    assert "对话总入口" in result["text"]
+    assert "意图路由" in result["text"]
+    assert "Unified commander" in result["text"]
+    assert "这是「commander.py」的内容" not in result["text"]
+    assert "from backend.core.bounded_execution" not in result["text"]
+
+
 def test_local_file_read_failure_is_blocked_not_fake_success():
     dispatcher = _ReadDispatcher(ok=False)
     commander = Commander(dispatcher=dispatcher, memory=_Memory(), logger=None)

@@ -1134,12 +1134,6 @@ section h2 {
   padding: 2px 8px;
 }
 
-.task-badge-kind {
-  background: rgba(255, 216, 77, 0.1);
-  border-color: rgba(255, 216, 77, 0.26);
-  color: var(--accent-yellow);
-}
-
 .task-badge-ok {
   background: rgba(55, 255, 163, 0.1);
   border-color: rgba(55, 255, 163, 0.24);

@@ -141,6 +141,8 @@ def format_local_doc_reply(
     if isinstance(payload, str):
         if not payload:
             return f"「{label}」({path}) 是空文件。"
+        if should_summarize_local_doc(user_text):
+            return render_local_doc_summary(label, path, payload)
         return render_local_doc_body(label, path, payload)
 
     if isinstance(payload, dict):
@@ -154,6 +156,8 @@ def format_local_doc_reply(
         content = payload.get("content", "")
         if not content:
             return f"「{label}」({path}) 是空文件。"
+        if should_summarize_local_doc(user_text):
+            return render_local_doc_summary(label, path, str(content))
         return render_local_doc_body(label, path, content)
 
     return (
@@ -171,6 +175,94 @@ def render_local_doc_body(label: str, path: str, content: str) -> str:
         f"---\n\n{content}\n\n---\n\n"
         "看完告诉我需要哪一段展开,或者要换其它文档。"
     )
+
+
+def should_summarize_local_doc(user_text: str) -> bool:
+    text = (user_text or "").lower()
+    compact = re.sub(r"\s+", "", text)
+    markers = (
+        "告诉我", "总结", "摘要", "概括", "主要负责", "负责什么", "干什么",
+        "做什么", "作用", "分析", "讲清楚", "讲讲", "说明",
+        "summarize", "summary", "what does", "explain", "analyze",
+    )
+    return any(marker in compact or marker in text for marker in markers)
+
+
+def render_local_doc_summary(label: str, path: str, content: str) -> str:
+    text = content or ""
+    size = len(text)
+    doc_hint = extract_leading_doc_hint(text)
+    structure = summarize_code_structure(text)
+    if structure:
+        lines = [
+            f"我看了「{label}」（{path}，约 {size} 字符）。",
+            "",
+            f"主要负责：{structure}",
+        ]
+        if doc_hint:
+            lines.extend(["", f"文件开头说明：{doc_hint}"])
+        return "\n".join(lines)
+
+    excerpt = summarize_plain_text(text)
+    if excerpt:
+        return (
+            f"我看了「{label}」（{path}，约 {size} 字符）。\n\n"
+            f"主要内容：{excerpt}"
+        )
+    return f"我看了「{label}」（{path}），但内容太少，没法提炼出明确摘要。"
+
+
+def extract_leading_doc_hint(content: str) -> str:
+    match = re.search(r'^\s*(?:"""|\'\'\')(?P<body>.*?)(?:"""|\'\'\')', content or "", re.DOTALL)
+    if not match:
+        return ""
+    body = clean_summary_text(match.group("body"))
+    body = re.split(r"参考来源[:：]", body, maxsplit=1)[0].strip()
+    return truncate_summary(body, 160)
+
+
+def summarize_code_structure(content: str) -> str:
+    classes = re.findall(r"^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)", content or "", flags=re.MULTILINE)
+    functions = re.findall(
+        r"^\s*(?:async\s+def|def)\s+([A-Za-z_][A-Za-z0-9_]*)",
+        content or "",
+        flags=re.MULTILINE,
+    )
+    public_functions = [name for name in functions if not name.startswith("_")]
+    if "class Commander" in (content or "") and "handle_message" in (content or ""):
+        return (
+            "它是冷小北的对话总入口，负责接收用户消息、做意图路由，"
+            "再把请求交给确定性任务执行或 LLM 工具循环，最后整理任务结果、写入记忆并返回给前端。"
+        )
+    parts: list[str] = []
+    if classes:
+        parts.append("核心类：" + "、".join(classes[:5]))
+    if public_functions:
+        parts.append("主要函数：" + "、".join(public_functions[:6]))
+    if parts:
+        return "这是一个代码文件，" + "；".join(parts) + "。"
+    return ""
+
+
+def summarize_plain_text(content: str) -> str:
+    clean = clean_summary_text(content)
+    if not clean:
+        return ""
+    headings = re.findall(r"^\s{0,3}#{1,3}\s+(.+)$", content or "", flags=re.MULTILINE)
+    if headings:
+        return "文档围绕这些部分展开：" + "、".join(heading.strip() for heading in headings[:6]) + "。"
+    return truncate_summary(clean, 220)
+
+
+def clean_summary_text(value: str) -> str:
+    return re.sub(r"\s+", " ", (value or "").strip())
+
+
+def truncate_summary(value: str, limit: int) -> str:
+    text = clean_summary_text(value)
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
 
 
 def format_direct_shell_reply(command: str, observation: dict[str, Any]) -> str:

@@ -7,13 +7,11 @@ import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 export function AssistantMetaBadges({
   message,
   showPlanBadge,
-  showTaskKindBadge,
   showMetaStats,
   suppressTaskStatus = false,
 }: {
   message: ChatMessage;
   showPlanBadge: boolean;
-  showTaskKindBadge: boolean;
   showMetaStats: boolean;
   suppressTaskStatus?: boolean;
 }) {
@@ -30,7 +28,6 @@ export function AssistantMetaBadges({
   return (
     <>
       {showPlanBadge && message.plan && <PlanBadge plan={message.plan} />}
-      {showTaskKindBadge && message.taskContract && <TaskKindBadge contract={message.taskContract} />}
       {showTaskStatus && message.taskAssessment && (
         <TaskStatusBadge assessment={message.taskAssessment} messageText={message.text} />
       )}
@@ -53,15 +50,6 @@ function PlanBadge({ plan }: { plan: NonNullable<ChatMessage["plan"]> }) {
   );
 }
 
-function TaskKindBadge({ contract }: { contract: NonNullable<ChatMessage["taskContract"]> }) {
-  return (
-    <span className="task-badge task-badge-kind" title="这轮任务的处理方向">
-      <Zap size={11} />
-      {taskKindLabel(contract.kind)}
-    </span>
-  );
-}
-
 function TaskStatusBadge({
   assessment,
   messageText,
@@ -80,18 +68,6 @@ function TaskStatusBadge({
       {taskStatusLabel(status, assessment)}
     </span>
   );
-}
-
-function taskKindLabel(kind: string): string {
-  const labels: Record<string, string> = {
-    research: "研究",
-    local_work: "本地任务",
-    code_work: "代码任务",
-    browser_work: "浏览器",
-    analysis: "分析",
-    chat: "对话",
-  };
-  return labels[kind] || "任务";
 }
 
 function planIntentLabel(intent: string): string {
