@@ -581,8 +581,9 @@ def test_no_llm_tool_result_fallback_does_not_fake_understanding():
         {"role": "tool", "content": "<tool_result name=\"x\">ok</tool_result>"},
     ])
 
-    assert "工具已经执行" in reply
+    assert "已经有执行结果" in reply
     assert "不会假装" in reply
+    assert "工具已经执行" not in reply
     assert "当前无 LLM" not in reply
 
 

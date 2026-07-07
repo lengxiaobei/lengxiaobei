@@ -200,8 +200,8 @@ def fallback_reply_from_conversation(conversation: list[dict[str, str]]) -> str:
     last = conversation[-1]["content"] if conversation else ""
     if "<tool_result" in last:
         return (
-            "工具已经执行，但这轮没拿到模型总结。"
-            "我不会假装已经读懂结果；可以让我重试总结，或把工具输出贴给我继续分析。"
+            "已经有执行结果，但这轮没拿到模型总结。"
+            "我不会假装已经读懂；可以让我重试总结，或把输出贴给我继续分析。"
         )
     if last.strip():
         return (
