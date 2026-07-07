@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+from backend.core.agent_types import RunState
+from backend.core.llm_loop_text import handle_text_only_reply
+from backend.core.task_contract import TaskContract
+
+
+def _strip(text: str) -> str:
+    return text.strip()
+
+
+def _contract() -> TaskContract:
+    return TaskContract(
+        objective="读取项目文件并总结",
+        kind="local_work",
+        capabilities=["filesystem"],
+        requires_tools=True,
+        preferred_tools=["filesystem_read"],
+    )
+
+
+def test_text_only_required_tool_turn_gets_one_reprompt_before_stalling():
+    state = RunState(round_num=1)
+
+    first = handle_text_only_reply(
+        llm_response="我来查看一下文件",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert first.action == "continue"
+    assert state._task_contract_warned is True
+    assert state.conversation[-2] == {"role": "assistant", "content": "我来查看一下文件"}
+    assert "本轮任务契约要求真实工具执行" in state.conversation[-1]["content"]
+    assert "filesystem_read" in state.conversation[-1]["content"]
+
+    second = handle_text_only_reply(
+        llm_response="我还是先说明一下",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert second.action == "break"
+    assert "这轮没有真正动手" in state.final_reply
+
+
+def test_text_only_unfulfilled_intent_gets_reprompt():
+    state = RunState(round_num=1)
+
+    decision = handle_text_only_reply(
+        llm_response="让我搜索一下",
+        state=state,
+        task_contract=None,
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda text: "搜索" in text,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert decision.action == "continue"
+    assert state._unfulfilled_intent_warned is True
+    assert "同一个回复里没有调用任何工具" in state.conversation[-1]["content"]
+
+
+def test_text_only_deferred_tool_offer_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "web_search", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要不要我继续用 web_fetch 点开看看？",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=lambda text: "要不要我" in text,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "可执行的下一步又交还给用户" in state.conversation[-1]["content"]
+
+
+def test_text_only_with_observations_becomes_final_reply():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "filesystem_read", "args": {}, "result": "ok"})
+
+    decision = handle_text_only_reply(
+        llm_response="  已经读完，结论如下  ",
+        state=state,
+        task_contract=None,
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert decision.action == "break"
+    assert state.final_reply == "已经读完，结论如下"
+
+
+def test_text_only_chat_without_observations_breaks_without_forcing_final_reply():
+    state = RunState(round_num=1)
+
+    decision = handle_text_only_reply(
+        llm_response="你好",
+        state=state,
+        task_contract=None,
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=lambda _text: False,
+    )
+
+    assert decision.action == "break"
+    assert decision.stripped_reply == "你好"
+    assert state.final_reply == ""
