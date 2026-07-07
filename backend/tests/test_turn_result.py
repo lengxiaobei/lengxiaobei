@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-from backend.core.turn_result import (
-    EMPTY_ASSISTANT_REPLY,
-    public_turn_result,
-    task_metadata_is_hidden,
-)
+from backend.core.turn_result import EMPTY_ASSISTANT_REPLY, public_turn_result
 
 
 def test_public_turn_result_keeps_plain_chat_plain() -> None:
@@ -27,10 +23,9 @@ def test_public_turn_result_keeps_plain_chat_plain() -> None:
     assert result["task_run"] is None
     assert result["tool_calls"] == []
     assert "skill_hits" not in result
-    assert task_metadata_is_hidden(result) is True
 
 
-def test_public_turn_result_preserves_foreground_task_metadata() -> None:
+def test_public_turn_result_exposes_only_task_run_for_foreground_work() -> None:
     result = public_turn_result({
         "text": "读完了",
         "plan": {"intent": "local_file_read", "tool": "filesystem_read"},
@@ -40,11 +35,10 @@ def test_public_turn_result_preserves_foreground_task_metadata() -> None:
         "tool_calls": [{"name": "filesystem_read"}],
     })
 
-    assert result["task_contract"] == {"kind": "local_work"}
-    assert result["task_assessment"] == {"status": "completed"}
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
     assert result["task_run"] == {"status": "completed"}
-    assert result["tool_calls"] == [{"name": "filesystem_read", "args": {}}]
-    assert task_metadata_is_hidden(result) is False
+    assert result["tool_calls"] == []
 
 
 def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
@@ -69,7 +63,6 @@ def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
     assert result["task_assessment"] is None
     assert result["task_run"] is None
     assert result["tool_calls"] == []
-    assert task_metadata_is_hidden(result) is True
 
 
 def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
@@ -91,10 +84,9 @@ def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
     assert result["task_assessment"] is None
     assert result["task_run"] is None
     assert result["tool_calls"] == []
-    assert task_metadata_is_hidden(result) is True
 
 
-def test_public_turn_result_compacts_raw_tool_payloads() -> None:
+def test_public_turn_result_hides_raw_tool_payloads() -> None:
     raw_feed = "<rss>" + ("raw article body " * 100) + "</rss>"
     raw_html = "<html>" + ("local artifact source " * 100) + "</html>"
 
@@ -119,17 +111,9 @@ def test_public_turn_result_compacts_raw_tool_payloads() -> None:
         ],
     })
 
-    calls = result["tool_calls"]
-    assert calls[0]["args"] == {"url": "https://example.com/feed.xml", "timeout": 8}
-    assert calls[0]["result"]["ok"] is True
-    assert calls[0]["result"]["tool"] == "web_fetch"
-    assert calls[0]["result"]["preview"].startswith("<rss>raw article body")
-    assert len(calls[0]["result"]["preview"]) <= 240
-    assert "raw article body " * 20 not in str(calls)
-    assert calls[1]["args"]["path"] == "/tmp/demo.html"
-    assert len(calls[1]["args"]["content"]) <= 240
-    assert "local artifact source " * 20 not in str(calls)
-    assert calls[1]["result"]["preview"] == "/tmp/demo.html"
+    assert result["tool_calls"] == []
+    assert "raw article body " * 20 not in str(result)
+    assert "local artifact source " * 20 not in str(result)
 
 
 def test_public_turn_result_uses_adapter_default_text() -> None:

@@ -179,7 +179,7 @@ class _BlockedCommander:
         }
 
 
-def test_assistant_metadata_compacts_raw_tool_payloads():
+def test_assistant_metadata_hides_raw_tool_payloads():
     raw_feed = "<rss>" + ("raw feed item " * 100) + "</rss>"
 
     meta = _assistant_message_metadata({
@@ -195,9 +195,7 @@ def test_assistant_metadata_compacts_raw_tool_payloads():
 
     assert meta["parent_user_id"] == "u-1"
     assert "skill_hits" not in meta
-    assert meta["tool_calls"][0]["name"] == "web_fetch"
-    assert meta["tool_calls"][0]["args"]["url"] == "https://example.com/feed.xml"
-    assert len(meta["tool_calls"][0]["result"]["preview"]) <= 240
+    assert meta["tool_calls"] == []
     assert "raw feed item " * 20 not in str(meta)
 
 
@@ -314,15 +312,18 @@ def test_conversation_route_persists_structured_assistant_metadata():
         create_message(ConversationInput(message="看下 backend/core/commander.py", channel="web"), rt=rt)
     )
 
-    assert result["result"]["task_assessment"]["status"] == "completed"
+    assert result["result"]["task_contract"] is None
+    assert result["result"]["task_assessment"] is None
     assert result["result"]["task_run"]["status"] == "completed"
+    assert result["result"]["tool_calls"] == []
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
     assert meta["plan"]["intent"] == "local_file_read"
-    assert meta["task_contract"]["kind"] == "local_work"
-    assert meta["task_assessment"]["evidence"]["files_read"] == ["backend/core/commander.py"]
+    assert meta["task_contract"] is None
+    assert meta["task_assessment"] is None
     assert meta["task_run"]["user_result"] == "读完了"
-    assert meta["tool_calls"][0]["name"] == "filesystem_read"
+    assert meta["task_run"]["evidence"]["files_read"] == ["backend/core/commander.py"]
+    assert meta["tool_calls"] == []
     assert meta["run_id"] == "run-structured"
 
 

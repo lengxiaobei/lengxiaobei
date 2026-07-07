@@ -307,6 +307,17 @@ def test_stream_endpoint_persists_structured_assistant_metadata():
                 "failures": [],
             },
         },
+        "task_run": {
+            "id": "run-stream-structured",
+            "kind": "local_work",
+            "status": "completed",
+            "evidence": {"files_read": ["backend/core/commander.py"]},
+            "artifacts": [],
+            "verification": {"status": "not_required", "checks": []},
+            "failure": None,
+            "next_actions": [],
+            "user_result": "读完了",
+        },
         "tool_calls": [
             {"name": "filesystem_read", "args": {"path": "backend/core/commander.py"}, "result": "ok"},
         ],
@@ -328,9 +339,10 @@ def test_stream_endpoint_persists_structured_assistant_metadata():
     assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
     meta = assistant["metadata"]
     assert meta["plan"]["intent"] == "local_file_read"
-    assert meta["task_contract"]["kind"] == "local_work"
-    assert meta["task_assessment"]["evidence"]["files_read"] == ["backend/core/commander.py"]
-    assert meta["tool_calls"][0]["name"] == "filesystem_read"
+    assert meta["task_contract"] is None
+    assert meta["task_assessment"] is None
+    assert meta["task_run"]["evidence"]["files_read"] == ["backend/core/commander.py"]
+    assert meta["tool_calls"] == []
     assert meta["run_id"] == "run-stream-structured"
 
 
