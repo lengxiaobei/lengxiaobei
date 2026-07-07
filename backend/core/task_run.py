@@ -12,6 +12,8 @@ from dataclasses import asdict, dataclass, field, is_dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from backend.core.execution_kinds import execution_kind_for_plan_intent
+
 
 TaskRunStatus = Literal[
     "planned",
@@ -265,19 +267,7 @@ def _task_run_status(status: str, productive: bool) -> TaskRunStatus:
 
 
 def _task_run_kind(plan_intent: str, contract_kind: str) -> str:
-    if plan_intent in {
-        "local_html_artifact",
-        "local_markdown_artifact",
-        "open_recent_artifact",
-        "install_recent_artifact",
-        "remove_recent_artifact",
-    }:
-        return "local_artifact"
-    if plan_intent in {"code_engineer_task", "split_small_task", "verify_previous_task"}:
-        return "code_work"
-    if plan_intent in {"fast_research", "browser_action"}:
-        return "research"
-    return contract_kind or "local_work"
+    return execution_kind_for_plan_intent(plan_intent, contract_kind)
 
 
 def _task_actions(evidence: dict[str, list[str]]) -> list[dict[str, Any]]:

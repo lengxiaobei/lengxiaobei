@@ -13,6 +13,7 @@ from typing import Any
 
 from backend.core.deterministic_replies import DETERMINISTIC_INTENTS, reply_for_intent
 from backend.core.direct_turns import DIRECT_TURN_INTENTS, run_direct_turn
+from backend.core.execution_kinds import BOUNDED_PLAN_EXECUTOR_KINDS
 from backend.core.code_tasks import (
     run_code_engineer_task,
     run_split_small_task,
@@ -93,6 +94,12 @@ def bounded_plan_executor_intents() -> frozenset[str]:
     """Return fixed foreground plan kinds handled outside the LLM loop."""
 
     return frozenset(_PLAN_EXECUTORS)
+
+
+def bounded_plan_executor_kinds() -> dict[str, str]:
+    """Return user-facing task kinds for fixed foreground executors."""
+
+    return dict(BOUNDED_PLAN_EXECUTOR_KINDS)
 
 
 def _text_args_executor(fn: Callable[[str, dict[str, Any]], Awaitable[Any]]) -> PlanExecutor:

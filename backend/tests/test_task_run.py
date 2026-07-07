@@ -256,3 +256,35 @@ def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assert data["next_actions"][0]["id"] == "open"
     assert {action["id"] for action in data["next_actions"]} >= {"open", "preview", "install", "remove"}
     assert "raw_tool_payload" not in str(data)
+
+
+def test_task_run_uses_shared_execution_kind_mapping():
+    assessment = {
+        "status": "completed",
+        "productive": True,
+        "reason": "completed",
+        "evidence": {
+            "tools_used": [],
+            "files_read": [],
+            "files_changed": [],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    run = task_run_from_assessment(
+        run_id="turn-kind-1",
+        session_id="session-1",
+        objective="查一下 AI 新闻",
+        kind="local_work",
+        plan_steps=["查资料"],
+        assessment=assessment,
+        user_result="已整理。",
+        plan_intent="fast_research",
+    )
+
+    assert run.kind == "research"

@@ -1,6 +1,10 @@
 import asyncio
 
-from backend.core.bounded_execution import bounded_plan_executor_intents, run_bounded_plan
+from backend.core.bounded_execution import (
+    bounded_plan_executor_intents,
+    bounded_plan_executor_kinds,
+    run_bounded_plan,
+)
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import (
@@ -495,6 +499,7 @@ def test_bounded_deterministic_intent_does_not_need_commander_object():
 
 def test_bounded_plan_executor_registry_is_explicit():
     intents = bounded_plan_executor_intents()
+    kinds = bounded_plan_executor_kinds()
 
     assert intents == {
         "desktop_doc_assessment",
@@ -509,6 +514,10 @@ def test_bounded_plan_executor_registry_is_explicit():
         "verify_previous_task",
         "fast_research",
     }
+    assert set(kinds) == intents
+    assert kinds["local_html_artifact"] == "local_artifact"
+    assert kinds["split_small_task"] == "code_work"
+    assert kinds["fast_research"] == "research"
     assert "chat" not in intents
     assert "general_task" not in intents
 
