@@ -46,7 +46,7 @@ from backend.core.local_doc_shortcuts import (
     check_local_doc,
 )
 from backend.core.static_intents import STATIC_INTENT_TABLE, IntentPattern
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 
 
 @dataclass

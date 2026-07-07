@@ -13,7 +13,7 @@ from backend.core.project_checks import (
     run_project_check,
     summarize_check_output,
 )
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 
 
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]

@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.core.task_contract import TaskContract, infer_task_contract
+from backend.core.task_contract import TaskContract
+from backend.core.task_interpreter import infer_task_contract
 from backend.core.text_parsing import extract_labeled_line, split_labeled_values
 
 

@@ -50,7 +50,10 @@ of the product path.
 - `backend/core/bounded_execution.py` runs bounded deterministic executors.
 - `backend/core/direct_turns.py` handles direct local document/file/shell/browser
   paths.
-- `backend/core/task_contract.py` infers task obligations from the user request.
+- `backend/core/task_interpreter.py` infers task obligations from the user
+  request.
+- `backend/core/task_contract.py` stores the task-contract dataclass, prompt
+  formatting, and a compatibility wrapper only.
 - `backend/core/task_assessment.py` collects tool evidence and assesses whether
   the requested work was completed, blocked, incomplete, or unverified.
 - `backend/core/task_run.py` stores user-facing task-run structure.
@@ -269,8 +272,10 @@ Refactor:
   loop iteration, verification, and presentation into owned modules.
 - `chat_turn.py`: keep text-only turns out of the tool loop without adding
   phrase-specific reply-quality filters.
-- `task_contract.py`: shrink from phrase accumulation into capability-family
+- `task_interpreter.py`: shrink from phrase accumulation into capability-family
   classification plus regression fixtures.
+- `task_contract.py`: keep as the contract model and prompt formatter; do not
+  put interpretation markers or assessment logic back into it.
 - `task_assessment.py`: keep result evidence collection and completion
   assessment here; do not merge it back into contract inference.
 - `chatStore.ts` and chat components: render from `TaskRun` first; keep legacy
@@ -309,7 +314,8 @@ that failures have one obvious owner.
 | --- | --- | --- | --- | --- |
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
 | `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
-| `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation; result assessment split out | refactor | capability families, not wording branches |
+| `backend/core/task_interpreter.py` | objective/capability inference | phrase and example accumulation now isolated in one owner | refactor | capability families, not wording branches |
+| `backend/core/task_contract.py` | task contract model and prompt formatting | now small; must not reabsorb interpreter or assessment logic | keep guarded | dataclass/formatting/compatibility only |
 | `backend/core/task_assessment.py` | tool-evidence completion assessment | new owner for files/commands/browser/artifact/verification evidence | keep guarded | no contract inference or static intent markers |
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
@@ -456,10 +462,9 @@ The project is still too large. Biggest pressure points:
 
 - `backend/tests/test_task_contract.py` is now much smaller, but it should stay
   limited to task-contract inference and must not become a new catch-all file.
-- `backend/core/task_contract.py` is smaller after moving result assessment to
-  `backend/core/task_assessment.py`, but it still contains too many wording
-  markers; the next cut should be interpreter capability-family ownership, not
-  another reply patch.
+- `backend/core/task_interpreter.py` is the concentrated static wording debt.
+  The next cut should replace groups of markers with capability-family
+  interpretation or planner fixtures, not add new branches.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.

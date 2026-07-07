@@ -118,6 +118,10 @@ in the product tree.
   `backend/core/task_assessment.py`. `backend/core/task_contract.py` now owns
   task-contract inference and prompt-facing contract formatting only; result
   verification has its own source owner and architecture-boundary guard.
+- Split deterministic task interpretation into `backend/core/task_interpreter.py`.
+  `backend/core/task_contract.py` now keeps only the contract dataclass, prompt
+  formatting, and a compatibility wrapper. Static wording markers have one
+  owner while they are being replaced by capability-family interpretation.
 
 ## Current Size
 
@@ -139,8 +143,10 @@ Largest current files:
 - `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting
   memory-node storage and deleting the obsolete flat-memory adapter.
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
-- `backend/core/task_contract.py`: about 0.65k lines after moving result
-  assessment out.
+- `backend/core/task_contract.py`: about 0.07k lines after moving
+  interpretation and result assessment out.
+- `backend/core/task_interpreter.py`: about 0.61k lines. This is now the
+  explicit owner for static wording debt.
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
@@ -197,14 +203,15 @@ Delete or isolate code that only exists as:
 
 4. Static intent and reply-quality patches
 
-   `backend/core/task_contract.py`, `backend/core/static_intents.py`, and
+   `backend/core/task_interpreter.py`, `backend/core/static_intents.py`, and
    `backend/core/response_formatting.py` should not keep absorbing every bad
    reply as a new phrase rule. The ordinary-chat tail sanitizer has been
    removed; keep small deterministic gates only when they protect a real tool
    boundary. Otherwise move examples into interpreter regression fixtures and
    fix the objective/planner boundary. Result assessment now belongs to
    `backend/core/task_assessment.py`; do not put evidence parsing or completion
-   status logic back into `task_contract.py`.
+   status logic back into `task_contract.py`. Do not put interpretation markers
+   back into `task_contract.py` either.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

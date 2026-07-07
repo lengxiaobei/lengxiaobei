@@ -34,7 +34,7 @@ from backend.core.local_artifacts import (
 )
 from backend.core.project_checks import run_project_check
 from backend.core import response_formatting as reply_formatter
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 
 ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 RunLlmLoop = Callable[..., Awaitable[Any]]

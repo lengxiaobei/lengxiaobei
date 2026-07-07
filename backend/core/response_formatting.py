@@ -7,7 +7,7 @@ import json
 import re
 from typing import Any
 
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 
 

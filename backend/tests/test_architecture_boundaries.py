@@ -389,3 +389,38 @@ def test_task_assessment_does_not_own_contract_inference():
 
     for marker in forbidden:
         assert marker not in source
+
+
+def test_task_contract_does_not_own_interpreter_rules():
+    source = _read("backend/core/task_contract.py")
+
+    forbidden = [
+        "import re",
+        "re.compile",
+        "_ACTION_WORDS",
+        "_RESEARCH_MARKERS",
+        "_ARTIFACT_MARKERS",
+        "_BROWSER_MARKERS",
+        "_LOCAL_FILE_PATH_RE",
+        "def _looks_like",
+        "def _asks_",
+        "def _has_action",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_task_interpreter_does_not_own_prompt_formatting_or_assessment():
+    source = _read("backend/core/task_interpreter.py")
+
+    forbidden = [
+        "def format_task_contract_for_prompt",
+        "class TaskContract",
+        "class TaskAssessment",
+        "def assess_task_result",
+        "TaskRun",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
