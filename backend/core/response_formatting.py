@@ -302,6 +302,7 @@ def sanitize_assistant_reply(
     stripped = strip_offer_question_tail(stripped)
     stripped = strip_pushy_chat_followup(stripped, user_text)
     stripped = strip_plain_chat_question_tail(stripped, user_text)
+    stripped = strip_feedback_user_blame(stripped, user_text)
     stripped = strip_defensive_no_task_pushback(stripped, user_text)
     stripped = strip_ungrounded_local_state_claims(stripped, user_text)
     if stripped.strip() == reply.strip():
@@ -390,6 +391,31 @@ _DEFENSIVE_NO_TASK_RE = re.compile(
     r"你(?:抛|丢|发|说)具体的事|你发需求|你直接说活儿|你抛具体任务)",
     re.IGNORECASE,
 )
+_FEEDBACK_USER_BLAME_RE = re.compile(
+    r"(?:你没说(?:清楚|我猜错了什么)?|你没有说(?:清楚|我猜错了什么)?|"
+    r"问题本身没说清楚|背景、场景、想要的结果|"
+    r"系统弹的提示|不是你本意要发的|没工具要调|启动什么流程|"
+    r"要继续[^。！？\n!?]{0,80}还是\s*$|"
+    r"你说个具体场景|你给个具体场景|你举个具体场景|"
+    r"没看到你之前[^。！？\n!?]{0,80}(?:回复|原文|问题)|"
+    r"(?:得|得先|必须|需要)(?:看到|看见)[^。！？\n!?]{0,80}(?:原文|那句|那句话|具体回复)|"
+    r"光凭这句(?:评价)?|具体错在哪(?:一层)?[^。！？\n!?]{0,80}猜不准|"
+    r"你能说一句[^。！？\n!?]{0,120}[？?]|你期望的回复[^。！？\n!?]{0,80}[？?]|"
+    r"说一下我就知道[^。！？\n!?]{0,80}|"
+    r"你想聊的到底是什么[^。！？\n!?]{0,80}|"
+    r"你想往哪个方向[^。！？\n!?]{0,80}|直接说哪里别扭[^。！？\n!?]{0,80}|"
+    r"如果你愿意[^。！？\n!?]{0,120}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}过来|"
+    r"你要是愿意[^。！？\n!?]{0,120}(?:甩|发|贴|丢|给)[^。！？\n!?]{0,80}|"
+    r"甩一件[^。！？\n!?]{0,80}(?:具体事|具体的事|事)[^。！？\n!?]{0,80}(?:过来)?|"
+    r"不甩也行[^。！？\n!?]{0,80}|"
+    r"一两句话[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
+    r"把(?:那件事|这件事|具体这件事)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
+    r"骂就完事|骂就行|直接骂|"
+    r"(?:下次|以后)?你(?:直接)?把(?:场景|上下文|问题|原文)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
+    r"(?:下次|以后)?(?:直接)?把(?:场景|上下文|问题|原文)[^。！？\n!?]{0,80}(?:甩|发|贴|丢|给)过来|"
+    r"你本来想让我(?:干嘛|做什么)|我重答一遍|只能瞎接|自然只能瞎接)",
+    re.IGNORECASE,
+)
 
 
 def strip_pushy_chat_followup(text: str, user_text: str) -> str:
@@ -433,6 +459,35 @@ def strip_plain_chat_question_tail(text: str, user_text: str) -> str:
     cleaned = _PLAIN_CHAT_QUESTION_TAIL_RE.sub("", text).rstrip()
     cleaned = re.sub(r"[，,：:]\s*$", "。", cleaned).rstrip()
     return cleaned or text
+
+
+def strip_feedback_user_blame(text: str, user_text: str) -> str:
+    """Remove blame-shifting paragraphs from reply-quality feedback."""
+    if not text.strip():
+        return text
+    try:
+        contract = infer_task_contract(user_text)
+    except Exception:
+        return text
+    capabilities = set(contract.capabilities)
+    if not {"reply_review", "agent_expectation_feedback"} & capabilities:
+        return text
+
+    parts = re.split(r"(\n\s*\n)", text)
+    kept: list[str] = []
+    removed = False
+    for part in parts:
+        if not part.strip():
+            kept.append(part)
+            continue
+        if _FEEDBACK_USER_BLAME_RE.search(part):
+            removed = True
+            continue
+        kept.append(part)
+    if not removed:
+        return text
+    cleaned = "".join(kept).strip()
+    return cleaned or "你说得对，这类回复就是没接住你的重点；问题在我这边，不该把它推回给你解释。"
 
 
 def strip_ungrounded_local_state_claims(text: str, user_text: str) -> str:

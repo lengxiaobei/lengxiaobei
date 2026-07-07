@@ -520,9 +520,25 @@ def test_reply_review_prompt_does_not_only_ask_for_material():
 
     assert "先承认" in prompt
     assert "方向性判断" in prompt
+    assert "普通投诉不要索要原文" in prompt
+    assert "只有用户明确要逐句判断" in prompt
     assert "不要只回" in prompt
     assert "哪句/贴出来" in prompt
     assert "不要反问收尾" in prompt
+    assert "你没说清楚" in prompt
+    assert "没看到原文所以猜不准" in prompt
+    assert "你期望什么样" in prompt
+    assert "下次把场景或上下文甩过来" in prompt
+    assert "得看到原文" in prompt
+    assert "一两句话甩过来" in prompt
+    assert "你想聊的到底是什么" in prompt
+    assert "你想往哪个方向调" in prompt
+    assert "直接说哪里别扭" in prompt
+    assert "甩一件具体事" in prompt
+    assert "把那件事甩过来" in prompt
+    assert "骂就完事了" in prompt
+    assert "责任推回用户" in prompt
+    assert "不要提系统提示" in prompt
     assert "## 当前阶段" not in prompt
 
 
@@ -968,6 +984,66 @@ def test_work_partner_pitch_tail_is_removed_for_plain_chat():
     assert "接话方式" in calibration_tail
     assert "你想要什么样的" not in calibration_tail
     assert "照着调" not in calibration_tail
+
+
+def test_reply_review_does_not_blame_user_for_bad_reply():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "\n\n".join([
+            "确实可能没对上。这种情况大概率是这么几个原因之一：",
+            "- **你没说我猜错了什么**——我只看到一句“不对”，不知道你真正想问的是啥，自然只能瞎接。",
+            "- **问题本身没说清楚**——背景、场景、想要的结果，缺一块我就会往最常见的意思去靠。",
+            "- **我自作多情了**——有时候你只是随口一句，我非给你整个分析框架，那肯定错位。",
+            "不过没看到你之前那些“不对”的回复原文，光凭这句评价，我猜不准具体错在哪一层。",
+            "你能说一句当时是什么场景、你期望的回复长什么样吗？说一下我就知道往哪调。",
+            "你说个具体场景，比如刚才那句话你本来想让我干嘛，我重答一遍。",
+            "下次你直接把场景或上下文甩过来，哪怕一两句话就行，我照着接。",
+            "如果是前一种，把那件事甩过来，我对着说，不空讲道理。",
+            "想真校准，还是得看到让你皱眉的那句原文，不然我现在也只能继续猜。一两句话甩过来就行，不急。",
+            "这次我换个思路：你想聊的到底是什么，直接说，不用铺垫背景，我试着接住。",
+            "如果你愿意，可以甩一件最近觉得“最不对”的具体事过来，我对着那条重新回一版。",
+            "你要是愿意甩一件最近具体聊岔的事，我直接看看错在哪；不甩也行，反正下次我少绕弯子。",
+            "你想往哪个方向调都行，不用给我原文，直接说哪里别扭。",
+            "下次不用给上下文也行，骂就完事了，我认。",
+        ]),
+        "回复全都驴唇不对马嘴",
+    )
+
+    assert "确实可能没对上" in reply
+    assert "我自作多情" in reply
+    assert "你没说" not in reply
+    assert "问题本身没说清楚" not in reply
+    assert "背景、场景" not in reply
+    assert "你说个具体场景" not in reply
+    assert "没看到你之前" not in reply
+    assert "光凭这句" not in reply
+    assert "你能说一句" not in reply
+    assert "你期望的回复" not in reply
+    assert "场景或上下文甩过来" not in reply
+    assert "得看到" not in reply
+    assert "一两句话甩过来" not in reply
+    assert "你想聊的到底是什么" not in reply
+    assert "你想往哪个方向" not in reply
+    assert "直接说哪里别扭" not in reply
+    assert "甩一件" not in reply
+    assert "把那件事甩过来" not in reply
+    assert "骂就完事" not in reply
+    assert "我重答一遍" not in reply
+
+    internal_misread = commander._sanitize_assistant_reply(
+        "\n\n".join([
+            "这看着像系统弹的提示，不是你本意要发的。",
+            "我这边没工具要调，刚才那段就是回应你那句“驴唇不对马嘴”的话，不是要启动什么流程。",
+            "要继续刚才的方向，还是",
+        ]),
+        "回复全都驴唇不对马嘴",
+    )
+
+    assert internal_misread == "你说得对，这类回复就是没接住你的重点；问题在我这边，不该把它推回给你解释。"
+    assert "系统弹" not in internal_misread
+    assert "工具要调" not in internal_misread
+    assert "要继续" not in internal_misread
 
 
 def test_ungrounded_local_state_claims_are_removed_for_plain_chat():

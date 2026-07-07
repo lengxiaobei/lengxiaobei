@@ -89,7 +89,7 @@ def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> st
         plan = public.get("plan") if isinstance(public.get("plan"), dict) else {}
         intent = str(plan.get("intent") or "")
         tool = str(plan.get("tool") or "")
-        tool_calls = public.get("tool_calls") or []
+        tool_calls = result.get("tool_calls") or []
         lines.extend([
             "",
             f"plan: {intent or 'unknown'}{f' -> {tool}' if tool else ''}",
