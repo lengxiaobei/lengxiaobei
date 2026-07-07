@@ -181,7 +181,7 @@ export function TaskResearchCard({ research }: { research: TaskResearch }) {
 
 export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const intent = message.plan?.intent;
-  if (intent !== "fast_research" && intent !== "browser_action") return null;
+  if (intent !== "browser_action") return null;
 
   const status = message.taskAssessment
     ? normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text)
@@ -279,6 +279,8 @@ export function TaskWorkCard({ work }: { work: TaskWork }) {
 }
 
 export function buildTaskWork(message: ChatMessage): TaskWork | null {
+  if (message.plan?.intent === "fast_research") return null;
+
   const runWork = buildTaskWorkFromRun(message);
   if (runWork) return runWork;
 

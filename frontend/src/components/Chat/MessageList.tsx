@@ -243,7 +243,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
               showPlanBadge={showPlanBadge}
               showTaskKindBadge={showTaskKindBadge}
               showMetaStats={showMetaStats}
-              suppressTaskStatus={hasUserFacingGeneralTaskReply}
+              suppressTaskStatus={hasUserFacingGeneralTaskReply || message.plan?.intent === "fast_research"}
             />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
               {copied ? <Check size={13} /> : <Copy size={13} />}
