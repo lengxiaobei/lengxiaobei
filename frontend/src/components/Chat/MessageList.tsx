@@ -21,11 +21,8 @@ import {
   buildSplitSmallPrompt,
   buildVerifyPrompt,
   compactUserActionText,
-  humanOutcomeReason,
   shouldShowTaskOutcomePanel,
   shouldShowTaskRunOutcomePanel,
-  taskOutcomeTitle,
-  taskOutcomeTone,
   taskStatusLabel,
 } from "./TaskOutcomePanel";
 import {
@@ -39,7 +36,7 @@ import {
   type TaskResearch,
   type TaskWork,
 } from "./TaskResultCards";
-import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { normalizeTaskStatus } from "./taskResultUtils";
 
 const COLLAPSE_THRESHOLD = 500;
 const PREVIEW_LENGTH = 300;
@@ -461,15 +458,6 @@ function buildCompactTaskReply(
       title: cards.research.headline,
       detail: cards.research.detail,
       tone: cards.research.verified ? "ok" : "warn",
-    };
-  }
-  if (message.taskAssessment && shouldShowTaskOutcomePanel(message.taskAssessment, message.text)) {
-    const status = normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text);
-    const failures = uniqueStrings(message.taskAssessment.evidence?.failures ?? []);
-    return {
-      title: taskOutcomeTitle(status),
-      detail: humanOutcomeReason(message.taskAssessment.reason, status, failures),
-      tone: taskOutcomeTone(status),
     };
   }
   return null;
