@@ -46,6 +46,9 @@ in the product tree.
 - Split deterministic bounded execution flow tests for direct shell, browser
   actions, progress events, project checks, and verify-previous-task checks into
   `backend/tests/test_bounded_execution_flow.py`.
+- Split MicroTask queue and tick-history table schema into
+  `backend/storage/microtask_store.py`. The internal DAO still lives in
+  `backend/autonomy/microtask.py`, but `SQLiteBackend` no longer owns that DDL.
 
 ## Current Size
 
@@ -116,9 +119,9 @@ Delete or isolate code that only exists as:
 
 4. `backend/memory/sqlite_backend.py`
 
-   Trace, session, failure-pattern, and profile storage have been split out.
-   Continue by moving MicroTask persistence and remaining memory-node facade
-   helpers into explicit storage slices while preserving the public facade.
+   Trace, session, failure-pattern, profile, and MicroTask schema storage have
+   been split out. Continue by moving the remaining memory-node facade helpers
+   into explicit storage slices while preserving the public facade.
 
 5. `backend/core/local_artifacts.py`
 
