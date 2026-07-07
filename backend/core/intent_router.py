@@ -107,6 +107,8 @@ def plan_text(
     norm, compact = normalize_text(text)
     _, context_compact = normalize_text(session_context)
     task_contract = infer_task_contract(text)
+    if "capability_boundary" in task_contract.capabilities:
+        return TaskPlan("chat", None, {}, "能力边界问题交给模型回答")
 
     foreground_chat_task = extract_foreground_chat_improvement_task(
         text,

@@ -417,7 +417,7 @@ def _task_failure(
         layer=layer,
         category=status_raw or run_status,
         summary=assessment_reason or "这轮没有形成可确认的结果。",
-        next_step="把目标拆成更小一步，重新执行并留下验证证据。",
+        next_step="把目标拆成更小一步，重新执行并留下验证记录。",
         evidence=[],
     )
 

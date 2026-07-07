@@ -252,7 +252,7 @@ def format_fast_news_reply(
         for item in portal_items[:2]:
             lines.append(f"- {short_news_title(item['title'], limit=32)}")
     lines.append("")
-    lines.append("来源和搜索词在下方证据里；要做正式判断时，再点开关键来源深挖。")
+    lines.append("来源我放在下方，方便你点开核对；正式判断前建议优先看原文日期。")
     return "\n".join(lines)
 
 

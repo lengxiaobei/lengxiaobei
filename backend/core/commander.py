@@ -4,9 +4,8 @@ Uses a single Hermes-style loop:
 
     message → intent routing → [static reply | multi-turn LLM loop] → memory → response
 
-Static intents (greeting, capability, etc.) get deterministic replies.
-Everything else enters a multi-turn loop where the LLM calls tools,
-sees results, and iterates until done.
+Natural-language turns enter the model or a bounded task executor.
+Only narrow system-control intents get deterministic replies.
 
 参考来源：
 - OpenClaw：Gateway 将多渠道消息交给 Commander，Commander 规划再交给 Dispatcher。
@@ -450,7 +449,7 @@ class Commander:
         self, plan: TaskPlan, text: str, recall: list[dict[str, Any]], session_context: str,
     ) -> tuple[str, dict[str, Any] | None]:
         """Handle deterministic intents and single-tool dispatch."""
-        reply = deterministic_replies.reply_for_intent(plan.intent, trace=self.trace)
+        reply = deterministic_replies.reply_for_intent(plan.intent)
         return reply, None
 
     # ------------------------------------------------------------------
@@ -1605,35 +1604,8 @@ class Commander:
     # Static replies
     # ------------------------------------------------------------------
 
-    def _greeting_reply(self) -> str:
-        return deterministic_replies.greeting_reply()
-
-    def _terminal_interaction_reply(self) -> str:
-        return deterministic_replies.terminal_interaction_reply()
-
     def _is_terminal_interaction_clarification(self, compact: str, context_compact: str) -> bool:
         return intent_router.is_terminal_interaction_clarification(compact, context_compact)
-
-    def _ui_optimization_reply(self) -> str:
-        return deterministic_replies.ui_optimization_reply()
-
-    def _reply_quality_feedback_reply(self) -> str:
-        return deterministic_replies.reply_quality_feedback_reply()
-
-    def _reference_gap_reply(self) -> str:
-        return deterministic_replies.reference_gap_reply()
-
-    def _capability_reply(self) -> str:
-        return deterministic_replies.capability_reply()
-
-    def _self_capability_reply(self) -> str:
-        return deterministic_replies.self_capability_reply()
-
-    def _self_activity_reply(self) -> str:
-        return deterministic_replies.self_activity_reply(self.trace)
-
-    def _model_info_reply(self) -> str:
-        return deterministic_replies.model_info_reply()
 
     def _gateway_restart_reply(self) -> str:
         return deterministic_replies.gateway_restart_reply()

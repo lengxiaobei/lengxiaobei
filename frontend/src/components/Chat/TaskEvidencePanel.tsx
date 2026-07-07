@@ -57,7 +57,7 @@ export function TaskEvidencePanel({
   }
 
   return (
-    <div className="task-evidence-panel" aria-label="任务证据">
+    <div className="task-evidence-panel" aria-label="任务记录">
       {primaryCount > 0 && (
         <div className="task-evidence-primary">
           {files.length > 0 && (

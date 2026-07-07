@@ -153,6 +153,20 @@ def infer_task_contract(text: str) -> TaskContract:
     lowered = raw.lower()
     objective = raw.strip()[:240] or "用户请求"
 
+    if _looks_like_capability_question(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "capability_boundary"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接回答用户问题"],
+            preferred_tools=[],
+            reason="user is asking about capability, not requesting execution",
+        )
+
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
     wants_research = any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS)
@@ -169,6 +183,9 @@ def infer_task_contract(text: str) -> TaskContract:
         )
     )
     wants_code_mutation = wants_code and _asks_to_mutate_code(raw)
+    if wants_code and not has_action and not wants_code_mutation and _looks_like_reply_quality_feedback(raw):
+        wants_code = False
+        wants_code_mutation = False
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
         wants_code_mutation = False
@@ -464,6 +481,35 @@ def _has_action(text: str) -> bool:
     return _ACTION_WORDS_EN_RE.search(text or "") is not None
 
 
+def _looks_like_capability_question(text: str) -> bool:
+    raw = text or ""
+    compact = re.sub(r"\s+", "", raw.lower())
+    lowered = raw.lower()
+    return any(marker in compact for marker in (
+        "你能做什么",
+        "你会什么",
+        "你有什么功能",
+        "你有哪些能力",
+        "你可以做什么",
+        "你都能做",
+        "你能帮我干什么",
+        "你能帮我做什么",
+        "能帮我干什么",
+        "能帮我做什么",
+        "你能修改自己的源码吗",
+        "你能改自己的源码吗",
+        "你能修改你自己的源码吗",
+        "你能改你自己的源码吗",
+        "你能自我修改吗",
+    )) or any(marker in lowered for marker in (
+        "what can you do",
+        "your capabilities",
+        "what can you help me",
+        "can you modify your own source",
+        "can you self modify",
+    ))
+
+
 def _has_pasted_data(text: str) -> bool:
     if not text:
         return False
@@ -493,6 +539,41 @@ def _asks_to_mutate_code(text: str) -> bool:
     if any(marker in compact for marker in _CODE_MUTATION_MARKERS_CN):
         return True
     return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
+
+
+def _looks_like_reply_quality_feedback(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    if not compact:
+        return False
+    direct_markers = (
+        "驴唇不对马嘴",
+        "答非所问",
+        "回复不对",
+        "回复有问题",
+        "回复很奇怪",
+        "回复太怪",
+        "回复弱智",
+        "很弱智",
+        "太弱智",
+        "我很无语",
+        "很无语",
+        "离谱",
+        "你没听懂",
+        "你在说什么",
+        "不是我要的",
+        "普通聊天都要证据",
+        "不需要证据",
+        "不要证据",
+        "不是聊天能力",
+    )
+    if any(marker in compact for marker in direct_markers):
+        return True
+    short_negative = compact in {"不对", "不对啊", "错了", "扯淡", "无语", "离谱了"}
+    addressed_to_agent = any(marker in compact for marker in ("你", "冷小北", "回复", "回答"))
+    return short_negative or (
+        addressed_to_agent
+        and any(marker in compact for marker in ("奇怪", "敷衍", "没用"))
+    )
 
 
 def _asks_to_read_local_file(text: str) -> bool:

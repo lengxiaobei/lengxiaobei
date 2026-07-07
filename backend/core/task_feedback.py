@@ -159,7 +159,7 @@ def compact_general_task_reply(
     evidence_lines = general_task_evidence_lines(evidence)
     if evidence_lines:
         lines.append("")
-        lines.append("证据：")
+        lines.append("处理记录：")
         lines.extend(evidence_lines)
 
     next_action = {

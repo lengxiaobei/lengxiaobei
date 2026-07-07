@@ -113,7 +113,7 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
       headline: isSplitSmall ? "拆小修复未闭环" : "代码改了，但还没闭环",
       detail: files.length
         ? `已看到 ${files.length} 个文件变化，还缺少足够验证。`
-        : "有执行痕迹，但没有足够证据证明代码已经改好。",
+        : "有执行记录，但还没有足够验证证明代码已经改好。",
       files,
       checks,
       failures,
@@ -144,7 +144,7 @@ export function TaskResearchCard({ research }: { research: TaskResearch }) {
         {research.verified && (
           <span className="task-delivery-pill">
             <ShieldCheck size={12} />
-            有证据
+            有来源
           </span>
         )}
       </div>
@@ -208,7 +208,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
     tone: "research",
     headline: "资料已查到",
     detail: sources.length
-      ? `已检查 ${sources.length} 个来源/入口，正文里是整理后的结果。`
+      ? `已看过 ${sources.length} 个来源/入口，正文里是整理后的结果。`
       : "已跑过搜索，正文里是这轮能整理出的结果。",
     target,
     sources: sources.length ? sources : webQueries,

@@ -2,6 +2,7 @@ import asyncio
 
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.llm.ollama import local_fallback
+from backend.core.task_contract import infer_task_contract
 
 
 class _Memory:
@@ -68,32 +69,22 @@ def test_local_fallback_is_human_facing():
     assert "Connection refused" not in reply
 
 
-def test_self_capability_reply_is_project_specific():
+def test_self_capability_question_stays_model_chat_not_static_task():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("你能修改自己的源码吗")
-    reply = commander._self_capability_reply()
 
-    assert plan.intent == "self_capability"
-    assert "长期记忆" in reply
-    assert "SKILL.md playbook" in reply
-    assert "任务、补丁、测试和验证闭环" in reply
-    assert "filesystem_write" in reply
-    assert "shell_exec" in reply
-    assert "静态的语言模型" not in reply
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
-def test_help_me_capability_question_is_deterministic_and_actionable():
+def test_help_me_capability_question_stays_model_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("你能帮我干什么？请给我能直接复制发送的例子。")
-    reply = commander._capability_reply()
 
-    assert plan.intent == "capability"
-    assert plan.intent in DETERMINISTIC_INTENTS
-    assert "直接复制" in reply
-    assert "跑 npm run check" in reply
-    assert "读取 package.json" in reply
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
 def test_ui_optimization_request_resolves_project_files():
@@ -108,20 +99,13 @@ def test_ui_optimization_request_resolves_project_files():
     assert "用户原话：我让你优化他" in plan.args["task"]
 
 
-def test_reference_gap_question_has_deterministic_answer():
+def test_reference_gap_question_stays_model_chat():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("参照 OpenClaw、Hermes、OpenHuman，还有哪些功能不具备")
-    reply = commander._reference_gap_reply()
 
-    assert plan.intent == "reference_gap"
-    assert "能力类型" in reply
-    assert "不是接入或遥控它们" in reply
-    assert "通道与工具方向还缺" in reply
-    assert "记忆连续性方向还缺" in reply
-    assert "自改进方向还缺" in reply
-    assert "旧的自动生成技能链路已经移除" in reply
-    assert "审核型 patch/write 工具" in reply
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
 def test_reference_agent_connect_does_not_route_to_external_control():
@@ -338,25 +322,24 @@ def test_plain_chat_enters_llm_loop():
     assert plan.intent not in DETERMINISTIC_INTENTS
 
 
-def test_ping_uses_deterministic_greeting_reply():
+def test_ping_stays_model_chat_not_static_reply():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
     plan = commander._plan("ping")
 
-    assert plan.intent == "greeting"
-    assert plan.intent in DETERMINISTIC_INTENTS
-    assert commander._greeting_reply().startswith("在，我是冷小北")
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
-def test_reply_quality_feedback_uses_grounded_work_partner_reply():
+def test_reply_quality_feedback_stays_plain_chat_without_static_template():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
-    plan = commander._plan("我很无语，你回复全都驴唇不对马嘴")
-    reply = commander._reply_quality_feedback_reply()
+    text = "我很无语，你回复全都驴唇不对马嘴"
+    plan = commander._plan(text)
+    contract = infer_task_contract(text)
 
-    assert plan.intent == "reply_quality_feedback"
-    assert plan.intent in DETERMINISTIC_INTENTS
-    assert "工作搭子" in reply
-    assert "来源" in reply
-    assert "先接住问题" in reply
+    assert plan.intent == "chat"
+    assert plan.intent not in DETERMINISTIC_INTENTS
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
 
 
 def test_terminal_interaction_clarification_uses_recent_context():
@@ -368,8 +351,7 @@ def test_terminal_interaction_clarification_uses_recent_context():
     )
 
     assert plan.intent == "terminal_interaction"
-    assert "交互式终端" in commander._terminal_interaction_reply()
-    assert "聊天 UI" in commander._terminal_interaction_reply()
+    assert plan.intent not in DETERMINISTIC_INTENTS
 
 
 def test_gateway_restart_request_is_deterministic():

@@ -58,7 +58,7 @@ export function TaskOutcomePanel({
             className="trace-link task-outcome-primary-action"
             onClick={onVerify}
             disabled={retryDisabled}
-            title="基于上一轮证据补一次真实检查"
+            title="基于上一轮记录补一次真实检查"
           >
             <ShieldCheck size={12} />
             补检查
@@ -213,7 +213,7 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   lines.push("要求：");
   lines.push("- 不要写长报告。");
   lines.push("- 只选一个最小动作执行。");
-  lines.push("- 必须留下执行证据：改了什么/查了什么/跑了什么。");
+  lines.push("- 必须留下执行记录：改了什么/查了什么/跑了什么。");
   lines.push("- 如果还是不能执行，直接说阻塞点。");
   return lines.join("\n");
 }

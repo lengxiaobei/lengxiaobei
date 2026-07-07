@@ -156,26 +156,36 @@ def test_autonomy_tick_intent_is_not_product_facing():
 # ── handle_message return includes reflection ──────────────────────
 
 def test_handle_message_returns_reflection_key():
-    cmd = _make_commander()
+    async def _mock_llm(prompt="", system="", history=None):
+        return "在。"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("你好"))
     assert "reflection" in result
 
 
 # ── handle_message integration: routing ────────────────────────────
 
-def test_handle_message_greeting_uses_deterministic():
-    cmd = _make_commander()
+def test_handle_message_greeting_enters_llm_loop():
+    async def _mock_llm(prompt="", system="", history=None):
+        return "在，我听着。"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("你好"))
-    assert result["plan"]["intent"] == "greeting"
-    assert result["iterations"] == 0
-    assert "冷小北" in result["text"]
+    assert result["plan"]["intent"] == "chat"
+    assert result["iterations"] >= 1
+    assert "我听着" in result["text"]
 
 
-def test_handle_message_ping_uses_deterministic():
-    cmd = _make_commander()
+def test_handle_message_ping_enters_llm_loop():
+    async def _mock_llm(prompt="", system="", history=None):
+        return "pong"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("ping"))
-    assert result["plan"]["intent"] == "greeting"
-    assert result["iterations"] == 0
+    assert result["plan"]["intent"] == "chat"
+    assert result["iterations"] >= 1
+    assert result["text"] == "pong"
 
 
 def test_handle_message_chat_enters_llm_loop():
@@ -193,21 +203,27 @@ def test_handle_message_chat_enters_llm_loop():
 
 
 def test_handle_message_greeting_does_not_surface_task_metadata():
-    cmd = _make_commander()
+    async def _mock_llm(prompt="", system="", history=None):
+        return "在。"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("你好"))
 
-    assert result["plan"]["intent"] == "greeting"
+    assert result["plan"]["intent"] == "chat"
     assert result["task_contract"] is None
     assert result["task_assessment"] is None
     assert result["task_run"] is None
 
 
 def test_handle_message_reply_quality_feedback_stays_plain():
-    cmd = _make_commander()
+    async def _mock_llm(prompt="", system="", history=None):
+        return "你说得对，这个回复是答偏了。"
+
+    cmd = _make_commander(llm_completer=_mock_llm)
     result = asyncio.run(cmd.handle_message("回复全都驴唇不对马嘴"))
 
-    assert result["plan"]["intent"] == "reply_quality_feedback"
-    assert "工作搭子" in result["text"]
+    assert result["plan"]["intent"] == "chat"
+    assert "答偏" in result["text"]
     assert result["task_contract"] is None
     assert result["task_assessment"] is None
     assert result["task_run"] is None

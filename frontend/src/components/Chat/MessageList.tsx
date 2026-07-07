@@ -130,7 +130,10 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const hasSpecificPlan = hasPlan && message.plan?.intent !== "agent_loop";
   const hasTaskContract = !!message.taskContract && message.taskContract.kind !== "chat" && !hasSpecificPlan && !hasTaskRun;
   const hasTaskAssessment = !!message.taskAssessment && !isPlainAnswerAssessment(message);
-  const showPlanBadge = hasPlan && !hasTaskRun && !isCompactTaskReply(message.plan?.intent);
+  const showPlanBadge = hasPlan
+    && !hasTaskRun
+    && !isCompactTaskReply(message.plan?.intent)
+    && !isStaticReplyIntent(message.plan?.intent);
   const showTaskKindBadge = hasTaskContract && !hasTaskAssessment;
   const showMetaStats = message.role === "assistant" && !hasTaskAssessment && !hasTaskRun && message.plan?.intent !== "chat";
   const collapseAllowed = !isCompactTaskReply(message.plan?.intent);
@@ -493,6 +496,10 @@ function isPlainAnswerAssessment(message: ChatMessage): boolean {
   if (!message.taskAssessment) return false;
   const status = normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text);
   return status === "answered";
+}
+
+function isStaticReplyIntent(intent?: string): boolean {
+  return intent === "gateway_restart";
 }
 
 function isCompactTaskReply(intent?: string): boolean {

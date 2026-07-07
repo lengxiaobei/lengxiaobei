@@ -15,7 +15,11 @@ import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
 from backend.core.commander import Commander
-from backend.core.fast_research import extract_feed_items, select_diverse_feed_items
+from backend.core.fast_research import (
+    extract_feed_items,
+    format_fast_news_reply,
+    select_diverse_feed_items,
+)
 from backend.core.stream_events import reset_event_sink, set_event_sink
 from backend.core.task_contract import assess_task_result, infer_task_contract
 
@@ -438,7 +442,7 @@ def _split_small_prompt() -> str:
 要求：
 - 不要写长报告。
 - 只选一个最小动作执行。
-- 必须留下工具证据：改了什么/查了什么/跑了什么。
+- 必须留下执行记录：改了什么/查了什么/跑了什么。
 - 如果还是不能执行，直接说阻塞点。"""
 
 
@@ -952,7 +956,7 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
     ]
     assert len(result["task_assessment"]["evidence"]["verification"]) == 2
     assert "2 项检查都通过了" in result["text"]
-    assert "实际命令在下方证据里" in result["text"]
+    assert "实际命令在下方检查记录里" in result["text"]
     assert "命令：" not in result["text"]
     assert "468 passed" in result["text"]
 
@@ -973,7 +977,7 @@ def test_project_check_surfaces_failed_test_command_as_evidence():
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["failures"] == ["shell_exec: failed"]
     assert "没通过" in result["text"]
-    assert "失败命令和原始输出在下方证据里" in result["text"]
+    assert "失败命令和原始输出在下方检查记录里" in result["text"]
     assert "1 failed" in result["text"]
 
 
@@ -1035,7 +1039,7 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
     assert result["iterations"] == 0
     assert result["task_assessment"]["status"] == "completed"
     assert "挑 5 条值得看的" in result["text"]
-    assert "来源和搜索词在下方证据里" in result["text"]
+    assert "来源我放在下方" in result["text"]
     assert any(title in result["text"] for title in (
         "Some of the nation's rich are letting AI teach their kids",
         "AI startup raises new funding",
@@ -1059,6 +1063,64 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
     assert "Fresh AI news summary" not in result["text"]
     assert "https://" not in result["text"]
     assert len(result["tool_calls"]) == 4
+
+
+def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
+    feed_items = [
+        {
+            "title": "OpenAI releases a new agent browser",
+            "url": "https://example.com/openai-agent",
+            "published": "2026-07-07",
+            "snippet": "OpenAI AI agent browser workflow for web tasks.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Anthropic updates Claude Code for enterprise teams",
+            "url": "https://example.com/claude-code",
+            "published": "2026-07-07",
+            "snippet": "Claude Code AI coding agent gets enterprise controls.",
+            "source": "The Verge",
+        },
+        {
+            "title": "Nvidia announces new AI infrastructure system",
+            "url": "https://example.com/nvidia-ai",
+            "published": "2026-07-07",
+            "snippet": "AI data center hardware and liquid-cooled infrastructure.",
+            "source": "AI News",
+        },
+    ]
+    search_items = [
+        {
+            "title": "每日AI资讯 - 猫目",
+            "url": "https://example.com/ai-daily",
+            "snippet": "AI news portal",
+        },
+        {
+            "title": "Google DeepMind ships new Gemini robotics model",
+            "url": "https://example.com/gemini-robotics",
+            "snippet": "Gemini AI robotics model update.",
+        },
+        {
+            "title": "Mistral launches enterprise AI agent platform",
+            "url": "https://example.com/mistral-agent",
+            "snippet": "Mistral AI agent platform for enterprise workflow.",
+        },
+    ]
+
+    reply = format_fast_news_reply(
+        "帮我查今天最新的 AI 资讯, 挑 5 条值得关注的, 用普通话讲清楚影响",
+        feed_items,
+        search_items,
+    )
+
+    assert "挑 5 条值得看的" in reply
+    assert "只筛到" not in reply
+    assert reply.count("影响：") == 5
+    assert "Google DeepMind ships new Gemini robotics model" in reply
+    assert "Mistral launches enterprise AI agent platform" in reply
+    assert "每日AI资讯 - 猫目" not in "\n".join(reply.splitlines()[0:14])
+    assert "来源我放在下方" in reply
+    assert "证据" not in reply
 
 
 def test_fast_research_keeps_later_sources_before_diversity_selection():
