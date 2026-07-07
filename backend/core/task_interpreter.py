@@ -170,6 +170,33 @@ class TaskSignals:
     wants_code_mutation: bool
 
 
+def _contract(
+    signals: TaskSignals,
+    *,
+    kind: str,
+    capabilities: list[str],
+    reason: str,
+    requires_tools: bool = False,
+    artifact_expected: bool = False,
+    verification_required: bool = False,
+    browser_expected: bool = False,
+    acceptance_checks: list[str] | None = None,
+    preferred_tools: list[str] | None = None,
+) -> TaskContract:
+    return TaskContract(
+        objective=signals.objective,
+        kind=kind,
+        capabilities=_dedupe(capabilities),
+        requires_tools=requires_tools,
+        artifact_expected=artifact_expected,
+        verification_required=verification_required,
+        browser_expected=browser_expected,
+        acceptance_checks=_dedupe(acceptance_checks or []),
+        preferred_tools=_dedupe(preferred_tools or []),
+        reason=reason,
+    )
+
+
 def _collect_task_signals(text: str) -> TaskSignals:
     raw = text or ""
     wants_delete_artifact = _has_any_marker(raw, _DELETE_ARTIFACT_MARKERS)
@@ -222,42 +249,29 @@ def infer_task_contract(text: str) -> TaskContract:
     raw = signals.raw
 
     if _looks_like_capability_question(raw):
-        return TaskContract(
-            objective=signals.objective,
+        return _contract(
+            signals,
             kind="chat",
             capabilities=["conversation", "capability_boundary"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
             acceptance_checks=["直接回答用户问题"],
-            preferred_tools=[],
             reason="user is asking about capability, not requesting execution",
         )
 
     if _looks_like_reference_agent_request(raw):
-        return TaskContract(
-            objective=signals.objective,
+        return _contract(
+            signals,
             kind="chat",
             capabilities=["conversation", "reference_agent_boundary"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
             acceptance_checks=["直接回答或说明边界，不默认控制外部 Agent"],
-            preferred_tools=[],
             reason="user is referencing another agent, not a bounded local task",
         )
 
     if _looks_like_git_status_or_commit_advice(raw):
-        return TaskContract(
-            objective=signals.objective,
+        return _contract(
+            signals,
             kind="local_work",
             capabilities=["git_status"],
             requires_tools=True,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
             acceptance_checks=["读取真实 git status/diff 后回答", "不自动提交未确认改动"],
             preferred_tools=["shell_readonly"],
             reason="user is asking for repository status or commit-scope advice",
@@ -274,16 +288,11 @@ def infer_task_contract(text: str) -> TaskContract:
         and not signals.wants_explicit_local_read
         and not _LOCAL_FILE_PATH_RE.search(raw)
     ):
-        return TaskContract(
-            objective=signals.objective,
+        return _contract(
+            signals,
             kind="chat",
             capabilities=["conversation"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
             acceptance_checks=["直接回应用户对助手回复、体验或工作方式的反馈"],
-            preferred_tools=[],
             reason="user is giving feedback about assistant behavior, not requesting execution",
         )
 
@@ -299,16 +308,11 @@ def infer_task_contract(text: str) -> TaskContract:
     # prevents "the user gave me the data, I still searched the repo"
     # loops.  Explicit edit/run/open requests below can still override.
     if signals.has_pasted_data and not _asks_to_mutate_or_open(raw):
-        return TaskContract(
-            objective=signals.objective,
+        return _contract(
+            signals,
             kind="analysis",
             capabilities=["analyze_provided_context"],
-            requires_tools=False,
-            artifact_expected=False,
-            verification_required=False,
-            browser_expected=False,
             acceptance_checks=["直接基于用户粘贴内容回答，不先调用工具"],
-            preferred_tools=[],
             reason="user supplied analyzable data in the message",
         )
 
@@ -413,18 +417,18 @@ def infer_task_contract(text: str) -> TaskContract:
         capabilities.append("conversation")
         checks.append("直接回答用户问题")
 
-    return TaskContract(
-        objective=signals.objective,
+    return _contract(
+        signals,
         kind=kind,
-        capabilities=_dedupe(capabilities),
+        capabilities=capabilities,
         requires_tools=requires_tools,
         artifact_expected=(
             signals.wants_artifact or signals.wants_code_mutation
         ) and not signals.wants_delete_artifact,
         verification_required=verification_required,
         browser_expected=signals.wants_browser,
-        acceptance_checks=_dedupe(checks),
-        preferred_tools=_dedupe(preferred_tools),
+        acceptance_checks=checks,
+        preferred_tools=preferred_tools,
         reason=reason,
     )
 

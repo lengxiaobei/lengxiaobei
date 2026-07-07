@@ -459,3 +459,10 @@ def test_task_interpreter_centralizes_marker_matching_helpers():
     assert "def _has_lowered_marker" in source
     assert source.count("any(marker in") <= 3
     assert source.count('re.sub(r"\\s+"') == 1
+
+
+def test_task_interpreter_centralizes_task_contract_construction():
+    source = _read("backend/core/task_interpreter.py")
+
+    assert "def _contract" in source
+    assert source.count("TaskContract(") == 1
