@@ -286,10 +286,6 @@ class Commander:
             "elapsed_ms": elapsed_ms,
             "run_id": run_id,
             "reflection": reflection,
-            # Names of SKILL.md playbooks injected into this turn's
-            # system prompt — surfaced so the trace + frontend can
-            # show which skill (if any) helped shape the answer.
-            "skill_hits": [s.name for s in self._matched_skills],
         }
 
     @staticmethod
