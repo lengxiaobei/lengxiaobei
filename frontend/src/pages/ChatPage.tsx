@@ -430,20 +430,11 @@ function StreamingDraft({ message, elapsed, onCancel }: { message: ChatMessage; 
   const taskProgress = streaming?.progress;
   const hasText = !!message.text;
   const showProgressStrip = Boolean(taskProgress) || hasCompletedSteps;
-  // Phase -> user label. Falls back to elapsed-time hints when the
-  // backend has not emitted a progress event yet.
+  // Falls back to elapsed-time hints when the backend has not emitted
+  // a product progress event yet.
   const phaseLabel = (() => {
     if (taskProgress?.label) return taskProgress.label;
-    if (streaming?.phase === "DIAGNOSE") return "正在理解上下文";
-    if (streaming?.phase === "PLAN") return "正在确认做法";
-    if (streaming?.phase === "EXECUTE") return "正在动手处理";
-    if (streaming?.phase === "VERIFY") return "正在检查结果";
-    if (streaming?.phase === "REFLECT") return "正在整理结果";
-    // A completed backend step is authoritative progress. The initial `start` event may
-    // remain in state until the next iteration event, so never let it make an
-    // actively working turn look stuck at "正在启动".
     if (hasCompletedSteps) return "正在继续处理";
-    if (streaming?.phase === "start") return "正在准备";
     if (elapsed < 3) return "正在处理";
     if (elapsed < 12) return "还在处理";
     return "内容比较多，可能要久一点";

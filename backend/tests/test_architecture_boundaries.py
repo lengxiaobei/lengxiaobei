@@ -302,10 +302,13 @@ def test_chat_streaming_surface_hides_tool_detail_panel():
 
 def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
     source = _read("backend/core/commander.py")
+    store = _read("frontend/src/stores/chatStore.ts")
+    page = _read("frontend/src/pages/ChatPage.tsx")
 
     forbidden = [
         'emit_stream_event("turn.contract"',
         'emit_stream_event("turn.assessment"',
+        'emit_stream_event("turn.iteration"',
         "stream_task_metadata",
         "_should_stream_task_metadata",
     ]
@@ -315,6 +318,11 @@ def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
 
     assert 'emit_stream_event("turn.task_run"' in source
     assert "_should_stream_task_progress" in source
+    assert "phase?: string" not in store
+    assert "iteration?: number" not in store
+    assert "p.phase" not in store
+    assert "p.round" not in store
+    assert "streaming?.phase" not in page
 
 
 def test_task_progress_events_do_not_expose_plan_intent():

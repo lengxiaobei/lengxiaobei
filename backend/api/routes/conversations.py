@@ -485,7 +485,6 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
     Emits progressive events while the agent loop runs:
 
       event: start    — turn begun, includes matched SKILL.md names
-      event: iter     — entering round N (every LLM call)
       event: tool     — one backend step completed; payload is redacted
       event: text     — final assistant text settled
       event: done     — full result mirrors the JSON POST endpoint

@@ -90,7 +90,6 @@ class _EventCommander:
         # synthesises one carrying the actual user text — that matches
         # what production does and keeps the test honest about routing.
         self.events = events or [
-            ("turn.iteration", {"round": 1, "phase": "DIAGNOSE"}),
             ("turn.tool", {"name": "web_fetch", "args_preview": "{'url':'x'}",
                             "ok": True, "elapsed_ms": 42.0, "result_preview": "ok"}),
             ("turn.text", {"text": "the answer", "iterations": 1}),
@@ -218,10 +217,11 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     raw = asyncio.run(_drain_stream(resp))
     events = _parse_sse_bytes(raw)
 
-    # Order: start, iteration, tool, text, done (or no tool/text, but done last)
+    # Order: start, tool, text, done (or no tool/text, but done last).
+    # LLM round/phase internals stay out of the public stream.
     names = [n for n, _ in events]
     assert names[0] == "start"
-    assert "iteration" in names
+    assert "iteration" not in names
     assert "tool" in names
     assert "text" in names
     assert names[-1] == "done"

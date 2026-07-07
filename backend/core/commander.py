@@ -442,10 +442,6 @@ class Commander:
 
         while state.round_num < self.config.max_tool_rounds:
             state.round_num += 1
-            emit_stream_event("turn.iteration", {
-                "round": state.round_num,
-                "phase": state.phase.value if state.phase else "",
-            })
 
             llm_round = await prepare_llm_round(
                 recall=recall,

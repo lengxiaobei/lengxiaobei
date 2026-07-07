@@ -78,6 +78,9 @@ in the product tree.
 - Removed plan intent from `turn.progress` payloads and frontend streaming
   state. Progress events now carry only stage, status, label, and user-facing
   detail.
+- Removed `turn.iteration` from the foreground SSE stream and dropped frontend
+  phase/round streaming state. The chat surface now uses product progress,
+  completed-step counts, and elapsed-time hints instead of LLM loop internals.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

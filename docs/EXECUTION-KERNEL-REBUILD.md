@@ -140,6 +140,7 @@ Responsibility:
 - stream tool completion only as a step count signal;
 - stream completed work through `TaskRun`, not raw contract or assessment
   payloads;
+- keep LLM round and phase events out of the product stream;
 - collect structured evidence while hiding raw implementation detail from the
   product UI.
 
@@ -187,6 +188,7 @@ Deprecated frontend dependencies:
 - raw `tool_calls` as the primary task display;
 - `task_contract` / `task_assessment` as product cards;
 - `turn.contract` / `turn.assessment` SSE events;
+- `turn.iteration`, LLM phase, or LLM round counters as product progress;
 - `plan.intent` as UI behavior;
 - skill hits, trace IDs, microtask IDs, reflection names, and other internal
   labels.

@@ -73,7 +73,6 @@ export type TaskRun = {
 
 /** Progressive state attached to a message while a turn is still streaming. */
 export type StreamingState = {
-  phase?: string;
   /** Coarse task progress emitted by bounded/direct task paths. */
   progress?: {
     stage?: string;
@@ -81,8 +80,6 @@ export type StreamingState = {
     label?: string;
     detail?: string;
   };
-  /** Latest round counter from `turn.iteration`. */
-  iteration?: number;
   /** Product-facing task result, emitted once the turn has a verified outcome. */
   taskRun?: TaskRun;
   /** Product-facing count of completed backend steps; raw tool details stay server-side. */
@@ -453,10 +450,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           client_id: userMsg.id,
         },
         {
-          start: (p) =>
+          start: () =>
             patchDraft((m) => ({
               ...m,
-              streaming: { ...(m.streaming || { completedSteps: 0 }), phase: "start" },
+              streaming: { ...(m.streaming || { completedSteps: 0 }) },
             })),
           progress: (p) =>
             patchDraft((m) => ({
@@ -469,15 +466,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
                   label: (p.label as string) || undefined,
                   detail: (p.detail as string) || undefined,
                 },
-              },
-            })),
-          iter: (p) =>
-            patchDraft((m) => ({
-              ...m,
-              streaming: {
-                ...(m.streaming || { completedSteps: 0 }),
-                phase: (p.phase as string) || m.streaming?.phase,
-                iteration: (p.round as number) ?? m.streaming?.iteration,
               },
             })),
           tool: () =>
@@ -513,7 +501,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...m,
               text: finalText,
               taskRun: hasTaskRun ? ((p.task_run as TaskRun | null | undefined) || undefined) : m.streaming?.taskRun ?? m.taskRun,
-              iterations: (p.iterations as number | undefined) ?? m.streaming?.iteration ?? m.iterations,
+              iterations: (p.iterations as number | undefined) ?? m.iterations,
               elapsedMs: (p.elapsed_ms as number | undefined) ?? m.elapsedMs,
               streaming: undefined,
             }));
