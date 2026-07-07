@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from backend.core.deterministic_replies import DETERMINISTIC_INTENTS
+from backend.core.deterministic_replies import DETERMINISTIC_INTENTS, reply_for_intent
 from backend.core.direct_turns import DIRECT_TURN_INTENTS, run_direct_turn
 from backend.core.code_tasks import (
     run_code_engineer_task,
@@ -46,19 +46,16 @@ async def run_bounded_plan(
     *,
     text: str,
     plan: TaskPlan,
-    recall: list[dict[str, Any]],
     session_context: str,
 ) -> BoundedExecutionResult | None:
     """Run a non-LLM-loop plan, or return ``None`` when the LLM loop should run."""
 
     if plan.intent in DETERMINISTIC_INTENTS:
-        reply, observation = await runner._deterministic_dispatch(  # noqa: SLF001
-            plan,
-            text,
-            recall,
-            session_context,
+        return BoundedExecutionResult(
+            reply=reply_for_intent(plan.intent),
+            tool_calls=[],
+            tool_observations=[],
         )
-        return BoundedExecutionResult(reply=reply, tool_calls=[], tool_observations=[], observation=observation)
 
     if plan.intent in DIRECT_TURN_INTENTS:
         direct = await run_direct_turn(

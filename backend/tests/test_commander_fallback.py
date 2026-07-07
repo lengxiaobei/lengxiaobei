@@ -1,8 +1,10 @@
 import asyncio
 
+from backend.core.bounded_execution import run_bounded_plan
 from backend.core.commander import Commander, DETERMINISTIC_INTENTS
 from backend.core.desktop_docs import run_desktop_doc_assessment
 from backend.core.direct_turns import format_direct_shell_reply, format_local_doc_reply
+from backend.core.intent_router import TaskPlan
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core.response_formatting import fallback_reply_from_conversation
 from backend.core.task_contract import infer_task_contract
@@ -426,6 +428,30 @@ def test_gateway_restart_request_is_deterministic():
     assert plan.tool is None
     assert "/Users/panhao/projects/lengxiaobei" in reply
     assert "/home/xpz" not in reply
+
+
+def test_bounded_deterministic_intent_does_not_call_commander_private_dispatch():
+    class RunnerWithoutDeterministicDispatch:
+        pass
+
+    plan = TaskPlan(
+        "gateway_restart",
+        None,
+        {},
+        "用户要求重启 lengxiaobei 后端网关",
+    )
+
+    result = asyncio.run(run_bounded_plan(
+        RunnerWithoutDeterministicDispatch(),
+        text="重启下网关",
+        plan=plan,
+        session_context="",
+    ))
+
+    assert result is not None
+    assert "Web 网关进程" in result.reply
+    assert result.tool_calls == []
+    assert result.tool_observations == []
 
 
 def test_tool_call_markup_is_not_exposed():

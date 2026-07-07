@@ -184,7 +184,6 @@ class Commander:
             self,
             text=text,
             plan=plan,
-            recall=recall,
             session_context=session_context,
         )
         if bounded is not None:
@@ -316,13 +315,6 @@ class Commander:
         if contract.kind == "chat" and status == "answered":
             return False
         return True
-
-    async def _deterministic_dispatch(
-        self, plan: TaskPlan, text: str, recall: list[dict[str, Any]], session_context: str,
-    ) -> tuple[str, dict[str, Any] | None]:
-        """Handle deterministic intents and single-tool dispatch."""
-        reply = deterministic_replies.reply_for_intent(plan.intent)
-        return reply, None
 
     # ------------------------------------------------------------------
     # Multi-turn execution loop
