@@ -144,21 +144,25 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
   const taskWork = message.role === "assistant" && !delivery && !codeChange && !research
     ? buildTaskWork(message)
     : null;
+  const hasUserFacingGeneralTaskReply = isUserFacingGeneralTaskReply(message);
   const compactReply = message.role === "assistant" && !plainAnswerRun
     ? buildCompactTaskReply(message, { delivery, codeChange, research, taskWork })
     : null;
   const showEvidencePanel =
     message.role === "assistant"
+    && !hasUserFacingGeneralTaskReply
     && !hasTaskRun
     && shouldShowEvidencePanel(message.taskAssessment)
     && (!delivery || taskAssessmentHasFailures(message.taskAssessment));
   const hideTextBehindDeliveryCard = message.role === "assistant" && Boolean(delivery);
   const showOutcomePanel =
     message.role === "assistant"
+    && !hasUserFacingGeneralTaskReply
     && hasTaskAssessment
     && shouldShowTaskOutcomePanel(message.taskAssessment!, message.text);
   const showRawToolDetails =
     message.role === "assistant"
+    && !hasUserFacingGeneralTaskReply
     && hasToolCalls
     && !hasTaskRun
     && (!hasTaskAssessment || showOutcomePanel);
@@ -239,6 +243,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
               showPlanBadge={showPlanBadge}
               showTaskKindBadge={showTaskKindBadge}
               showMetaStats={showMetaStats}
+              suppressTaskStatus={hasUserFacingGeneralTaskReply}
             />
             <button className="copy-btn" onClick={copyText} title="复制" aria-label="复制消息">
               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -384,7 +389,7 @@ function MessageBubble({ message, canRegenerate, canEdit }: { message: ChatMessa
       )}
       {codeChange && <TaskCodeChangeCard change={codeChange} />}
       {research && <TaskResearchCard research={research} />}
-      {taskWork && <TaskWorkCard work={taskWork} />}
+      {taskWork && !hasUserFacingGeneralTaskReply && <TaskWorkCard work={taskWork} />}
 
       {showOutcomePanel && (
         <TaskOutcomePanel
@@ -492,6 +497,18 @@ function isPlainAnswerAssessment(message: ChatMessage): boolean {
   if (!message.taskAssessment) return false;
   const status = normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text);
   return status === "answered";
+}
+
+function isUserFacingGeneralTaskReply(message: ChatMessage): boolean {
+  if (message.role !== "assistant" || message.plan?.intent !== "general_task") return false;
+  const status = normalizeTaskStatus(message.taskAssessment?.status || "unknown", message.text);
+  if (["blocked", "failed", "incomplete", "stalled"].includes(status)) return false;
+  const text = message.text.trim();
+  if (!text) return false;
+  const compact = text.replace(/\s+/g, "");
+  if (compact.startsWith("这轮只留下了处理记录")) return false;
+  if (compact.startsWith("已执行，待检查") && !/[`/][^`，。；\s]+/.test(text)) return false;
+  return true;
 }
 
 function isStaticReplyIntent(intent?: string): boolean {

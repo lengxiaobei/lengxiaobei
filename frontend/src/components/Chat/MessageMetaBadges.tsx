@@ -9,18 +9,21 @@ export function AssistantMetaBadges({
   showPlanBadge,
   showTaskKindBadge,
   showMetaStats,
+  suppressTaskStatus = false,
 }: {
   message: ChatMessage;
   showPlanBadge: boolean;
   showTaskKindBadge: boolean;
   showMetaStats: boolean;
+  suppressTaskStatus?: boolean;
 }) {
   const hasToolCalls = (message.toolCalls?.length ?? 0) > 0;
   const taskStatus = message.taskAssessment
     ? normalizeTaskStatus(message.taskAssessment.status || "unknown", message.text)
     : "";
   const showTaskStatus = Boolean(
-    message.taskAssessment
+    !suppressTaskStatus
+      && message.taskAssessment
       && taskStatus !== "answered"
       && message.taskContract?.kind !== "chat",
   );
