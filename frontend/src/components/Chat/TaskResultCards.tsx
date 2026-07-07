@@ -314,7 +314,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
       : status === "blocked" || status === "stalled" || status === "failed" ? "error"
       : "warn";
   const objective = run.objective || "这轮任务";
-  const headline = taskRunHeadline(run.kind, tone);
+  const headline = run.presentation?.headline || taskRunHeadline(run.kind, tone);
   const summary = run.verification?.status === "not_required"
     ? ""
     : (run.verification?.summary || run.failure?.summary || "");
@@ -326,7 +326,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     checks.length ? `检查 ${checks.length} 项` : "",
     actionLabels.length && !summary ? actionLabels.slice(0, 2).join("，") : "",
   ].filter(Boolean);
-  const detail = [
+  const detail = run.presentation?.detail || [
     objective,
     summary,
     detailParts.join(" · "),

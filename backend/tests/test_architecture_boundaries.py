@@ -20,6 +20,10 @@ def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
         "现在想从哪",
         "下一步你直接说",
         "手头没有具体场景",
+        "具体是哪一类错",
+        "是哪种错位",
+        "是不是哪种情况",
+        "最后一句必须是陈述句",
     ]
 
     for marker in forbidden:
@@ -75,3 +79,23 @@ def test_pasted_context_analysis_stays_out_of_deterministic_routes():
 
     for marker in forbidden:
         assert marker not in sources
+
+
+def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
+    frontend_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "frontend/src").rglob("*")
+        if path.suffix in {".ts", ".tsx"}
+    )
+
+    forbidden = [
+        "task_contract",
+        "taskContract",
+        "task_assessment",
+        "taskAssessment",
+        "tool_calls",
+        "toolCalls",
+    ]
+
+    for marker in forbidden:
+        assert marker not in frontend_sources
