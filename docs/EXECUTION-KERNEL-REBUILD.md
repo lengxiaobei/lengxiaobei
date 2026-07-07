@@ -50,7 +50,9 @@ of the product path.
 - `backend/core/bounded_execution.py` runs bounded deterministic executors.
 - `backend/core/direct_turns.py` handles direct local document/file/shell/browser
   paths.
-- `backend/core/task_contract.py` infers and assesses task obligations.
+- `backend/core/task_contract.py` infers task obligations from the user request.
+- `backend/core/task_assessment.py` collects tool evidence and assesses whether
+  the requested work was completed, blocked, incomplete, or unverified.
 - `backend/core/task_run.py` stores user-facing task-run structure.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
 - `backend/core/response_formatting.py` strips internal markup/scaffolding and
@@ -269,6 +271,8 @@ Refactor:
   phrase-specific reply-quality filters.
 - `task_contract.py`: shrink from phrase accumulation into capability-family
   classification plus regression fixtures.
+- `task_assessment.py`: keep result evidence collection and completion
+  assessment here; do not merge it back into contract inference.
 - `chatStore.ts` and chat components: render from `TaskRun` first; keep legacy
   task assessment only as temporary history compatibility.
 - `sqlite_backend.py`: keep as a compatibility facade; new storage tables belong
@@ -291,11 +295,11 @@ Delete or hide:
 
 Measured on 2026-07-08, excluding `.venv`, `node_modules`, and build output:
 
-- backend production code: about 24.8k lines;
+- backend production code: about 24.9k lines;
 - backend tests: about 15.1k lines;
 - frontend source: about 8.4k lines;
-- docs and scripts: about 0.7k lines;
-- total project source surface: about 49.2k lines.
+- docs and scripts: about 0.9k lines;
+- total project source surface: about 49.4k lines.
 
 This is still too large for the current product value.  The reduction target is
 not a vanity line-count target; it is to make the execution kernel small enough
@@ -305,7 +309,8 @@ that failures have one obvious owner.
 | --- | --- | --- | --- | --- |
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
 | `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
-| `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation | refactor | capability families, not wording branches |
+| `backend/core/task_contract.py` | objective/capability inference | phrase and example accumulation; result assessment split out | refactor | capability families, not wording branches |
+| `backend/core/task_assessment.py` | tool-evidence completion assessment | new owner for files/commands/browser/artifact/verification evidence | keep guarded | no contract inference or static intent markers |
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
 | `backend/core/task_run.py` | product execution contract | correct boundary but not universal yet | keep and expand usage | every real-work path emits complete public fields |
 | `backend/core/bounded_execution.py` | deterministic executor | useful kernel piece | keep | all actions report evidence and verification |
@@ -451,6 +456,10 @@ The project is still too large. Biggest pressure points:
 
 - `backend/tests/test_task_contract.py` is now much smaller, but it should stay
   limited to task-contract inference and must not become a new catch-all file.
+- `backend/core/task_contract.py` is smaller after moving result assessment to
+  `backend/core/task_assessment.py`, but it still contains too many wording
+  markers; the next cut should be interpreter capability-family ownership, not
+  another reply patch.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.

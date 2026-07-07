@@ -114,17 +114,21 @@ in the product tree.
 - Split recent artifact follow-up actions into
   `backend/core/local_artifact_actions.py`: open existing artifact, install a
   launcher for it, remove it, and compute deletion targets.
+- Split task-result evidence collection and completion assessment into
+  `backend/core/task_assessment.py`. `backend/core/task_contract.py` now owns
+  task-contract inference and prompt-facing contract formatting only; result
+  verification has its own source owner and architecture-boundary guard.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 49.3k lines.
+- Total tracked source/docs/scripts: about 49.4k lines.
 - Production backend code: about 24.9k lines.
 - `backend/tests`: about 15.1k lines.
 - `frontend/src`: about 8.4k lines.
-- `docs` and `scripts`: about 0.7k lines after keeping only current boundary
+- `docs` and `scripts`: about 0.9k lines after keeping only current boundary
   docs.
 
 Largest current files:
@@ -135,7 +139,9 @@ Largest current files:
 - `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting
   memory-node storage and deleting the obsolete flat-memory adapter.
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
-- `backend/core/task_contract.py`: about 1.0k lines.
+- `backend/core/task_contract.py`: about 0.65k lines after moving result
+  assessment out.
+- `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
 - `backend/tests/test_commander_fallback.py`: about 1.0k lines after deleting
@@ -196,7 +202,9 @@ Delete or isolate code that only exists as:
    reply as a new phrase rule. The ordinary-chat tail sanitizer has been
    removed; keep small deterministic gates only when they protect a real tool
    boundary. Otherwise move examples into interpreter regression fixtures and
-   fix the objective/planner boundary.
+   fix the objective/planner boundary. Result assessment now belongs to
+   `backend/core/task_assessment.py`; do not put evidence parsing or completion
+   status logic back into `task_contract.py`.
 
 5. `frontend/src/components/Chat/TaskResultCards.tsx`
 

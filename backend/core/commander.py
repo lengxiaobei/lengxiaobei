@@ -50,11 +50,8 @@ from backend.core import response_formatting as reply_formatter
 from backend.core.static_intents import STATIC_INTENT_TABLE, is_gateway_restart_request
 from backend.core.deterministic_replies import DETERMINISTIC_INTENTS
 from backend.core.stream_events import emit_stream_event
-from backend.core.task_contract import (
-    TaskContract,
-    assess_task_result,
-    infer_task_contract,
-)
+from backend.core.task_assessment import assess_task_result
+from backend.core.task_contract import TaskContract, infer_task_contract
 from backend.core.task_run import task_run_from_assessment
 from backend.core.tool_guardrails import (
     ToolCallGuardrailConfig,

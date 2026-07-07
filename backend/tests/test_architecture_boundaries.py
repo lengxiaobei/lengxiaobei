@@ -356,3 +356,36 @@ def test_local_artifact_actions_do_not_own_templates():
 
     for marker in forbidden:
         assert marker not in source
+
+
+def test_task_contract_does_not_own_result_assessment():
+    source = _read("backend/core/task_contract.py")
+
+    forbidden = [
+        "class TaskEvidence",
+        "class TaskAssessment",
+        "def assess_task_result",
+        "def collect_task_evidence",
+        "_VERIFY_COMMAND_HINT_RE",
+        "def _extract_code_engineer_files",
+        "def _reply_indicates_blocked",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
+def test_task_assessment_does_not_own_contract_inference():
+    source = _read("backend/core/task_assessment.py")
+
+    forbidden = [
+        "def infer_task_contract",
+        "_ACTION_WORDS_CN",
+        "_ARTIFACT_MARKERS",
+        "_BROWSER_MARKERS",
+        "_asks_to_mutate_code",
+        "_looks_like_capability_question",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
