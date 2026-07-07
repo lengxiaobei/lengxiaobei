@@ -209,13 +209,14 @@ def format_fast_news_reply(
     items: list[dict[str, str]],
     search_items: list[dict[str, str]] | None = None,
 ) -> str:
-    selected_items = select_diverse_feed_items(items, limit=5, per_source=2)
+    ranked_items = rank_ai_news_items(items)
+    selected_items = select_diverse_feed_items(ranked_items, limit=5, per_source=2)
     selected_keys = {
         item.get("url") or item.get("title") or str(index)
         for index, item in enumerate(selected_items)
     }
     if len(selected_items) < 5:
-        for item in items:
+        for item in ranked_items:
             if not is_ai_relevant_news_item(item):
                 continue
             key = item.get("url") or item.get("title") or ""
@@ -292,23 +293,30 @@ def short_news_title(value: str, limit: int = 68) -> str:
 
 
 def news_impact_line(item: dict[str, str]) -> str:
-    title = str(item.get("title") or "")
-    snippet = str(item.get("snippet") or "")
-    lowered = f"{title} {snippet}".lower()
-    if any(key in lowered for key in ("privacy", "data", "opt out", "google search", "training its ai")):
+    topic = ai_news_topic(item)
+    if topic == "security":
+        return "AI 正在降低攻击和防守两边的门槛，企业需要关注真实自动化程度和安全验证。"
+    if topic == "privacy":
         return "这类变化会影响普通用户的数据默认设置，也提醒产品要把隐私开关讲明白。"
-    if any(key in lowered for key in ("layoff", "employees", "workforce", "job", "jobs")) or "裁员" in title:
+    if topic == "workforce":
         return "AI 投入正在和组织降本绑在一起，短期会影响岗位和企业采购节奏。"
-    if any(key in lowered for key in ("startup", "funding", "unicorn", "accelerator", "station f", "launchpad")):
+    if topic == "funding":
         return "资本和孵化器还在押注 AI 应用层，适合观察创业方向和可复制场景。"
-    if any(key in lowered for key in ("teach", "school", "student", "kids", "education", "teacher", "classroom")):
+    if topic == "education":
         return "AI 教育产品正在进入更低门槛的学习场景，但体验和可信度需要重点验证。"
-    if any(key in lowered for key in ("chip", "nvidia", "samsung", "data centre", "data center", "infrastructure", "hardware", "liquid-cooled")):
+    if topic == "infrastructure":
         return "算力和硬件供给继续变成核心变量，会直接影响模型成本和本地部署能力。"
-    if any(key in lowered for key in ("copyright", "lawsuit", "legal", "hollywood", "midjourney", "studio")):
+    if topic == "legal":
         return "生成式内容的版权和合规边界还在重画，做内容产品时要提前留出风控空间。"
-    if any(key in lowered for key in ("agent", "browser", "search", "assistant", "pocket", "game")):
+    if topic == "agent":
         return "AI 正在从聊天框往浏览器、代理和可执行应用迁移，入口之争会更激烈。"
+    if topic == "model":
+        return "模型和产品能力继续往具体工作流落地，会影响开发、办公和内容生产的工具选择。"
+    if topic == "market":
+        return "市场正在围绕 AI 供应链重新定价，适合观察算力、芯片和云厂商的长期博弈。"
+    if topic == "content":
+        return "这类更像内容和品牌实验，重点不是技术突破，而是大众对 AI 叙事的接受度。"
+    snippet = str(item.get("snippet") or "")
     clean = clean_news_snippet(snippet)
     if clean:
         return "这条说明 AI 影响还在向具体行业扩散，值得继续跟踪它是否会变成可落地产品。"
@@ -316,7 +324,6 @@ def news_impact_line(item: dict[str, str]) -> str:
 
 
 _AI_RELEVANCE_PATTERNS = (
-    " ai ",
     "artificial intelligence",
     "generative",
     "openai",
@@ -352,11 +359,93 @@ _AI_RELEVANCE_PATTERNS = (
 
 def is_ai_relevant_news_item(item: dict[str, str]) -> bool:
     """Return true when an item is specifically about AI, not generic tech."""
+    text = _news_item_text(item)
+    return bool(re.search(r"\bai(?:[-\s]|$)", text)) or any(
+        pattern in text for pattern in _AI_RELEVANCE_PATTERNS
+    )
+
+
+def rank_ai_news_items(items: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Rank AI news by direct relevance before applying source diversity."""
+    return sorted(
+        (item for item in items if is_ai_relevant_news_item(item)),
+        key=lambda item: -ai_news_item_score(item),
+    )
+
+
+def ai_news_item_score(item: dict[str, str]) -> int:
+    """Score whether a candidate is worth surfacing in a five-item brief."""
+    if not is_ai_relevant_news_item(item):
+        return 0
+    text = _news_item_text(item)
+    title = str(item.get("title") or "").lower()
+    topic = ai_news_topic(item)
+    score = 20 + {
+        "model": 35,
+        "agent": 34,
+        "security": 32,
+        "privacy": 30,
+        "legal": 29,
+        "infrastructure": 28,
+        "funding": 26,
+        "education": 24,
+        "workforce": 18,
+        "market": 12,
+        "content": 8,
+    }.get(topic, 10)
+    if any(key in title for key in (
+        "openai", "anthropic", "claude", "chatgpt", "gemini", "deepmind",
+        "mistral", "deepseek", "qwen", "perplexity", "nvidia",
+    )):
+        score += 10
+    if any(key in text for key in ("launch", "release", "ship", "update", "announces", "unveils")):
+        score += 6
+    if topic in {"content", "market"}:
+        score -= 12
+    if any(key in text for key in ("commercial", "advert", "ad campaign", "imagines", "trailer")):
+        score -= 12
+    return score
+
+
+def ai_news_topic(item: dict[str, str]) -> str:
+    """Classify the story so the impact line does not drift off-topic."""
+    text = _news_item_text(item)
+    if any(key in text for key in ("ransomware", "malware", "cyber", "security", "hack", "attack", "phishing")):
+        return "security"
+    if any(key in text for key in ("privacy", "opt out", "google search", "training its ai", "user data")):
+        return "privacy"
+    if any(key in text for key in ("copyright", "lawsuit", "legal", "hollywood", "studio")):
+        return "legal"
+    if any(key in text for key in ("agent", "browser", "assistant", "copilot", "workflow", "claude code")):
+        return "agent"
+    if any(key in text for key in (
+        "openai", "chatgpt", "anthropic", "claude", "gemini", "deepmind",
+        "mistral", "deepseek", "qwen", "perplexity", "model", "llm",
+    )):
+        return "model"
+    if any(key in text for key in (
+        "chip", "nvidia", "samsung", "sk hynix", "memory maker",
+        "data centre", "data center", "infrastructure", "hardware",
+        "liquid-cooled",
+    )):
+        return "infrastructure"
+    if any(key in text for key in ("startup", "funding", "unicorn", "accelerator", "station f", "launchpad", "raises")):
+        return "funding"
+    if any(key in text for key in ("teach", "school", "student", "kids", "education", "teacher", "classroom")):
+        return "education"
+    if any(key in text for key in ("layoff", "employees", "workforce", "job", "jobs")):
+        return "workforce"
+    if any(key in text for key in ("investors", "shares", "stock", "market", "etf")):
+        return "market"
+    if any(key in text for key in ("commercial", "advert", "ad campaign", "imagines", "trailer")):
+        return "content"
+    return "general"
+
+
+def _news_item_text(item: dict[str, str]) -> str:
     title = str(item.get("title") or "")
     snippet = str(item.get("snippet") or "")
-    url = str(item.get("url") or "")
-    text = f" {title} {snippet} {url} ".lower()
-    return any(pattern in text for pattern in _AI_RELEVANCE_PATTERNS)
+    return f" {title} {snippet} ".lower()
 
 
 def is_news_portal_entry(item: dict[str, str]) -> bool:
