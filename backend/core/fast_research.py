@@ -252,7 +252,7 @@ def format_fast_news_reply(
         for item in portal_items[:2]:
             lines.append(f"- {short_news_title(item['title'], limit=32)}")
     lines.append("")
-    lines.append("我先按影响排了优先级；要深挖哪条，可以再展开原文日期和细节。")
+    lines.append("我先按影响排了优先级；要深挖哪条，可以再看对应来源和发布时间。")
     return "\n".join(lines)
 
 
@@ -298,8 +298,8 @@ def news_impact_line(item: dict[str, str]) -> str:
         return "AI 正在从聊天框往浏览器、代理和可执行应用迁移，入口之争会更激烈。"
     clean = clean_news_snippet(snippet)
     if clean:
-        return short_news_title(clean, limit=88)
-    return "这条可以作为趋势信号，后续需要点开原文确认细节再做判断。"
+        return "这条说明 AI 影响还在向具体行业扩散，值得继续跟踪它是否会变成可落地产品。"
+    return "这条可以作为趋势信号，后续需要点开来源确认细节再做判断。"
 
 
 _AI_RELEVANCE_PATTERNS = (

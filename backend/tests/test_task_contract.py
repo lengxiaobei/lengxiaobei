@@ -18,6 +18,7 @@ from backend.core.commander import Commander
 from backend.core.fast_research import (
     extract_feed_items,
     format_fast_news_reply,
+    news_impact_line,
     select_diverse_feed_items,
 )
 from backend.core.stream_events import reset_event_sink, set_event_sink
@@ -1117,6 +1118,7 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
     assert result["task_assessment"]["status"] == "completed"
     assert "挑 5 条值得关注的" in result["text"]
     assert "先按影响排了优先级" in result["text"]
+    assert "原文" not in result["text"]
     assert "来源我放在下方" not in result["text"]
     assert "下方证据" not in result["text"]
     assert any(title in result["text"] for title in (
@@ -1199,8 +1201,61 @@ def test_fast_news_reply_backfills_to_five_with_concrete_search_results():
     assert "Mistral launches enterprise AI agent platform" in reply
     assert "每日AI资讯 - 猫目" not in "\n".join(reply.splitlines()[0:14])
     assert "先按影响排了优先级" in reply
+    assert "原文" not in reply
     assert "来源我放在下方" not in reply
     assert "证据" not in reply
+
+
+def test_fast_news_generic_impact_is_chinese_judgment_not_raw_snippet():
+    reply = format_fast_news_reply(
+        "帮我查今天最新的 AI 资讯",
+        [
+            {
+                "title": "Infuriating Google commercial imagines AI in history",
+                "url": "https://example.com/google-ai-ad",
+                "published": "2026-07-07",
+                "snippet": '"Group project, but make it 1776." That is how a new commercial opens.',
+                "source": "The Verge",
+            },
+            {
+                "title": "AI startup raises new funding",
+                "url": "https://example.com/funding",
+                "published": "2026-07-07",
+                "snippet": "AI startup funding round.",
+                "source": "TechCrunch",
+            },
+        ],
+        [],
+    )
+
+    assert '"Group project' not in reply
+    assert "大厂正在把 AI 功能塞进主流产品" in reply
+    assert "原文" not in reply
+
+
+def test_fast_news_generic_impact_hides_raw_snippet():
+    impact = news_impact_line({
+        "title": "Infuriating Google commercial imagines AI in history",
+        "snippet": '"Group project, but make it 1776." That is how a new commercial opens.',
+    })
+
+    assert '"Group project' not in impact
+    assert "大厂正在把 AI 功能塞进主流产品" in impact
+
+
+def test_fast_news_impact_handles_security_regulation_and_drug_discovery():
+    assert "监管" in news_impact_line({
+        "title": "China’s AI companion rules: what Beijing is really going after",
+        "snippet": "New rules for AI companion apps.",
+    })
+    assert "AI 制药" in news_impact_line({
+        "title": "Takeda signs $600M AI drug discovery deal with Insilico",
+        "snippet": "Pharma company uses AI drug discovery.",
+    })
+    assert "安全风险" in news_impact_line({
+        "title": "The ‘first’ AI-run ransomware attack still needed a human",
+        "snippet": "Ransomware attack used AI but still needed a human operator.",
+    })
 
 
 def test_fast_research_keeps_later_sources_before_diversity_selection():
