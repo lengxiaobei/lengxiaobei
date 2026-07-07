@@ -1,4 +1,4 @@
-import { Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
+import { Archive, ArchiveRestore, Bot, BrainCircuit, CheckCircle2, ChevronDown, ChevronUp, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, StopCircle, Terminal, Trash2, Wrench, XCircle, BookOpen, ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortPath, toolLabel } from "../components/Chat/evidenceLabels";
@@ -12,7 +12,8 @@ export function ChatPage() {
   const {
     messages, sending, send, clear, cancel,
     sessions, activeSessionId, sessionsLoading,
-    loadSessions, switchSession, createNewSession, deleteSession, renameSession,
+    loadSessions, switchSession, createNewSession, archiveSession, restoreSession, deleteSession, renameSession,
+    showArchived, setShowArchived,
     busyInputMode, setBusyInputMode,
   } = useChatStore();
   const { status, wsConnected, apiBase, refreshStatus } = useSystemStore();
@@ -311,8 +312,12 @@ export function ChatPage() {
           activeId={activeSessionId}
           loading={sessionsLoading}
           sending={sending}
+          showArchived={showArchived}
           onPick={switchSession}
           onCreate={createNewSession}
+          onToggleArchived={setShowArchived}
+          onArchive={archiveSession}
+          onRestore={restoreSession}
           onDelete={async (id) => {
             if (!confirm("删除这个会话？删除后无法恢复。")) return;
             await deleteSession(id);
@@ -676,8 +681,12 @@ function SessionPanel({
   activeId,
   loading,
   sending,
+  showArchived,
   onPick,
   onCreate,
+  onToggleArchived,
+  onArchive,
+  onRestore,
   onDelete,
   onRename,
 }: {
@@ -685,8 +694,12 @@ function SessionPanel({
   activeId: string | null;
   loading: boolean;
   sending: boolean;
+  showArchived: boolean;
   onPick: (id: string) => void | Promise<void>;
   onCreate: () => void | Promise<void>;
+  onToggleArchived: (show: boolean) => void;
+  onArchive: (id: string) => void | Promise<void>;
+  onRestore: (id: string) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
 }) {
@@ -708,10 +721,26 @@ function SessionPanel({
           <Plus size={14} />
         </button>
       </div>
+      <div className="session-panel-tabs" role="group" aria-label="会话筛选">
+        <button
+          type="button"
+          className={!showArchived ? "active" : ""}
+          onClick={() => onToggleArchived(false)}
+        >
+          当前
+        </button>
+        <button
+          type="button"
+          className={showArchived ? "active" : ""}
+          onClick={() => onToggleArchived(true)}
+        >
+          归档
+        </button>
+      </div>
       <div className="session-list">
         {loading && <div className="session-empty">加载中…</div>}
         {!loading && sessions.length === 0 && (
-          <div className="session-empty">没有会话</div>
+          <div className="session-empty">{showArchived ? "没有归档会话" : "没有会话"}</div>
         )}
         {sessions.map((s) => {
           const isActive = s.id === activeId;
@@ -721,7 +750,10 @@ function SessionPanel({
               session={s}
               isActive={isActive}
               disabled={sending}
+              archived={!!s.archived}
               onPick={onPick}
+              onArchive={onArchive}
+              onRestore={onRestore}
               onDelete={onDelete}
               onRename={onRename}
             />
@@ -741,14 +773,20 @@ function SessionRow({
   session,
   isActive,
   disabled,
+  archived,
   onPick,
+  onArchive,
+  onRestore,
   onDelete,
   onRename,
 }: {
   session: SessionSummary;
   isActive: boolean;
   disabled: boolean;
+  archived: boolean;
   onPick: (id: string) => void | Promise<void>;
+  onArchive: (id: string) => void | Promise<void>;
+  onRestore: (id: string) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
 }) {
@@ -782,7 +820,7 @@ function SessionRow({
   };
 
   return (
-    <div className={`session-row ${isActive ? "session-row-active" : ""}`}>
+    <div className={`session-row ${isActive ? "session-row-active" : ""} ${archived ? "session-row-archived" : ""}`}>
       {editing ? (
         <input
           className="session-rename-input"
@@ -811,7 +849,7 @@ function SessionRow({
           className="session-row-main"
           onClick={() => void onPick(session.id)}
           title={`创建于 ${new Date(session.created_at * 1000).toLocaleString()}`}
-          disabled={disabled}
+          disabled={disabled || archived}
         >
           {isActive && <span className="session-active-dot">●</span>}
           <span className="session-row-name">{session.name}</span>
@@ -826,10 +864,37 @@ function SessionRow({
         }}
         className="session-icon-button"
         title="重命名"
-        disabled={disabled}
+        disabled={disabled || archived}
       >
         <Pencil size={10} />
       </button>
+      {archived ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            void onRestore(session.id);
+          }}
+          className="session-icon-button"
+          title="恢复会话"
+          disabled={disabled}
+        >
+          <ArchiveRestore size={10} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            void onArchive(session.id);
+          }}
+          className="session-icon-button"
+          title="归档会话"
+          disabled={disabled}
+        >
+          <Archive size={10} />
+        </button>
+      )}
       <button
         type="button"
         onClick={(e) => {

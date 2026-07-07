@@ -53,12 +53,21 @@ async def create_session(payload: CreateSessionRequest, rt=Depends(runtime)) -> 
 
 
 @router.get("")
-async def list_sessions(agent_id: Optional[str] = None, rt=Depends(runtime)) -> dict:
+async def list_sessions(
+    agent_id: Optional[str] = None,
+    include_archived: bool = False,
+    rt=Depends(runtime),
+) -> dict:
     """List all sessions."""
     sm = rt.session_manager
     if not sm:
         return {"sessions": []}
-    return {"sessions": sm.list_sessions(agent_id=agent_id)}
+    return {
+        "sessions": sm.list_sessions(
+            agent_id=agent_id,
+            include_archived=include_archived,
+        )
+    }
 
 
 @router.get("/{session_id}")
@@ -90,6 +99,29 @@ async def delete_session(session_id: str, rt=Depends(runtime)) -> dict:
     if not sm:
         return {"error": "session manager not available"}
     ok = sm.delete_session(session_id)
+    return {"ok": ok}
+
+
+@router.post("/{session_id}/archive")
+async def archive_session(session_id: str, rt=Depends(runtime)) -> dict:
+    """Archive a session without deleting its messages."""
+    sm = rt.session_manager
+    if not sm:
+        return {"error": "session manager not available"}
+    ok = sm.archive_session(session_id, archived=True)
+    return {
+        "ok": ok,
+        "active_session": sm.get_stats().get("active_session") if ok else None,
+    }
+
+
+@router.post("/{session_id}/restore")
+async def restore_session(session_id: str, rt=Depends(runtime)) -> dict:
+    """Restore a previously archived session."""
+    sm = rt.session_manager
+    if not sm:
+        return {"error": "session manager not available"}
+    ok = sm.archive_session(session_id, archived=False)
     return {"ok": ok}
 
 

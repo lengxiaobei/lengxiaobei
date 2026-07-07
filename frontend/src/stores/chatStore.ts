@@ -183,6 +183,7 @@ export type SessionSummary = {
   updated_at: number;
   is_active: boolean;
   compaction_count: number;
+  archived?: boolean;
 };
 
 type ChatStore = {
@@ -195,6 +196,8 @@ type ChatStore = {
   sessions: SessionSummary[];
   activeSessionId: string | null;
   sessionsLoading: boolean;
+  showArchived: boolean;
+  setShowArchived: (show: boolean) => void;
   // How to handle a new send while one is already in flight.
   //   "queue"     — keep the in-flight stream running, append the new
   //                 message to the per-session queue, drain in order on done.
@@ -216,6 +219,8 @@ type ChatStore = {
   loadSessions: () => Promise<void>;
   switchSession: (sessionId: string) => Promise<void>;
   createNewSession: (name?: string) => Promise<void>;
+  archiveSession: (sessionId: string) => Promise<void>;
+  restoreSession: (sessionId: string) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, name: string) => Promise<void>;
   regenerate: () => Promise<void>;
@@ -464,6 +469,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   sessionsLoading: false,
+  showArchived: false,
   busyInputMode: loadBusyInputMode(),
   queueBySession: {},
   send: async (text) => {
@@ -839,12 +845,17 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   loadSessions: async () => {
     set({ sessionsLoading: true });
     try {
-      const data = await apiJson<{ sessions: SessionSummary[] }>("/api/sessions");
-      const list = data?.sessions || [];
+      const showArchived = get().showArchived;
+      const url = showArchived ? "/api/sessions?include_archived=true" : "/api/sessions";
+      const data = await apiJson<{ sessions: SessionSummary[] }>(url);
+      const rawList = data?.sessions || [];
+      const list = showArchived
+        ? rawList.filter((session) => !!session.archived)
+        : rawList.filter((session) => !session.archived);
       // Active session id: prefer the explicit `is_active` flag from
       // backend; fall back to /stats so first-load works even before
       // any session has been explicitly activated.
-      let activeId = list.find((s) => s.is_active)?.id || null;
+      let activeId = rawList.find((s) => s.is_active && !s.archived)?.id || null;
       if (!activeId) {
         try {
           const stats = await apiJson<{ active_session: string | null }>(
@@ -919,6 +930,24 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       saveMessagesForSession([], data.id);
       await get().loadSessions();
     }
+  },
+
+  archiveSession: async (sessionId) => {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/archive`, {
+      method: "POST",
+    });
+    if (get().activeSessionId === sessionId) {
+      set({ activeSessionId: null, messages: [] });
+      saveMessagesForSession([], null);
+    }
+    await get().loadSessions();
+  },
+
+  restoreSession: async (sessionId) => {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/restore`, {
+      method: "POST",
+    });
+    await get().loadSessions();
   },
 
   deleteSession: async (sessionId) => {
@@ -1019,6 +1048,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   setBusyInputMode: (mode) => {
     saveBusyInputMode(mode);
     set({ busyInputMode: mode });
+  },
+  setShowArchived: (show) => {
+    set({ showArchived: show });
+    get().loadSessions().catch(() => undefined);
   },
   removeQueued: (queueId, sessionId) => {
     const sid = sessionId || get().activeSessionId;

@@ -25,3 +25,25 @@ def test_list_sessions_marks_only_selected_session_active():
     active = [row for row in rows if row["is_active"]]
 
     assert [row["id"] for row in active] == [second.id]
+
+
+def test_archive_session_hides_without_deleting_history():
+    manager = SessionManager()
+
+    first = manager.create_session("first")
+    second = manager.create_session("second")
+    manager.add_message(first.id, "user", "第一段上下文")
+    manager.set_active(first.id)
+
+    assert manager.archive_session(first.id) is True
+
+    visible = manager.list_sessions()
+    archived = manager.list_sessions(include_archived=True)
+
+    assert first.id not in {row["id"] for row in visible}
+    assert first.id in {row["id"] for row in archived if row["archived"]}
+    assert manager.get_messages(first.id) == [{"role": "user", "content": "第一段上下文"}]
+    assert manager.get_stats()["active_session"] == second.id
+
+    assert manager.archive_session(first.id, archived=False) is True
+    assert first.id in {row["id"] for row in manager.list_sessions()}

@@ -326,7 +326,7 @@ nav button.active {
   border: 1px solid rgba(47, 252, 255, 0.2);
   border-radius: 8px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
   padding: 10px;
 }
@@ -337,6 +337,32 @@ nav button.active {
   display: flex;
   justify-content: space-between;
   padding: 2px 2px 9px;
+}
+
+.session-panel-tabs {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  display: grid;
+  gap: 2px;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+  padding: 2px;
+}
+
+.session-panel-tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+.session-panel-tabs button.active {
+  background: rgba(47, 252, 255, 0.12);
+  color: var(--text-primary);
 }
 
 .session-panel-head div {
@@ -374,7 +400,7 @@ nav button.active {
   border-radius: 6px;
   display: grid;
   gap: 4px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   min-height: 36px;
   padding: 3px;
 }
@@ -382,6 +408,10 @@ nav button.active {
 .session-row-active {
   background: rgba(37, 255, 177, 0.08);
   border-color: rgba(37, 255, 177, 0.22);
+}
+
+.session-row-archived {
+  opacity: 0.72;
 }
 
 .session-row-main {

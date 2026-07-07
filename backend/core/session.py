@@ -53,6 +53,7 @@ class Session:
     context_tokens: int = 0
     max_context_tokens: int = 200000
     compaction_count: int = 0
+    archived: bool = False
 
     @property
     def message_count(self) -> int:
@@ -111,7 +112,10 @@ class SessionManager:
         default ``active_session``.
         """
         try:
-            rows = self.sqlite.list_chat_sessions(limit=self.max_sessions)
+            rows = self.sqlite.list_chat_sessions(
+                limit=self.max_sessions,
+                include_archived=True,
+            )
         except Exception as exc:
             logger.warning("session hydrate failed (list_chat_sessions): %s", exc)
             return
@@ -126,6 +130,7 @@ class SessionManager:
                 updated_at=float(row.get("updated_at") or time.time()),
                 max_context_tokens=int(row.get("max_context_tokens") or self.default_max_context),
                 compaction_count=int(row.get("compaction_count") or 0),
+                archived=bool(row.get("archived") or 0),
             )
             try:
                 msg_rows = self.sqlite.get_chat_messages(sid, limit=self.hydrate_message_limit)
@@ -142,12 +147,19 @@ class SessionManager:
                 ))
                 session.context_tokens += int(m.get("token_count") or 0)
             self._sessions[sid] = session
-            if int(row.get("is_active") or 0) == 1 and active_candidate is None:
+            if (
+                int(row.get("is_active") or 0) == 1
+                and not session.archived
+                and active_candidate is None
+            ):
                 active_candidate = sid
         # If no explicit active flag survived, fall back to the
         # most-recently-updated session so UI doesn't see "no session" on boot.
-        if active_candidate is None and rows:
-            active_candidate = str(rows[0]["id"])
+        if active_candidate is None:
+            for session in sorted(self._sessions.values(), key=lambda s: s.updated_at, reverse=True):
+                if not session.archived:
+                    active_candidate = session.id
+                    break
         self._active_session_id = active_candidate
         if self._sessions:
             logger.info("session hydrate: loaded %d sessions, active=%s",
@@ -164,6 +176,7 @@ class SessionManager:
                 max_context_tokens=session.max_context_tokens,
                 metadata=session.metadata,
                 is_active=(session.id == self._active_session_id),
+                archived=session.archived,
             )
         except Exception as exc:
             logger.warning("session persist failed (%s): %s", session.id, exc)
@@ -235,11 +248,17 @@ class SessionManager:
             return session
         return self.create_session(**kwargs)
 
-    def list_sessions(self, agent_id: str | None = None) -> list[dict[str, Any]]:
+    def list_sessions(
+        self,
+        agent_id: str | None = None,
+        include_archived: bool = False,
+    ) -> list[dict[str, Any]]:
         """List all sessions with summary info."""
         sessions = []
         for s in self._sessions.values():
             if agent_id and s.agent_id != agent_id:
+                continue
+            if s.archived and not include_archived:
                 continue
             sessions.append({
                 "id": s.id,
@@ -252,6 +271,7 @@ class SessionManager:
                 "updated_at": s.updated_at,
                 "is_active": s.id == self._active_session_id,
                 "compaction_count": s.compaction_count,
+                "archived": s.archived,
             })
         return sorted(sessions, key=lambda x: x["updated_at"], reverse=True)
 
@@ -271,12 +291,38 @@ class SessionManager:
 
     def set_active(self, session_id: str) -> bool:
         if session_id in self._sessions:
+            self._sessions[session_id].archived = False
             self._active_session_id = session_id
             self._sessions[session_id].updated_at = time.time()
             self._persist_session(self._sessions[session_id])
             self._persist_active()
             return True
         return False
+
+    def archive_session(self, session_id: str, archived: bool = True) -> bool:
+        """Archive or restore a session without deleting its history."""
+        session = self._sessions.get(session_id)
+        if not session:
+            return False
+        session.archived = archived
+        session.updated_at = time.time()
+        if archived and self._active_session_id == session_id:
+            self._active_session_id = None
+            for candidate in sorted(
+                self._sessions.values(),
+                key=lambda s: s.updated_at,
+                reverse=True,
+            ):
+                if candidate.id != session_id and not candidate.archived:
+                    self._active_session_id = candidate.id
+                    break
+        if self.sqlite:
+            try:
+                self.sqlite.archive_chat_session(session_id, archived=archived)
+            except Exception as exc:
+                logger.warning("archive persist failed: %s", exc)
+        self._persist_active()
+        return True
 
     def rename_session(self, session_id: str, name: str) -> bool:
         """Rename a session in-place.  Returns False if not found.
@@ -508,10 +554,12 @@ class SessionManager:
 
     def get_stats(self) -> dict[str, Any]:
         """Return session manager statistics."""
-        total_messages = sum(s.message_count for s in self._sessions.values())
-        total_tokens = sum(s.context_tokens for s in self._sessions.values())
+        visible = [s for s in self._sessions.values() if not s.archived]
+        total_messages = sum(s.message_count for s in visible)
+        total_tokens = sum(s.context_tokens for s in visible)
         return {
-            "total_sessions": len(self._sessions),
+            "total_sessions": len(visible),
+            "archived_sessions": sum(1 for s in self._sessions.values() if s.archived),
             "active_session": self._active_session_id,
             "total_messages": total_messages,
             "total_tokens": total_tokens,

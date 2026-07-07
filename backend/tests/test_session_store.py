@@ -92,17 +92,24 @@ def test_session_store_chat_session_crud_and_active_flag(tmp_path: Path) -> None
         timestamp=11.0,
     )
     store.set_chat_session_active("sess-b")
+    assert store.archive_chat_session("sess-a") is True
 
     sessions = store.list_chat_sessions(limit=10)
+    archived = store.list_chat_sessions(limit=10, include_archived=True)
     by_id = {row["id"]: row for row in sessions}
+    archived_by_id = {row["id"]: row for row in archived}
     messages = store.get_chat_messages("sess-a")
 
-    assert by_id["sess-a"]["is_active"] == 0
+    assert "sess-a" not in by_id
+    assert archived_by_id["sess-a"]["archived"] == 1
     assert by_id["sess-b"]["is_active"] == 1
-    assert by_id["sess-a"]["metadata"] == '{"topic": "first"}'
+    assert archived_by_id["sess-a"]["metadata"] == '{"topic": "first"}'
     assert [message["role"] for message in messages] == ["user", "assistant"]
     assert messages[0]["metadata"] == '{"client_id": "c1"}'
     assert store.get_chat_session("sess-a")["name"] == "A"
+
+    assert store.archive_chat_session("sess-a", archived=False) is True
+    assert "sess-a" in {row["id"] for row in store.list_chat_sessions(limit=10)}
 
     assert store.delete_chat_session("sess-a") is True
     assert store.get_chat_session("sess-a") is None

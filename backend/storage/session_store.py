@@ -50,7 +50,8 @@ class SQLiteSessionStore:
                 created_at REAL NOT NULL,
                 updated_at REAL NOT NULL,
                 compaction_count INTEGER DEFAULT 0,
-                is_active INTEGER DEFAULT 0
+                is_active INTEGER DEFAULT 0,
+                archived INTEGER DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS chat_session_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +77,7 @@ class SQLiteSessionStore:
             """
         )
         SQLiteSessionStore.migrate_conversations(conn)
+        SQLiteSessionStore.migrate_chat_sessions(conn)
 
     @staticmethod
     def migrate_conversations(conn: sqlite3.Connection) -> None:
@@ -93,6 +95,17 @@ class SQLiteSessionStore:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at)"
         )
+
+    @staticmethod
+    def migrate_chat_sessions(conn: sqlite3.Connection) -> None:
+        """Add archive support to legacy chat session tables."""
+        cursor = conn.execute("PRAGMA table_info(chat_sessions)")
+        existing = {row[1] for row in cursor.fetchall()}
+        if "archived" not in existing:
+            try:
+                conn.execute("ALTER TABLE chat_sessions ADD COLUMN archived INTEGER DEFAULT 0")
+            except Exception:
+                pass
 
     def search_sessions(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         query = (query or "").strip()
@@ -202,6 +215,7 @@ class SQLiteSessionStore:
         max_context_tokens: int = 200_000,
         metadata: dict[str, Any] | None = None,
         is_active: bool = False,
+        archived: bool = False,
     ) -> None:
         now = time.time()
         meta_json = json.dumps(metadata or {}, ensure_ascii=False)
@@ -213,8 +227,8 @@ class SQLiteSessionStore:
                 conn.execute(
                     """INSERT INTO chat_sessions
                        (id, name, agent_id, max_context_tokens, metadata,
-                        created_at, updated_at, is_active)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        created_at, updated_at, is_active, archived)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         session_id,
                         name,
@@ -224,13 +238,14 @@ class SQLiteSessionStore:
                         now,
                         now,
                         1 if is_active else 0,
+                        1 if archived else 0,
                     ),
                 )
             else:
                 conn.execute(
                     """UPDATE chat_sessions
                        SET name=?, agent_id=?, max_context_tokens=?, metadata=?,
-                           updated_at=?, is_active=?
+                           updated_at=?, is_active=?, archived=?
                        WHERE id=?""",
                     (
                         name,
@@ -239,6 +254,7 @@ class SQLiteSessionStore:
                         meta_json,
                         now,
                         1 if is_active else 0,
+                        1 if archived else 0,
                         session_id,
                     ),
                 )
@@ -267,12 +283,26 @@ class SQLiteSessionStore:
                 (ts, session_id),
             )
 
-    def list_chat_sessions(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_chat_sessions(
+        self,
+        limit: int = 100,
+        *,
+        include_archived: bool = False,
+    ) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM chat_sessions ORDER BY updated_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            if include_archived:
+                rows = conn.execute(
+                    """SELECT * FROM chat_sessions
+                       ORDER BY archived ASC, updated_at DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT * FROM chat_sessions
+                       WHERE COALESCE(archived, 0)=0
+                       ORDER BY updated_at DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
         return [dict(row) for row in rows]
 
     def get_chat_session(self, session_id: str) -> dict[str, Any] | None:
@@ -307,12 +337,24 @@ class SQLiteSessionStore:
             cur = conn.execute("DELETE FROM chat_sessions WHERE id=?", (session_id,))
         return cur.rowcount > 0
 
+    def archive_chat_session(self, session_id: str, archived: bool = True) -> bool:
+        now = time.time()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """UPDATE chat_sessions
+                   SET archived=?, is_active=CASE WHEN ? THEN 0 ELSE is_active END,
+                       updated_at=?
+                   WHERE id=?""",
+                (1 if archived else 0, 1 if archived else 0, now, session_id),
+            )
+        return cur.rowcount > 0
+
     def set_chat_session_active(self, session_id: str | None) -> None:
         with self._connect() as conn:
             conn.execute("UPDATE chat_sessions SET is_active=0")
             if session_id:
                 conn.execute(
-                    "UPDATE chat_sessions SET is_active=1 WHERE id=?",
+                    "UPDATE chat_sessions SET is_active=1, archived=0 WHERE id=?",
                     (session_id,),
                 )
 
@@ -324,4 +366,3 @@ def _loads(value: Any, default: Any) -> Any:
         return json.loads(value)
     except (TypeError, json.JSONDecodeError):
         return default
-

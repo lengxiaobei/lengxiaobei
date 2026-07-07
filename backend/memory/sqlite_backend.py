@@ -815,6 +815,7 @@ class SQLiteBackend:
         max_context_tokens: int = 200_000,
         metadata: dict[str, Any] | None = None,
         is_active: bool = False,
+        archived: bool = False,
     ) -> None:
         """Insert or update a chat session row.
 
@@ -829,6 +830,7 @@ class SQLiteBackend:
             max_context_tokens=max_context_tokens,
             metadata=metadata,
             is_active=is_active,
+            archived=archived,
         )
 
     def append_chat_message(
@@ -852,8 +854,16 @@ class SQLiteBackend:
             timestamp=timestamp,
         )
 
-    def list_chat_sessions(self, limit: int = 100) -> list[dict[str, Any]]:
-        return self._session_store.list_chat_sessions(limit=limit)
+    def list_chat_sessions(
+        self,
+        limit: int = 100,
+        *,
+        include_archived: bool = False,
+    ) -> list[dict[str, Any]]:
+        return self._session_store.list_chat_sessions(
+            limit=limit,
+            include_archived=include_archived,
+        )
 
     def get_chat_session(self, session_id: str) -> dict[str, Any] | None:
         return self._session_store.get_chat_session(session_id)
@@ -865,6 +875,12 @@ class SQLiteBackend:
 
     def delete_chat_session(self, session_id: str) -> bool:
         return self._session_store.delete_chat_session(session_id)
+
+    def archive_chat_session(self, session_id: str, archived: bool = True) -> bool:
+        return self._session_store.archive_chat_session(
+            session_id,
+            archived=archived,
+        )
 
     def set_chat_session_active(self, session_id: str | None) -> None:
         """Clear all is_active flags, then set one (or none).  Lets the
