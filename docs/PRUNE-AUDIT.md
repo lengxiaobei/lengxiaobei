@@ -58,6 +58,9 @@ in the product tree.
   projects used during design.
 - Removed prompt-injection previews from the profile API response and stopped
   stamping manually-added memory nodes with reference-project metadata.
+- Removed the generic work-card fallback that rebuilt product UI from
+  `taskAssessment` and `taskContract`; generic work summaries now render from
+  the product-facing `TaskRun` contract.
 
 ## Current Size
 
@@ -126,19 +129,25 @@ Delete or isolate code that only exists as:
    execution, task feedback, prompt construction, response formatting, and loop
    guardrails should stay in their extracted modules.
 
-4. `backend/memory/sqlite_backend.py`
+4. `frontend/src/components/Chat/TaskResultCards.tsx`
+
+   Continue moving result cards from plan/assessment-derived rendering to
+   `TaskRun`-driven rendering, then delete the old assessment fallbacks once
+   each product path emits a complete `TaskRun`.
+
+5. `backend/memory/sqlite_backend.py`
 
    Trace, session, failure-pattern, profile, and MicroTask schema storage have
    been split out. Continue by moving the remaining memory-node facade helpers
    into explicit storage slices while preserving the public facade.
 
-5. `backend/core/local_artifacts.py`
+6. `backend/core/local_artifacts.py`
 
    Keep the product artifact workflow, but separate command parsing, file IO,
    preview metadata, and recent-artifact lookup so artifact features stop
    accreting in one file.
 
-6. `docs/`
+7. `docs/`
 
    Docs should describe current boundaries. Long audit diaries belong in git
    history.

@@ -281,67 +281,7 @@ export function TaskWorkCard({ work }: { work: TaskWork }) {
 export function buildTaskWork(message: ChatMessage): TaskWork | null {
   if (message.plan?.intent === "fast_research") return null;
 
-  const runWork = buildTaskWorkFromRun(message);
-  if (runWork) return runWork;
-
-  const assessment = message.taskAssessment;
-  const contract = message.taskContract;
-  const evidence = assessment?.evidence;
-  if (!assessment || !contract || !evidence) return null;
-  if (!contract.requires_tools && !(evidence.tools_used?.length)) return null;
-
-  const filesRead = uniqueStrings(evidence.files_read ?? []);
-  const filesChanged = uniqueStrings([
-    ...(evidence.files_changed ?? []),
-    ...(evidence.artifacts ?? []),
-  ]);
-  const commands = uniqueStrings(evidence.commands_run ?? []);
-  const webQueries = uniqueStrings(evidence.web_queries ?? []);
-  const browserActions = uniqueStrings(evidence.browser_actions ?? []);
-  const checks = uniqueStrings(evidence.verification ?? []);
-  const failures = uniqueStrings(evidence.failures ?? []);
-  const didAnything = filesRead.length
-    || filesChanged.length
-    || commands.length
-    || webQueries.length
-    || browserActions.length
-    || checks.length
-    || failures.length
-    || (evidence.tools_used?.length ?? 0);
-  if (!didAnything) return null;
-
-  const status = normalizeTaskStatus(assessment.status || "unknown", message.text);
-  const tone: TaskWork["tone"] =
-    status === "completed" || status === "answered" ? "ok"
-      : status === "blocked" || status === "stalled" ? "error"
-      : "warn";
-  const steps = evidence.tools_used?.length ?? 0;
-  const objective = contract.objective || message.plan?.reason || "这轮任务";
-  const headline = tone === "ok"
-    ? "已完成"
-    : tone === "warn"
-      ? "还差确认"
-      : "没跑通";
-  const detailParts = [
-    steps ? `${steps} 个动作` : "",
-    filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
-    commands.length ? `运行 ${commands.length} 条命令` : "",
-    checks.length ? `检查 ${checks.length} 项` : "",
-  ].filter(Boolean);
-  const detail = `${objective}${detailParts.length ? ` · ${detailParts.join(" · ")}` : ""}`;
-
-  return {
-    tone,
-    headline,
-    detail,
-    filesRead,
-    filesChanged,
-    commands,
-    webQueries,
-    browserActions,
-    checks,
-    failures,
-  };
+  return buildTaskWorkFromRun(message);
 }
 
 function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
@@ -387,7 +327,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     status === "completed" || status === "answered" ? "ok"
       : status === "blocked" || status === "stalled" || status === "failed" ? "error"
       : "warn";
-  const objective = run.objective || message.plan?.reason || "这轮任务";
+  const objective = run.objective || "这轮任务";
   const headline = taskRunHeadline(run.kind, tone);
   const summary = run.verification?.status === "not_required"
     ? ""
