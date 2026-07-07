@@ -173,10 +173,9 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
         "静态意图", "意图路由", "static intent", "deterministic intent",
     )):
         for path in (
-            "backend/core/static_intents.py",
-            "backend/core/deterministic_replies.py",
             "backend/core/intent_router.py",
-            "backend/core/task_contract.py",
+            "backend/core/task_interpreter.py",
+            "backend/core/deterministic_replies.py",
             "backend/core/commander.py",
         ):
             if path not in target_files:

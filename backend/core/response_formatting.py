@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import json
 import re
 from typing import Any
@@ -285,13 +284,7 @@ def summarize_tool_result(text: str, observation: dict[str, Any]) -> str:
     return f"这步完成了：{text}"
 
 
-def sanitize_assistant_reply(
-    reply: str,
-    user_text: str,
-    *,
-    is_gateway_restart_request: Callable[[str, str], bool],
-    gateway_restart_reply: Callable[[], str],
-) -> str:
+def sanitize_assistant_reply(reply: str, user_text: str) -> str:
     """Prevent raw internal scaffolding from leaking into the chat UI."""
     if not reply:
         return reply
@@ -305,10 +298,6 @@ def sanitize_assistant_reply(
     cleaned = stripped.strip()
     if cleaned:
         return cleaned
-    norm = user_text.lower()
-    compact = "".join(norm.split())
-    if is_gateway_restart_request(compact, norm):
-        return gateway_restart_reply()
     return "我刚才生成了内部工具调用格式，但这个聊天界面不能直接执行那种标记。请直接说明要执行的动作，我会走可用的系统工具。"
 
 

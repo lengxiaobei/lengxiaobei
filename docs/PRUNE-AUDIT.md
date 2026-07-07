@@ -101,6 +101,10 @@ in the product tree.
 - Removed `iterations` and `elapsed_ms` from public turn results, session
   metadata, and frontend message state. LLM loop metrics stay on the explicit
   debug path instead of becoming user-facing product data.
+- Deleted the standalone `backend/core/static_intents.py` file. The only
+  remaining deterministic system-control gate, gateway restart protection, now
+  lives inside `intent_router`, and the reply sanitizer no longer owns a second
+  gateway-specific fallback.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
@@ -264,7 +268,7 @@ Delete or isolate code that only exists as:
 
 4. Static intent and reply-quality patches
 
-   `backend/core/task_interpreter.py`, `backend/core/static_intents.py`, and
+   `backend/core/task_interpreter.py`, `backend/core/intent_router.py`, and
    `backend/core/response_formatting.py` should not keep absorbing every bad
    reply as a new phrase rule. The ordinary-chat tail sanitizer has been
    removed; keep small deterministic gates only when they protect a real tool

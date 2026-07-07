@@ -55,10 +55,10 @@ def test_planner_routes_static_intent_cleanup_to_source_files():
     plan = cmd._plan("所以进行静态意图清理工作")
 
     assert plan.intent == "code_engineer_task"
-    assert "backend/core/static_intents.py" in plan.args["target_files"]
-    assert "backend/core/deterministic_replies.py" in plan.args["target_files"]
+    assert "backend/core/static_intents.py" not in plan.args["target_files"]
     assert "backend/core/intent_router.py" in plan.args["target_files"]
-    assert "backend/core/task_contract.py" in plan.args["target_files"]
+    assert "backend/core/task_interpreter.py" in plan.args["target_files"]
+    assert "backend/core/deterministic_replies.py" in plan.args["target_files"]
 
 
 def test_architecture_opinion_about_static_intents_stays_chat():

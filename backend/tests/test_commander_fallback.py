@@ -13,7 +13,7 @@ from backend.core.direct_turns import (
     format_direct_shell_reply,
     format_local_doc_reply,
 )
-from backend.core.intent_router import TaskPlan
+from backend.core.intent_router import TaskPlan, is_gateway_restart_request
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core import prompting as prompt_builder
 from backend.core.response_formatting import (
@@ -21,7 +21,6 @@ from backend.core.response_formatting import (
     format_llm_failure_reply,
     summarize_tool_result,
 )
-from backend.core.static_intents import is_gateway_restart_request
 from backend.core.task_contract import infer_task_contract
 from backend.core.deterministic_replies import gateway_restart_reply
 

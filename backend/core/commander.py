@@ -39,7 +39,6 @@ from backend.core.llm_loop_iteration import handle_tool_call_iteration
 from backend.core.llm_loop_text import handle_text_only_reply
 from backend.core import failure_reflection
 from backend.core import chat_turn
-from backend.core import deterministic_replies
 from backend.core import intent_router
 from backend.core import loop_guardrails
 from backend.core import task_feedback
@@ -47,7 +46,6 @@ from backend.core import tool_calling
 from backend.core.intent_router import TaskPlan
 from backend.core import prompting as prompt_builder
 from backend.core import response_formatting as reply_formatter
-from backend.core.static_intents import STATIC_INTENT_TABLE, is_gateway_restart_request
 from backend.core.deterministic_replies import DETERMINISTIC_INTENTS
 from backend.core.stream_events import emit_stream_event
 from backend.core.task_assessment import assess_task_result
@@ -867,14 +865,6 @@ class Commander:
     # Planner helpers — normalized / compact forms computed once in _plan
     # ------------------------------------------------------------------
 
-    # ------------------------------------------------------------------
-    # Declarative intent routing — replaces scattered _is_* methods
-    # ------------------------------------------------------------------
-
-    # (intent_name, tool_or_None, reason_template, check_fn)
-    # check_fn(norm: str, compact: str) -> bool
-    _INTENT_TABLE: list[tuple[str, str | None, str, Any]] = STATIC_INTENT_TABLE
-
     _LOCAL_DOC_SHORTCUTS = LOCAL_DOC_SHORTCUTS
 
     @classmethod
@@ -885,7 +875,6 @@ class Commander:
         return intent_router.plan_text(
             text,
             session_context=session_context,
-            intent_table=self._INTENT_TABLE,
             local_doc_shortcuts=self._LOCAL_DOC_SHORTCUTS,
         )
 
@@ -914,12 +903,7 @@ class Commander:
         return result
 
     def _sanitize_assistant_reply(self, reply: str, user_text: str) -> str:
-        return reply_formatter.sanitize_assistant_reply(
-            reply,
-            user_text,
-            is_gateway_restart_request=is_gateway_restart_request,
-            gateway_restart_reply=deterministic_replies.gateway_restart_reply,
-        )
+        return reply_formatter.sanitize_assistant_reply(reply, user_text)
 
 def _normalize(text: str) -> tuple[str, str]:
     """Return (lowercased, compact-without-whitespace-lowercased) for intent matching."""

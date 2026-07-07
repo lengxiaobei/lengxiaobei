@@ -121,6 +121,17 @@ def test_pasted_context_analysis_stays_out_of_deterministic_routes():
         assert marker not in sources
 
 
+def test_static_intent_file_does_not_regrow():
+    assert not (ROOT / "backend/core/static_intents.py").exists()
+
+
+def test_reply_sanitizer_does_not_own_system_control_intents():
+    source = _read("backend/core/response_formatting.py")
+
+    assert "is_gateway_restart_request" not in source
+    assert "gateway_restart_reply" not in source
+
+
 def test_text_loop_does_not_grow_static_feedback_fallbacks():
     source = _read("backend/core/llm_loop_text.py")
 

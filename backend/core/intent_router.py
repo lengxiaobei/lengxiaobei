@@ -7,6 +7,7 @@ decides whether a request is a bounded local task, control reply, or chat loop.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,8 +46,10 @@ from backend.core.local_doc_shortcuts import (
     LocalDocShortcut,
     check_local_doc,
 )
-from backend.core.static_intents import STATIC_INTENT_TABLE, IntentPattern
 from backend.core.task_interpreter import infer_task_contract
+
+IntentCheck = Callable[[str, str], bool]
+IntentPattern = tuple[str, str | None, str, IntentCheck]
 
 
 @dataclass
@@ -57,6 +60,17 @@ class TaskPlan:
     tool: str | None
     args: dict[str, Any]
     reason: str
+
+
+def is_gateway_restart_request(compact: str, norm: str) -> bool:
+    gateway = "网关" in compact or "gateway" in norm
+    restart = any(keyword in compact for keyword in ("重启", "重新启动", "restart", "reload"))
+    return gateway and restart
+
+
+SYSTEM_CONTROL_INTENTS: tuple[IntentPattern, ...] = (
+    ("gateway_restart", None, "用户要求重启 lengxiaobei 后端网关", is_gateway_restart_request),
+)
 
 
 def normalize_text(text: str) -> tuple[str, str]:
@@ -113,7 +127,7 @@ def plan_text(
             "用户请求补一次真实检查",
         )
 
-    for intent, tool, reason, check_fn in intent_table or STATIC_INTENT_TABLE:
+    for intent, tool, reason, check_fn in intent_table or SYSTEM_CONTROL_INTENTS:
         if check_fn(compact, norm):
             return TaskPlan(intent, tool, {}, reason)
 
