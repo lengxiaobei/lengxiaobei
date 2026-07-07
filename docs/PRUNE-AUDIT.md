@@ -84,6 +84,9 @@ in the product tree.
 - Renamed frontend task action button styling from the old `trace-link` debug
   concept to `task-action-link`, with an architecture-boundary guard so user
   actions are not named after internal trace plumbing.
+- Changed conversation-route automatic failure learning to use `TaskRun`
+  only. Legacy `task_assessment` no longer drives FailureEvent source
+  selection or reason text at the product route boundary.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

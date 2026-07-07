@@ -273,6 +273,13 @@ def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
     assert "task-action-link" in frontend_sources
 
 
+def test_conversation_route_failure_learning_uses_task_run_not_legacy_assessment():
+    source = _read("backend/api/routes/conversations.py")
+
+    assert 'result.get("task_assessment")' not in source
+    assert "_turn_mapping(result.get(\"task_run\"))" in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

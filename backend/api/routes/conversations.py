@@ -134,24 +134,24 @@ def _public_stream_event_payload(event_type: str, payload: dict[str, Any]) -> di
 
 def _auto_failure_source(result: dict[str, Any]) -> str:
     task_run = _turn_mapping(result.get("task_run"))
-    assessment = _turn_mapping(result.get("task_assessment"))
-    run_status = str(task_run.get("status") or "")
-    assessment_status = str(assessment.get("status") or "")
-    status = run_status or assessment_status
+    if not task_run:
+        return ""
+    status = str(task_run.get("status") or "")
     failure = _turn_mapping(task_run.get("failure"))
-    evidence = _turn_mapping(assessment.get("evidence")) or _turn_mapping(task_run.get("evidence"))
+    verification = _turn_mapping(task_run.get("verification"))
+    evidence = _turn_mapping(task_run.get("evidence"))
+    failure_category = str(failure.get("category") or "").lower()
     reason = " ".join(
         str(part or "")
         for part in (
             failure.get("summary"),
-            assessment.get("reason"),
-            _turn_mapping(task_run.get("verification")).get("summary"),
+            verification.get("summary"),
         )
     ).lower()
 
     if status not in {"blocked", "failed", "completed_unverified", "stalled", "incomplete"}:
         return ""
-    if assessment_status == "stalled" or "no tool" in reason or "no tool was executed" in reason:
+    if failure_category == "stalled" or "no tool" in reason or "no tool was executed" in reason:
         return "no_tool_call"
     if _turn_list(evidence.get("failures")) or ("tool" in reason and "fail" in reason):
         return "tool_error"
@@ -171,13 +171,11 @@ def _record_task_failure_event(
         return
 
     task_run = _turn_mapping(result.get("task_run"))
-    assessment = _turn_mapping(result.get("task_assessment"))
     failure = _turn_mapping(task_run.get("failure"))
     verification = _turn_mapping(task_run.get("verification"))
-    status = str(task_run.get("status") or assessment.get("status") or source)
+    status = str(task_run.get("status") or source)
     reason = str(
         failure.get("summary")
-        or assessment.get("reason")
         or verification.get("summary")
         or "task did not complete with verifiable evidence"
     )

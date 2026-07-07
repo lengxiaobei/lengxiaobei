@@ -4,6 +4,7 @@ from pathlib import Path
 
 from backend.api.routes.conversations import (
     _assistant_message_metadata,
+    _auto_failure_source,
     create_message,
     record_failure_event,
 )
@@ -177,6 +178,43 @@ class _BlockedCommander:
             "run_id": "run-blocked",
             "skill_hits": [],
         }
+
+
+def test_auto_failure_source_uses_task_run_as_authoritative_contract():
+    result = {
+        "text": "我需要重新拆一下再做。",
+        "task_run": {
+            "id": "run-blocked",
+            "kind": "local_work",
+            "status": "blocked",
+            "evidence": {},
+            "verification": {
+                "status": "failed",
+                "summary": "task required tools but no tool was executed",
+                "checks": [],
+            },
+            "failure": {
+                "category": "stalled",
+                "summary": "task required tools but no tool was executed",
+                "evidence": [],
+            },
+        },
+    }
+
+    assert _auto_failure_source(result) == "no_tool_call"
+
+
+def test_auto_failure_source_ignores_legacy_assessment_without_task_run():
+    result = {
+        "text": "我需要重新拆一下再做。",
+        "task_assessment": {
+            "status": "stalled",
+            "reason": "task required tools but no tool was executed",
+            "evidence": {"failures": ["tool failed"]},
+        },
+    }
+
+    assert _auto_failure_source(result) == ""
 
 
 def test_assistant_metadata_hides_raw_tool_payloads():
