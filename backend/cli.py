@@ -86,7 +86,7 @@ def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> st
     public = public_turn_result(result)
     lines = [str(public.get("text") or "").rstrip()]
     if show_plan:
-        plan = public.get("plan") if isinstance(public.get("plan"), dict) else {}
+        plan = result.get("plan") if isinstance(result.get("plan"), dict) else {}
         intent = str(plan.get("intent") or "")
         tool = str(plan.get("tool") or "")
         tool_calls = result.get("tool_calls") or []

@@ -17,11 +17,11 @@ def test_public_turn_result_keeps_plain_chat_plain() -> None:
     })
 
     assert result["text"] == "在，我听着。"
-    assert result["plan"]["intent"] == "chat"
-    assert result["task_contract"] is None
-    assert result["task_assessment"] is None
     assert result["task_run"] is None
-    assert result["tool_calls"] == []
+    assert "plan" not in result
+    assert "task_contract" not in result
+    assert "task_assessment" not in result
+    assert "tool_calls" not in result
     assert "skill_hits" not in result
 
 
@@ -35,10 +35,11 @@ def test_public_turn_result_exposes_only_task_run_for_foreground_work() -> None:
         "tool_calls": [{"name": "filesystem_read"}],
     })
 
-    assert result["task_contract"] is None
-    assert result["task_assessment"] is None
     assert result["task_run"] == {"status": "completed"}
-    assert result["tool_calls"] == []
+    assert "plan" not in result
+    assert "task_contract" not in result
+    assert "task_assessment" not in result
+    assert "tool_calls" not in result
 
 
 def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
@@ -58,11 +59,11 @@ def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
     })
 
     assert result["text"].startswith("挑这 5 条")
-    assert result["plan"]["intent"] == "fast_research"
-    assert result["task_contract"] is None
-    assert result["task_assessment"] is None
     assert result["task_run"] is None
-    assert result["tool_calls"] == []
+    assert "plan" not in result
+    assert "task_contract" not in result
+    assert "task_assessment" not in result
+    assert "tool_calls" not in result
 
 
 def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
@@ -80,10 +81,11 @@ def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
     })
 
     assert result["text"].startswith("北京现在")
-    assert result["task_contract"] is None
-    assert result["task_assessment"] is None
     assert result["task_run"] is None
-    assert result["tool_calls"] == []
+    assert "plan" not in result
+    assert "task_contract" not in result
+    assert "task_assessment" not in result
+    assert "tool_calls" not in result
 
 
 def test_public_turn_result_hides_raw_tool_payloads() -> None:
@@ -111,7 +113,7 @@ def test_public_turn_result_hides_raw_tool_payloads() -> None:
         ],
     })
 
-    assert result["tool_calls"] == []
+    assert "tool_calls" not in result
     assert "raw article body " * 20 not in str(result)
     assert "local artifact source " * 20 not in str(result)
 

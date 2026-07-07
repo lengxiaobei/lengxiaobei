@@ -614,7 +614,12 @@ def test_analysis_prompt_does_not_inject_execution_scaffold_for_pasted_content()
 
     assert "用户消息本身就是要分析的材料" in prompt
     assert "能从现有内容判断什么" in prompt
-    assert "不要把回答推回成让用户补材料" in prompt
+    assert "不要索要更多材料" in prompt
+    assert "补上下文" in prompt
+    assert "列选项让用户选方向" in prompt
+    assert "嘲讽材料太少" in prompt
+    assert "玩梗" in prompt
+    assert "猜一串无依据" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 

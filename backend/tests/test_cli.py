@@ -107,6 +107,19 @@ def test_format_text_result_can_show_plan_for_debug() -> None:
     assert "tool_calls: 1" in text
 
 
+def test_format_text_result_show_plan_uses_raw_result_not_public_subset() -> None:
+    text = cli.format_text_result({
+        "text": "在，我听着。",
+        "plan": {"intent": "chat", "tool": None},
+        "tool_calls": [],
+        "iterations": 1,
+        "task_run": None,
+    }, show_plan=True)
+
+    assert "plan: chat" in text
+    assert "plan: unknown" not in text
+
+
 def test_run_once_uses_runtime_commander_without_web() -> None:
     runtime = _Runtime()
 
@@ -146,6 +159,6 @@ def test_main_json_prints_structured_result(monkeypatch, capsys) -> None:
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["text"] == "收到：你好"
-    assert payload["plan"]["intent"] == "chat"
-    assert payload["tool_calls"] == []
+    assert "plan" not in payload
+    assert "tool_calls" not in payload
     assert "skill_hits" not in payload
