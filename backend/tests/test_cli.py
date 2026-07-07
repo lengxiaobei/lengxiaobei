@@ -92,6 +92,7 @@ def test_format_text_result_is_plain_by_default() -> None:
     assert text == "在，我听着。\n"
     assert "plan:" not in text
     assert "tool_calls:" not in text
+    assert "actions:" not in text
 
 
 def test_format_text_result_can_show_plan_for_debug() -> None:
@@ -104,7 +105,8 @@ def test_format_text_result_can_show_plan_for_debug() -> None:
 
     assert "处理完了" in text
     assert "plan: local_file_read -> filesystem_read" in text
-    assert "tool_calls: 1" in text
+    assert "actions: 1" in text
+    assert "tool_calls:" not in text
 
 
 def test_format_text_result_show_plan_uses_raw_result_not_public_subset() -> None:

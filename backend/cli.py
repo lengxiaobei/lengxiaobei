@@ -89,11 +89,11 @@ def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> st
         plan = result.get("plan") if isinstance(result.get("plan"), dict) else {}
         intent = str(plan.get("intent") or "")
         tool = str(plan.get("tool") or "")
-        tool_calls = result.get("tool_calls") or []
+        actions = result.get("tool_calls") or []
         lines.extend([
             "",
             f"plan: {intent or 'unknown'}{f' -> {tool}' if tool else ''}",
-            f"tool_calls: {len(tool_calls)}",
+            f"actions: {len(actions)}",
             f"iterations: {public.get('iterations', 0)}",
         ])
     return "\n".join(lines).strip() + "\n"
