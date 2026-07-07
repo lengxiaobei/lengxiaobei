@@ -12,13 +12,12 @@ from backend.core.task_contract import TaskContract, format_task_contract_for_pr
 
 
 def plan_first_prompt() -> str:
-    """The user-side message that demands a plan before tools run."""
+    """The user-side nudge for blind tool batches."""
     return (
-        "⚠️ 在调用工具之前，请先用 1-2 句中文说明：\n"
-        "1) 你打算做什么\n"
-        "2) 为什么这些工具能帮你做到\n"
-        "如果你对任务没有清晰计划，请直接告诉用户你"
-        "没有合适的 skill 帮忙。"
+        "⚠️ 你刚才连续调用工具但没有形成可读结论。"
+        "如果下一步明确，直接调用一个最能推进结果的工具；"
+        "如果不明确，用一句中文说清卡点和缺的最小信息。"
+        "不要输出“理解/计划/需要的输入”模板。"
     )
 
 
@@ -62,34 +61,30 @@ def phase_guidance(phase: Phase, state: RunState | None = None) -> str:
             "- 用户消息里已含数据（日志/代码/报错/对话/输出）→ 直接基于消息内容诊断，**不要先调工具**\n"
             "- 信息查询（天气/新闻/知识）且消息里没数据 → 用 shell_readonly 或 web_search 获取\n"
             "- 代码修改 → 用 code_search/filesystem_read 定位问题\n\n"
-            "诊断完成后，说明你打算怎么处理，然后开始执行。"
+            "诊断是内部动作。能推进就直接调用工具；不能推进就用一句话说清卡点。"
             f"{failure_hint}"
         )
     if phase == Phase.PLAN:
         return (
             "## 当前阶段：规划（PLAN）\n\n"
-            "基于诊断结果，制定计划：\n"
-            "1. 信息查询：直接给出答案\n"
-            "2. 代码修改：列出需要修改的文件和具体改动\n"
-            "计划明确后，立即开始执行。"
+            "基于诊断结果在内部选下一步。信息查询够了就直接回答；"
+            "代码任务需要更多上下文就读源码，需要修改就精确编辑。"
+            "不要把阶段名、任务契约或计划清单当正文输出。"
             f"{failure_hint}"
         )
     if phase == Phase.EXECUTE:
         return (
             "## 当前阶段：执行（EXECUTE）\n\n"
-            "按计划执行：\n"
-            "1. 信息查询：已完成，直接给出答案\n"
-            "2. 代码修改：用 filesystem_edit 做精确替换\n"
-            "注意：优先用 filesystem_edit，不要全文覆盖。"
+            "执行选定动作。信息查询已足够时直接给答案；"
+            "代码修改优先用 filesystem_edit 做精确替换，不要全文覆盖。"
+            "不要用流程说明代替结果。"
             f"{failure_hint}"
         )
     if phase == Phase.VERIFY:
         return (
             "## 当前阶段：验证（VERIFY）\n\n"
-            "验证结果：\n"
-            "1. 信息查询：检查工具返回的数据是否完整\n"
-            "2. 代码修改：用 shell_readonly 运行测试/检查\n"
-            "验证通过后，给出最终回复。"
+            "检查结果是否足够可信。代码修改要用 shell_readonly 运行匹配检查；"
+            "无法检查时说明原因。最终回复只讲结果、验证和必要下一步。"
             f"{failure_hint}"
         )
     if phase == Phase.REFLECT:
@@ -113,6 +108,7 @@ def plain_response_guidance(contract: TaskContract | None = None) -> str:
         "这是普通对话。直接接话，像靠谱工作搭子一样给判断或回应；"
         "不要输出“理解/计划/需要的输入”，不要提任务契约、阶段名、内部流程模板、"
         "内部策略名或工具流程。"
+        "如果用户只是问看法、感受或表达情绪，回答完就停，不要把话题拐成“要不要我现在动手”。"
     )
 
 
@@ -131,6 +127,7 @@ def build_stable_prompt(tool_docs: str) -> str:
         "你的目标不是像审计系统一样解释流程，而是像靠谱工作搭子一样帮用户推进问题。\n"
         "- 普通聊天：直接接话，不要强行说“证据”“原文”“已处理”“任务闭环”。\n"
         "- 用户表达不满、困惑或指出答非所问：先承认答偏了，简短说清下一步怎么纠正，不要辩解系统机制。\n"
+        "- 用户只是问看法、体验或情绪时：给出判断和共情，不要追问是否要改代码，除非用户明确要求动手。\n"
         "- 用户要你解决问题：先判断能不能直接动手；能动手就调用工具执行，不能动手就明确卡点和需要的最小信息。\n"
         "- 最终回复优先说结果、变更、验证和下一步；避免长篇内部过程、空泛保证和自我证明。\n\n"
         "# 内部脚手架边界\n"

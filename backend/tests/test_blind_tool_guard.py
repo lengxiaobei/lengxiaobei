@@ -82,9 +82,8 @@ def test_guard_skips_when_skill_matched():
 
 
 def test_plan_first_prompt_is_chinese_and_actionable():
-    """The user-facing message must be in Chinese and must tell
-    the model what to do (write a plan) or what to admit (no skill)."""
+    """The nudge should recover from blind tools without public templates."""
     msg = Commander.plan_first_prompt()
-    assert "请先" in msg or "请用" in msg
-    assert "计划" in msg
-    assert "skill" in msg.lower() or "没有" in msg
+    assert "直接调用" in msg
+    assert "卡点" in msg
+    assert "理解/计划/需要的输入" in msg
