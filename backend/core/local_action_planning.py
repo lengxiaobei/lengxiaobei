@@ -11,11 +11,11 @@ def extract_fast_research_query(text: str) -> str:
         return ""
     compact = re.sub(r"\s+", "", raw.lower())
     news_markers = (
-        "资讯", "新闻", "速报", "热点", "最新消息", "今日", "今天",
-        "news", "latest news", "today", "headlines",
+        "资讯", "新闻", "速报", "热点", "最新消息", "今日热点",
+        "news", "latest news", "headlines",
     )
     action_markers = (
-        "查", "搜", "看", "整理", "总结", "讲下", "tell", "search",
+        "查", "搜", "看", "挑", "帮", "整理", "总结", "讲下", "tell", "search",
         "summarize", "find",
     )
     has_news = any(marker in compact or marker in raw.lower() for marker in news_markers)

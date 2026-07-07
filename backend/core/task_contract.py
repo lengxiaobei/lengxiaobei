@@ -88,10 +88,21 @@ _PASTED_DATA_MARKERS = (
     "stdout", "stderr", "日志", "报错", "错误", "输出", "粘贴",
 )
 _RESEARCH_MARKERS = (
-    "最新", "今天", "最近", "新闻", "资讯", "官网", "价格", "费用",
+    "最新", "新闻", "资讯", "官网", "价格", "费用",
     "套餐", "支持什么", "能不能用", "国内能用", "注册", "政策",
-    "latest", "today", "recent", "news", "price", "pricing",
+    "latest", "news", "price", "pricing",
     "official", "release", "support",
+)
+_CURRENT_TIME_MARKERS = (
+    "今天", "今日", "最近", "现在", "当前", "latest", "today", "recent", "current",
+)
+_EXTERNAL_FACT_MARKERS = (
+    "新闻", "资讯", "速报", "热点", "消息", "价格", "费用", "套餐",
+    "官网", "版本", "发布", "政策", "融资", "模型", "大模型",
+    "news", "headlines", "price", "pricing", "release", "policy",
+)
+_WEATHER_MARKERS = (
+    "天气", "气温", "下雨", "降雨", "温度", "weather", "temperature",
 )
 _ARTIFACT_MARKERS = (
     "生成", "创建", "新建", "做一个", "做个", "写一个", "写个", "产物",
@@ -194,10 +205,12 @@ def infer_task_contract(text: str) -> TaskContract:
 
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
-    wants_research = any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS)
+    wants_research = _wants_tool_backed_research(raw)
+    wants_weather = _wants_weather(raw)
     wants_browser = any(marker in compact or marker in lowered for marker in _BROWSER_MARKERS)
     wants_memory_search = any(marker in compact or marker in lowered for marker in _MEMORY_SEARCH_MARKERS)
     wants_system_status = any(marker in compact or marker in lowered for marker in _SYSTEM_STATUS_MARKERS)
+    wants_failure_reflection = _asks_for_failure_reflection(raw)
     wants_artifact = any(marker in compact or marker in lowered for marker in _ARTIFACT_MARKERS)
     wants_delete_artifact = any(marker in compact or marker in lowered for marker in _DELETE_ARTIFACT_MARKERS)
     wants_local_file = any(marker in compact or marker in lowered for marker in _LOCAL_FILE_MARKERS)
@@ -252,6 +265,14 @@ def infer_task_contract(text: str) -> TaskContract:
         verification_required = True
         reason = "current or external information requires tool-backed research"
 
+    if wants_weather:
+        kind = "local_work" if kind == "chat" else kind
+        capabilities.append("weather_lookup")
+        preferred_tools.append("shell_readonly")
+        checks.append("天气必须基于真实查询结果回答")
+        requires_tools = True
+        reason = "weather requires current tool-backed lookup"
+
     if wants_browser:
         kind = "browser_work" if kind == "chat" else kind
         capabilities.append("browser_work")
@@ -275,6 +296,14 @@ def infer_task_contract(text: str) -> TaskContract:
         checks.append("必须基于真实系统状态或命令结果回答")
         requires_tools = True
         reason = "user requested system status"
+
+    if wants_failure_reflection:
+        kind = "local_work" if kind == "chat" else kind
+        capabilities.append("failure_reflection")
+        preferred_tools.extend(["memory_search", "shell_readonly"])
+        checks.append("必须基于真实失败记录或上下文回答")
+        requires_tools = True
+        reason = "user requested reflection on recent failure"
 
     if wants_code and not wants_explicit_local_read:
         kind = "code_work"
@@ -309,7 +338,7 @@ def infer_task_contract(text: str) -> TaskContract:
         requires_tools = True
         reason = "user expects local file or artifact work"
 
-    if has_action and kind == "chat":
+    if has_action and kind == "chat" and not _looks_like_temporal_small_talk(raw):
         kind = "local_work"
         capabilities.append("local_work")
         preferred_tools.extend(["filesystem_read", "shell_readonly", "web_search"])
@@ -576,6 +605,39 @@ def _has_project_code_target(text: str) -> bool:
     ))
 
 
+def _wants_tool_backed_research(text: str) -> bool:
+    raw = text or ""
+    lowered = raw.lower()
+    compact = re.sub(r"\s+", "", lowered)
+    if any(marker in compact or marker in lowered for marker in _RESEARCH_MARKERS):
+        return True
+    has_time = any(marker in compact or marker in lowered for marker in _CURRENT_TIME_MARKERS)
+    has_external_fact = any(marker in compact or marker in lowered for marker in _EXTERNAL_FACT_MARKERS)
+    return has_time and has_external_fact
+
+
+def _wants_weather(text: str) -> bool:
+    lowered = (text or "").lower()
+    compact = re.sub(r"\s+", "", lowered)
+    return any(marker in compact or marker in lowered for marker in _WEATHER_MARKERS)
+
+
+def _looks_like_temporal_small_talk(text: str) -> bool:
+    lowered = (text or "").lower()
+    compact = re.sub(r"\s+", "", lowered)
+    has_time = any(marker in compact or marker in lowered for marker in _CURRENT_TIME_MARKERS)
+    has_soft_question = any(marker in compact or marker in lowered for marker in (
+        "怎么样", "如何", "状态怎么样", "还好吗", "咋样", "how are", "how is it going",
+    ))
+    has_concrete_target = (
+        _wants_weather(text)
+        or _wants_tool_backed_research(text)
+        or _has_project_code_target(text)
+        or bool(_LOCAL_FILE_PATH_RE.search(text or ""))
+    )
+    return has_time and has_soft_question and not has_concrete_target
+
+
 def _looks_like_chat_surface_code_target(text: str) -> bool:
     raw = text or ""
     compact = re.sub(r"\s+", "", raw.lower())
@@ -647,6 +709,18 @@ def _asks_to_locate_reply_source(text: str) -> bool:
         "文件名", "哪个文件", "root cause", "source file",
     ))
     return reply_surface and source_request
+
+
+def _asks_for_failure_reflection(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    reflection = any(marker in compact or marker in lowered for marker in (
+        "反思", "复盘", "总结失败", "reflect", "retrospect", "postmortem",
+    ))
+    failure = any(marker in compact or marker in lowered for marker in (
+        "失败", "错", "问题", "最近一次", "上一次", "last failure", "recent failure",
+    ))
+    return reflection and failure
 
 
 def _asks_to_read_local_file(text: str) -> bool:

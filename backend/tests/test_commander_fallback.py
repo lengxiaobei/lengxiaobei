@@ -618,6 +618,20 @@ def test_fast_research_does_not_stream_task_metadata():
     assert Commander._should_stream_task_metadata(plan, contract) is False
 
 
+def test_weather_lookup_does_not_stream_task_metadata():
+    plan = TaskPlan(
+        "general_task",
+        None,
+        {"capabilities": ["weather_lookup"]},
+        "用户请求需要工具执行",
+    )
+    contract = infer_task_contract("今天北京天气怎么样")
+
+    assert contract.requires_tools is True
+    assert "weather_lookup" in contract.capabilities
+    assert Commander._should_stream_task_metadata(plan, contract) is False
+
+
 def test_direct_turn_registry_is_explicit():
     intents = direct_turn_intents()
 

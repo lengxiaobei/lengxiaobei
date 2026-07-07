@@ -72,6 +72,28 @@ def test_public_turn_result_keeps_fast_research_as_inline_answer() -> None:
     assert task_metadata_is_hidden(result) is True
 
 
+def test_public_turn_result_keeps_weather_as_inline_answer() -> None:
+    result = public_turn_result({
+        "text": "北京现在 22°C，空气不太好。",
+        "plan": {
+            "intent": "general_task",
+            "tool": None,
+            "args": {"capabilities": ["weather_lookup"]},
+        },
+        "task_contract": {"kind": "local_work", "capabilities": ["weather_lookup"]},
+        "task_assessment": {"status": "completed"},
+        "task_run": {"kind": "local_work", "status": "completed"},
+        "tool_calls": [{"name": "web_fetch", "args": {"url": "https://wttr.in/Beijing?format=j1"}}],
+    })
+
+    assert result["text"].startswith("北京现在")
+    assert result["task_contract"] is None
+    assert result["task_assessment"] is None
+    assert result["task_run"] is None
+    assert result["tool_calls"] == []
+    assert task_metadata_is_hidden(result) is True
+
+
 def test_public_turn_result_compacts_raw_tool_payloads() -> None:
     raw_feed = "<rss>" + ("raw article body " * 100) + "</rss>"
     raw_html = "<html>" + ("local artifact source " * 100) + "</html>"

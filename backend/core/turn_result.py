@@ -53,7 +53,11 @@ def _is_inline_answer_result(result: dict[str, Any]) -> bool:
     plan = result.get("plan")
     if not isinstance(plan, dict):
         return False
-    return str(plan.get("intent") or "") == "fast_research"
+    if str(plan.get("intent") or "") == "fast_research":
+        return True
+    args = plan.get("args") if isinstance(plan.get("args"), dict) else {}
+    capabilities = args.get("capabilities") if isinstance(args, dict) else None
+    return isinstance(capabilities, list) and "weather_lookup" in capabilities
 
 
 def public_tool_calls(tool_calls: Any) -> list[dict[str, Any]]:

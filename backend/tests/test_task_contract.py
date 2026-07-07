@@ -497,6 +497,38 @@ def test_current_news_requires_tool_backed_research():
     assert all("来源" not in item for item in contract.acceptance_checks)
 
 
+def test_temporal_small_talk_does_not_become_research():
+    cmd = _make_commander()
+    for text in ("今天怎么样", "最近怎么样", "你今天怎么样", "今天状态怎么样"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert plan.intent == "chat", text
+
+
+def test_weather_requires_tool_lookup_without_news_research():
+    cmd = _make_commander()
+    contract = infer_task_contract("今天北京天气怎么样")
+    plan = cmd._plan("今天北京天气怎么样")
+
+    assert contract.kind == "local_work"
+    assert contract.requires_tools is True
+    assert "weather_lookup" in contract.capabilities
+    assert "shell_readonly" in contract.preferred_tools
+    assert plan.intent == "general_task"
+    assert plan.args["kind"] == "local_work"
+
+
+def test_fast_research_needs_news_topic_not_bare_today():
+    cmd = _make_commander()
+
+    assert cmd._plan("查一下今天最新 AI 资讯").intent == "fast_research"
+    assert cmd._plan("今日热点帮我挑 5 条").intent == "fast_research"
+    assert cmd._plan("看看今天怎么样").intent == "chat"
+
+
 def test_code_mutation_requires_real_file_change():
     contract = infer_task_contract("帮我修复 ChatPage 的按钮样式")
 

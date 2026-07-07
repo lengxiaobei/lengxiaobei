@@ -299,6 +299,8 @@ class Commander:
             return False
         if plan.intent == "fast_research":
             return False
+        if "weather_lookup" in contract.capabilities:
+            return False
         return bool(plan.intent != "chat" and contract.requires_tools)
 
     @staticmethod
