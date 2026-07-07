@@ -26,6 +26,13 @@ in the product tree.
   evidence now belongs to run-scoped `agent_runs` / `agent_steps` /
   `tool_calls`; `Dispatcher` keeps only a small in-process recent trace list for
   immediate diagnostics.
+- Removed the old `TaskRunner` manual/demo/review template layer. The remaining
+  runner is limited to internal MicroTask discovery, patch attempts,
+  verification, failure-outcome evidence, and stale-state cleanup; local
+  artifact creation belongs to the product execution path instead.
+- Split run-scoped trace schema and CRUD into `backend/storage/trace_store.py`.
+  `SQLiteBackend.trace_*` remains as a compatibility facade, but trace tables
+  no longer live inside the memory/session giant implementation.
 
 ## Current Size
 
