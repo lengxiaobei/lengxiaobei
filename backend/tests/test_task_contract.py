@@ -217,6 +217,9 @@ def test_agent_expectation_feedback_stays_chat():
     samples = (
         "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
         "让你处理项目膨胀，结果你越修越大",
+        "别打补丁了有问题找源头",
+        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+        "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证",
     )
     for text in samples:
         contract = infer_task_contract(text)

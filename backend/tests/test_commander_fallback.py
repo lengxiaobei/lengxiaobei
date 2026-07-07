@@ -589,7 +589,7 @@ def test_plain_chat_prompt_skips_recall_noise():
 
 def test_agent_expectation_feedback_prompt_rejects_no_task_defense():
     commander = Commander(dispatcher=None, memory=_Memory(), logger=None)
-    contract = infer_task_contract("我需要的是一个可以帮我解决问题的工作搭子")
+    contract = infer_task_contract("别打补丁了有问题找源头")
 
     prompt = commander._build_volatile_prompt([], task_contract=contract)
 
@@ -597,6 +597,11 @@ def test_agent_expectation_feedback_prompt_rejects_no_task_defense():
     assert "不要自我辩护" in prompt
     assert "不要说“你没给具体任务/文件/报错”" in prompt
     assert "工具得有目标才能用" in prompt
+    assert "先复现/观察真实输出/定位根因" in prompt
+    assert "不要泛化成团队管理" in prompt
+    assert "不要让用户贴代码" in prompt
+    assert "手里有具体场景" in prompt
+    assert "下次你扔个问题过来" in prompt
     assert "## 当前阶段" not in prompt
     assert "## 本轮任务契约" not in prompt
 
@@ -1127,6 +1132,38 @@ def test_ungrounded_local_state_claims_are_removed_for_plain_chat():
 
     assert "正常接话" in plain_question_tail
     assert "你看行不行" not in plain_question_tail
+
+
+def test_source_first_feedback_does_not_push_work_back_to_user():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    reply = commander._sanitize_assistant_reply(
+        "说得对。找源头意味着要肯花时间在为什么上。\n\n"
+        "但很多团队没有找源头的奢侈——老板要明天上线、客户要今天修复、KPI 催着交付。\n\n"
+        "真要改，应该先复现，再从现象倒推根因。\n\n"
+        "但我现在手头没有这个程序的实际样子、报错或者运行结果。\n\n"
+        "你那边能不能贴一段最近在补的代码，或者说一下程序大致是干嘛的。\n\n"
+        "先看一份完整日志/输出。\n\n"
+        "复现阶段先让你描述操作。\n\n"
+        "你说有还债的代码，丢过来我就按这个走。\n\n"
+        "你愿意的话接下来甩一个具体的场景过来。\n\n"
+        "等下次有具体东西要过，这条线就一直这么走。",
+        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+    )
+
+    assert "先复现" in reply
+    assert "倒推根因" in reply
+    assert "老板" not in reply
+    assert "客户" not in reply
+    assert "KPI" not in reply
+    assert "手头没有" not in reply
+    assert "贴一段" not in reply
+    assert "完整日志" not in reply
+    assert "程序大致是干嘛" not in reply
+    assert "描述操作" not in reply
+    assert "甩一个具体" not in reply
+    assert "丢过来" not in reply
+    assert "等下次" not in reply
 
 
 def test_next_step_is_preserved_for_real_work_reply():

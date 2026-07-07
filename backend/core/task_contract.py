@@ -798,12 +798,13 @@ def _looks_like_agent_expectation_feedback(text: str) -> bool:
     lowered = (text or "").lower()
     assistant_surface = any(marker in compact or marker in lowered for marker in (
         "工作搭子", "工作达子", "聊天能力", "回复能力", "解决问题",
-        "回复都回复不好", "你越修越大", "越修越大", "打补丁",
+        "回复都回复不好", "你越修越大", "越修越大", "打补丁", "小补丁", "补丁",
+        "找源头", "实际去使用", "实际使用", "乱改",
         "assistant", "agent", "work partner",
     ))
     feedback_shape = any(marker in compact or marker in lowered for marker in (
         "我需要的是", "我想要的是", "不是一个", "不是只", "不是个",
-        "结果你", "让你", "有啥用", "不需要的是",
+        "结果你", "让你", "有啥用", "不需要的是", "别", "不要", "不如", "才是",
     ))
     return assistant_surface and feedback_shape
 
