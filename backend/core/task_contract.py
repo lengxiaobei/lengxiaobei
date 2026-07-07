@@ -203,6 +203,20 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is referencing another agent, not a bounded local task",
         )
 
+    if _looks_like_reply_review(raw) and not _asks_to_locate_reply_source(raw):
+        return TaskContract(
+            objective=objective,
+            kind="chat",
+            capabilities=["conversation", "reply_review"],
+            requires_tools=False,
+            artifact_expected=False,
+            verification_required=False,
+            browser_expected=False,
+            acceptance_checks=["直接评价当前/上一轮回复问题，不先调用工具"],
+            preferred_tools=[],
+            reason="user is reviewing the assistant reply, not requesting local execution",
+        )
+
     has_action = _has_action(raw)
     has_pasted_data = _has_pasted_data(raw)
     wants_research = _wants_tool_backed_research(raw)
@@ -636,6 +650,21 @@ def _looks_like_temporal_small_talk(text: str) -> bool:
         or bool(_LOCAL_FILE_PATH_RE.search(text or ""))
     )
     return has_time and has_soft_question and not has_concrete_target
+
+
+def _looks_like_reply_review(text: str) -> bool:
+    compact = re.sub(r"\s+", "", (text or "").lower())
+    lowered = (text or "").lower()
+    reply_target = any(marker in compact or marker in lowered for marker in (
+        "你这回复", "你刚才回复", "刚才回复", "这个回复", "这回复",
+        "你回复", "你的回复", "回复全都", "答非所问", "驴唇不对马嘴",
+        "your reply", "your answer", "that reply",
+    ))
+    critique = any(marker in compact or marker in lowered for marker in (
+        "哪里不对", "正常吗", "对吗", "奇怪", "离谱", "问题", "不对",
+        "答偏", "弱智", "不好", "bad", "wrong", "weird",
+    ))
+    return reply_target and critique
 
 
 def _looks_like_chat_surface_code_target(text: str) -> bool:

@@ -212,6 +212,32 @@ def test_project_complaint_without_action_stays_chat():
     assert plan.intent == "chat"
 
 
+def test_reply_review_with_look_verb_stays_analysis():
+    cmd = _make_commander()
+    for text in (
+        "你看看你这回复正常吗",
+        "你看下你刚才回复的问题",
+        "看看你这回复哪里不对",
+    ):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert plan.intent == "chat", text
+
+
+def test_reply_source_location_still_routes_to_work():
+    cmd = _make_commander()
+    text = "找一个导致回复僵硬的源头文件"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert plan.intent == "general_task"
+
+
 def test_planner_understands_pronoun_followup_for_current_ui():
     cmd = _make_commander()
 
