@@ -53,16 +53,19 @@ in the product tree.
   Fast research now uses feed/search relevance plus source diversity instead of
   hard-coded news-topic ranking for vendors, markets, security, ads, and other
   one-off categories.
+- Removed the old `/api/status` compatibility alias and cleaned health/root API
+  wording so product responses describe LengXiaobei itself, not the reference
+  projects used during design.
 
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
 `node_modules`, and build output:
 
-- Total tracked source/docs/scripts: about 46.2k lines.
-- `backend`: about 36.4k lines.
-- `backend/tests`: about 12.9k lines.
-- Production backend code: about 23.5k lines.
+- Total tracked source/docs/scripts: about 46.6k lines.
+- `backend`: about 36.9k lines.
+- `backend/tests`: about 13.2k lines.
+- Production backend code: about 23.7k lines.
 - `frontend/src`: about 9.1k lines.
 - `docs` and `scripts`: about 0.4k lines after deleting stale RSI docs and
   keeping only current boundary docs.
@@ -154,6 +157,7 @@ Delete or isolate code that only exists as:
 
 - Legacy skill export/import routes.
 - Deleted autonomy route tests.
+- Legacy product API aliases such as `/api/status`.
 - Old channel/evolution/MCP/clarify wrappers.
 - Duplicate local-document or local-artifact planners.
 - Unused "demo" artifact templates.

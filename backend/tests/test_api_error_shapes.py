@@ -68,6 +68,21 @@ def test_internal_flag_does_not_expand_product_routes(tmp_path):
         assert c.get("/api/autonomy/v2/stats").status_code == 404
 
 
+def test_legacy_status_alias_removed(client):
+    assert client.get("/api/status").status_code == 404
+
+
+def test_health_response_uses_product_terms(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["service"] == "lengxiaobei-local-agent"
+    raw = response.text.lower()
+    assert "openclaw" not in raw
+    assert "hermes" not in raw
+    assert "openhuman" not in raw
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

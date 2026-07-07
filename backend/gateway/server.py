@@ -1,10 +1,4 @@
-"""FastAPI gateway for the YourAgent refactor.
-
-参考来源：
-- OpenClaw：Gateway 统一 HTTP/WebSocket/外部渠道入口，再交给 Commander/Dispatcher。
-- OpenHuman：Gateway 启动时挂载长期记忆树、向量检索、图谱和同步管理器。
-- Hermes：Gateway 挂载 SKILL.md playbook library 和 trace 记录，形成可追踪执行边界。
-"""
+"""FastAPI gateway for the LengXiaobei local execution runtime."""
 
 from __future__ import annotations
 
@@ -34,7 +28,7 @@ def create_app(
     project_root: Path | None = None,
     data_dir: Path | None = None,
 ) -> FastAPI:
-    """Create the canonical ASGI app, following OpenClaw's gateway boundary."""
+    """Create the canonical ASGI app for product HTTP and WebSocket traffic."""
     internal_apis_enabled = (
         _flag_on("ENABLE_INTERNAL_APIS")
         if include_internal_apis is None
@@ -47,8 +41,8 @@ def create_app(
     )
     settings = get_settings()
     app = FastAPI(
-        title="LengXiaobei YourAgent Gateway",
-        description="Local-first autonomous agent gateway inspired by OpenClaw, Hermes, and OpenHuman.",
+        title="LengXiaobei Local Agent Gateway",
+        description="Local-first execution gateway for chat, memory, model status, and local actions.",
         version="3.1.0",
     )
     app.state.runtime = runtime
@@ -90,8 +84,8 @@ def create_app(
     async def root() -> dict[str, Any]:
         return {
             "status": "ok",
-            "service": "lengxiaobei-youragent-gateway",
-            "message": "LengXiaobei backend is running. Open /docs for API docs or start the frontend at http://127.0.0.1:5173.",
+            "service": "lengxiaobei-local-agent",
+            "message": "LengXiaobei backend is running. Start the frontend at http://127.0.0.1:5173.",
             "docs": "/docs",
             "health": "/api/health",
             "system_status": "/api/system/status",
@@ -116,27 +110,18 @@ def create_app(
             "routes": routes,
         }
 
-    @app.get("/api/status")
-    async def legacy_status() -> dict[str, Any]:
-        return {
-            "status": "running",
-            "uptime_seconds": round(time.time() - runtime.started_at, 3),
-            "service": "lengxiaobei-youragent-gateway",
-            "note": "Use /api/system/status for the canonical status endpoint.",
-        }
-
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         return {
             "status": "healthy",
-            "service": "lengxiaobei-youragent-gateway",
+            "service": "lengxiaobei-local-agent",
             "uptime_seconds": round(time.time() - runtime.started_at, 3),
-            "components": {"gateway": "OpenClaw-inspired", "memory": "OpenHuman-inspired", "reflection": "Hermes-inspired"},
+            "components": {"gateway": "ready", "memory": "ready", "failure_feedback": "ready"},
         }
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:
-        """WebSocket channel,参考 OpenClaw 多渠道接入。"""
+        """WebSocket channel for product chat traffic."""
         try:
             await ws.accept()
             await ws.send_json({"type": "system.connected", "payload": {"status": "connected"}})
