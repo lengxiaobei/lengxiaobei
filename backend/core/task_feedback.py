@@ -8,9 +8,43 @@ from backend.core.stream_events import emit_stream_event
 from backend.core.task_contract import TaskContract
 
 
+GENERAL_TASK_INTENT = "general_task"
+SPLIT_SMALL_TASK_INTENT = "split_small_task"
+VERIFY_PREVIOUS_TASK_INTENT = "verify_previous_task"
+
+RECOVERY_TASK_INTENTS = frozenset({
+    GENERAL_TASK_INTENT,
+    SPLIT_SMALL_TASK_INTENT,
+    VERIFY_PREVIOUS_TASK_INTENT,
+})
+
+PROGRESS_LABELS_BY_INTENT: dict[str, dict[str, str]] = {
+    "browser_action": {"executing": "正在操作浏览器"},
+    "fast_research": {"executing": "正在查资料"},
+    "local_html_artifact": {"executing": "正在生成本地页面"},
+    "local_markdown_artifact": {"executing": "正在写文档"},
+    "open_recent_artifact": {"executing": "正在打开产物"},
+    "install_recent_artifact": {"executing": "正在安装桌面入口"},
+    "remove_recent_artifact": {"executing": "正在清理产物"},
+    "project_check": {"executing": "正在跑检查"},
+    "code_engineer_task": {"executing": "正在修改代码"},
+    "local_doc_lookup": {"executing": "正在读取本地文档"},
+    "local_file_read": {"executing": "正在读取文件"},
+    "direct_shell": {"executing": "正在运行命令"},
+}
+
+RECOVERY_PROGRESS_BY_KIND = {
+    "research": "正在查资料",
+    "browser_work": "正在操作浏览器",
+    "code_work": "正在修改代码",
+    "local_work": "正在处理本地任务",
+    "analysis": "正在分析",
+}
+
+
 def assessment_contract_for_plan(plan: Any, contract: TaskContract) -> TaskContract:
     """Adjust the assessment contract for special deterministic plans."""
-    if plan.intent != "verify_previous_task":
+    if plan.intent != VERIFY_PREVIOUS_TASK_INTENT:
         return contract
     args = plan.args if isinstance(plan.args, dict) else {}
     objective = (
@@ -56,39 +90,19 @@ def emit_task_progress(plan: Any, stage: str, *, status: str = "") -> None:
 
 def task_progress_labels(plan: Any) -> dict[str, str]:
     """Return user-facing progress labels for a plan."""
-    if plan.intent in {"general_task", "split_small_task", "verify_previous_task"}:
+    if plan.intent in RECOVERY_TASK_INTENTS:
         kind = str((plan.args or {}).get("kind") or "")
-        executing = {
-            "research": "正在查资料",
-            "browser_work": "正在操作浏览器",
-            "code_work": "正在修改代码",
-            "local_work": "正在处理本地任务",
-            "analysis": "正在分析",
-        }.get(kind, "正在执行任务")
-        if plan.intent == "split_small_task":
+        executing = RECOVERY_PROGRESS_BY_KIND.get(kind, "正在执行任务")
+        if plan.intent == SPLIT_SMALL_TASK_INTENT:
             executing = "正在拆小执行"
-        if plan.intent == "verify_previous_task":
+        if plan.intent == VERIFY_PREVIOUS_TASK_INTENT:
             executing = "正在补检查"
         return {
             "planned": "已识别任务",
             "executing": executing,
             "verifying": "正在检查结果",
         }
-    by_intent: dict[str, dict[str, str]] = {
-        "browser_action": {"executing": "正在操作浏览器"},
-        "fast_research": {"executing": "正在查资料"},
-        "local_html_artifact": {"executing": "正在生成本地页面"},
-        "local_markdown_artifact": {"executing": "正在写文档"},
-        "open_recent_artifact": {"executing": "正在打开产物"},
-        "install_recent_artifact": {"executing": "正在安装桌面入口"},
-        "remove_recent_artifact": {"executing": "正在清理产物"},
-        "project_check": {"executing": "正在跑检查"},
-        "code_engineer_task": {"executing": "正在修改代码"},
-        "local_doc_lookup": {"executing": "正在读取本地文档"},
-        "local_file_read": {"executing": "正在读取文件"},
-        "direct_shell": {"executing": "正在运行命令"},
-    }
-    labels = by_intent.get(plan.intent, {"executing": "正在执行任务"})
+    labels = PROGRESS_LABELS_BY_INTENT.get(plan.intent, {"executing": "正在执行任务"})
     return {
         "planned": "已识别任务",
         "verifying": "正在检查结果",
@@ -116,7 +130,7 @@ def compact_general_task_reply(
     reply: str,
 ) -> str:
     """Collapse broad tool-backed task replies into a short user result."""
-    if plan.intent not in {"general_task", "split_small_task", "verify_previous_task"}:
+    if plan.intent not in RECOVERY_TASK_INTENTS:
         return reply
     status = str(getattr(assessment, "status", "") or "")
     if status == "answered":
@@ -134,7 +148,7 @@ def compact_general_task_reply(
     )
     brief_answer_requested = _brief_answer_requested(objective)
     record_requested = _processing_record_requested(objective)
-    if plan.intent == "general_task" and _is_user_facing_general_task_reply(user_reply):
+    if plan.intent == GENERAL_TASK_INTENT and _is_user_facing_general_task_reply(user_reply):
         if brief_answer_requested:
             return user_reply
         lines = [user_reply]
@@ -149,7 +163,7 @@ def compact_general_task_reply(
         return "\n".join(lines).strip()
 
     source_file_answer = _source_file_answer_from_evidence(objective, evidence)
-    if plan.intent == "general_task" and source_file_answer:
+    if plan.intent == GENERAL_TASK_INTENT and source_file_answer:
         if brief_answer_requested:
             return source_file_answer
         lines = [source_file_answer]
@@ -159,7 +173,7 @@ def compact_general_task_reply(
             lines.extend(evidence_lines)
         return "\n".join(lines).strip()
 
-    if plan.intent == "split_small_task":
+    if plan.intent == SPLIT_SMALL_TASK_INTENT:
         title = {
             "completed": "已拆小执行",
             "completed_unverified": "已拆小执行，待检查",
@@ -167,7 +181,7 @@ def compact_general_task_reply(
             "blocked": "拆小后仍卡住",
             "stalled": "拆小后仍没动手",
         }.get(status, "已拆小处理")
-    elif plan.intent == "verify_previous_task":
+    elif plan.intent == VERIFY_PREVIOUS_TASK_INTENT:
         title = {
             "completed": "检查通过",
             "completed_unverified": "检查已执行，仍需确认",

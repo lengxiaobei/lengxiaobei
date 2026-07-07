@@ -14,6 +14,7 @@ import logging
 import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
+from backend.core import task_feedback
 from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
 from backend.core.fast_research import (
@@ -22,6 +23,7 @@ from backend.core.fast_research import (
     news_impact_line,
     select_diverse_feed_items,
 )
+from backend.core.intent_router import TaskPlan
 from backend.core.local_artifacts import run_remove_recent_artifact
 from backend.core.stream_events import reset_event_sink, set_event_sink
 from backend.core.task_contract import assess_task_result, infer_task_contract
@@ -461,6 +463,33 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert "处理完了：" not in result["text"]
     assert "## 执行日志" not in result["text"]
     assert "内部过程说明" not in result["text"]
+
+
+def test_task_progress_labels_keep_explicit_user_facing_boundary():
+    assert set(task_feedback.PROGRESS_LABELS_BY_INTENT) == {
+        "browser_action",
+        "fast_research",
+        "local_html_artifact",
+        "local_markdown_artifact",
+        "open_recent_artifact",
+        "install_recent_artifact",
+        "remove_recent_artifact",
+        "project_check",
+        "code_engineer_task",
+        "local_doc_lookup",
+        "local_file_read",
+        "direct_shell",
+    }
+    labels = task_feedback.task_progress_labels(TaskPlan(
+        "general_task",
+        None,
+        {"kind": "code_work"},
+        "用户请求需要工具执行",
+    ))
+
+    assert labels["planned"] == "已识别任务"
+    assert labels["executing"] == "正在修改代码"
+    assert labels["verifying"] == "正在检查结果"
 
 
 def test_general_task_preserves_substantive_answer_after_tools():
