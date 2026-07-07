@@ -1,6 +1,6 @@
 # LengXiaobei Prune Audit
 
-Date: 2026-07-07
+Date: 2026-07-08
 
 This document is the current pruning boundary for LengXiaobei. It replaces the
 old running audit log; detailed historical notes should stay in git history, not
@@ -138,25 +138,33 @@ Delete or isolate code that only exists as:
    execution, task feedback, prompt construction, response formatting, and loop
    guardrails should stay in their extracted modules.
 
-4. `frontend/src/components/Chat/TaskResultCards.tsx`
+4. Static intent and reply-quality patches
+
+   `backend/core/task_contract.py`, `backend/core/static_intents.py`, and
+   `backend/core/response_formatting.py` should not keep absorbing every bad
+   reply as a new phrase rule. Keep small deterministic gates only when they
+   protect a real tool boundary. Otherwise move examples into interpreter
+   regression fixtures and fix the objective/planner boundary.
+
+5. `frontend/src/components/Chat/TaskResultCards.tsx`
 
    Continue moving result cards from plan/assessment-derived rendering to
    `TaskRun`-driven rendering, then delete the old assessment fallbacks once
    each product path emits a complete `TaskRun`.
 
-5. `backend/memory/sqlite_backend.py`
+6. `backend/memory/sqlite_backend.py`
 
    Trace, session, failure-pattern, profile, and MicroTask schema storage have
    been split out. Continue by moving the remaining memory-node facade helpers
    into explicit storage slices while preserving the public facade.
 
-6. `backend/core/local_artifacts.py`
+7. `backend/core/local_artifacts.py`
 
    Keep the product artifact workflow, but separate command parsing, file IO,
    preview metadata, and recent-artifact lookup so artifact features stop
    accreting in one file.
 
-7. `docs/`
+8. `docs/`
 
    Docs should describe current boundaries. Long audit diaries belong in git
    history.

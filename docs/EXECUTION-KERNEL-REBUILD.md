@@ -1,6 +1,6 @@
 # LengXiaobei Execution Kernel
 
-Date: 2026-07-07
+Date: 2026-07-08
 
 This is the current execution-kernel boundary. It replaces the old long rebuild
 log; the historical sequence is available in git history.
@@ -55,6 +55,166 @@ of the product path.
 - `backend/tools/registry.py` registers local tools.
 - `backend/skills/loader.py` loads current `SKILL.md` playbooks.
 
+## Target Kernel Architecture
+
+The target system has one product path and several internal support paths.
+Chat text, local tool work, browser work, file work, and code work should all
+end as a `TaskRun` when they are real work.  Internal helper concepts may exist,
+but they should not be the frontend contract.
+
+```text
+UserMessage
+  -> ObjectiveInterpreter
+  -> TaskPlanner
+  -> CapabilityExecutor
+  -> EvidenceCollector
+  -> Verifier
+  -> TaskRun
+  -> ProductPresenter
+  -> FailureEvent, when the run failed or the user reports failure
+```
+
+### 1. ObjectiveInterpreter
+
+Responsibility:
+
+- decide whether the user is chatting, asking a capability question, or asking
+  for local execution;
+- identify the real objective in user language;
+- produce a small capability family such as `chat`, `research`, `browser`,
+  `local_file`, `code`, `artifact`, `system_check`, or `repair`.
+
+Rules:
+
+- Do not keep adding one-off static intents for every new wording.
+- Keyword rules may only gate dangerous or deterministic tool paths.
+- Reply-quality fixes should become regression examples for the interpreter,
+  not permanent growing phrase tables.
+
+### 2. TaskPlanner
+
+Responsibility:
+
+- turn an execution objective into a short plan with expected evidence and
+  acceptance checks;
+- refuse fake work when tools, credentials, local access, or model quota are
+  unavailable;
+- make the plan executable by current local tools.
+
+Output must include:
+
+- objective,
+- capability family,
+- planned actions,
+- expected artifacts,
+- verification requirement,
+- failure categories that can be detected.
+
+### 3. CapabilityExecutor
+
+Responsibility:
+
+- execute the plan through files, shell, browser, web, memory, or code tools;
+- stream plain progress labels;
+- collect structured evidence while hiding raw implementation detail from the
+  product UI.
+
+This layer owns tool loops and retry rules.  It should not own frontend wording,
+long-term repair policy, or product card layout.
+
+### 4. EvidenceCollector And Verifier
+
+Responsibility:
+
+- record what actually happened: files read, files changed, commands run,
+  browser/web actions, artifacts, stdout/stderr summaries, and failures;
+- verify completion with the smallest meaningful check;
+- mark unverifiable work as `completed_unverified`, not `completed`.
+
+Verification examples:
+
+- generated file exists and is non-empty;
+- test command passed;
+- browser page loaded and visible state matches the request;
+- researched answer cites retrieved evidence;
+- local cleanup reduced or removed the targeted code surface.
+
+### 5. TaskRun Product Contract
+
+`backend/core/task_run.py` is the product boundary.  Normal frontend code should
+render only `TaskRun.to_public_dict()` plus plain message text.
+
+Required fields for real work:
+
+- `objective`
+- `kind`
+- `status`
+- `plan`
+- `actions`
+- `evidence`
+- `artifacts`
+- `verification`
+- `failure`
+- `next_actions`
+- `presentation`
+
+Deprecated frontend dependencies:
+
+- raw `tool_calls` as the primary task display;
+- `task_contract` / `task_assessment` as product cards;
+- `plan.intent` as UI behavior;
+- skill hits, trace IDs, microtask IDs, reflection names, and other internal
+  labels.
+
+### 6. ProductPresenter
+
+Responsibility:
+
+- show what is happening, what finished, where the result is, and what the user
+  can do next;
+- translate failed work into plain cause and next step;
+- hide internal concepts unless the user explicitly opens a debug surface.
+
+The normal user surface is Chat plus Memory.  Debug surfaces may exist behind
+developer-only routes or logs, but they must not be part of the ordinary chat
+experience.
+
+### 7. FailureEvent Loop
+
+Every real failure should be representable as:
+
+```text
+FailureEvent {
+  user_goal,
+  signal,
+  failed_layer,
+  category,
+  evidence,
+  expected_behavior,
+  repair_task,
+  regression_test
+}
+```
+
+Sources:
+
+- explicit user feedback such as retry, cancel, edit-and-resend, or "答非所问";
+- verifier failure;
+- tool failure;
+- model promise without action;
+- no artifact for artifact-required work.
+
+The repair loop is:
+
+```text
+FailureEvent -> classify layer -> create small repair task -> run focused test
+-> commit only if the failure is prevented -> keep the regression test
+```
+
+Do not use FailureEvent as an excuse to add another prompt patch.  The preferred
+fix order is interpreter boundary, planner contract, executor behavior,
+verifier, then UI wording.
+
 ## Frontend Boundary
 
 The product frontend is Chat plus Memory.
@@ -76,6 +236,116 @@ Chat should not default to:
 
 Memory should show user-understandable knowledge and conversation search, not
 raw storage mechanics.
+
+## Keep / Refactor / Delete Boundary
+
+Keep:
+
+- FastAPI gateway and current product routes.
+- Chat and Memory as the normal product surface.
+- `TaskRun` as the frontend execution contract.
+- local tools that actually read, write, browse, run commands, or verify.
+- FailureEvent and user feedback capture.
+- tests that pin a real user-visible behavior.
+
+Refactor:
+
+- `commander.py`: keep only turn coordination; move interpretation, planning,
+  loop iteration, verification, and presentation into owned modules.
+- `task_contract.py`: shrink from phrase accumulation into capability-family
+  classification plus regression fixtures.
+- `chatStore.ts` and chat components: render from `TaskRun` first; keep legacy
+  task assessment only as temporary history compatibility.
+- `sqlite_backend.py`: continue moving storage tables into explicit stores.
+- `local_artifacts.py`: split parsing, file IO, preview metadata, and verify
+  logic only when doing so reduces code or clarifies ownership.
+
+Delete or hide:
+
+- product routes for autonomy, trace, skill admin, crons, scheduler, and system
+  tool debug.
+- demo/review templates that do not run a real user task.
+- duplicate evidence tables or UI panels that rebuild the same outcome from
+  old contracts.
+- tests for deleted routes or implementation history.
+- static scoring tables and phrase patches that do not protect a current
+  capability boundary.
+
+## Implementation Phases
+
+### Phase 0: Freeze Product Surface
+
+Goal:
+
+- stop adding new panels and static intent branches;
+- keep the UI to Chat, Memory, Settings/model config if needed, and developer
+  debug only when explicitly opened.
+
+Gate:
+
+- no user-facing route or component exposes trace, skill hits, microtasks,
+  contracts, or raw tool payloads by default.
+
+### Phase 1: Canonical TaskRun
+
+Goal:
+
+- every real execution path emits a complete `TaskRun`;
+- frontend task cards render from `TaskRun.presentation`, artifacts, failure,
+  verification, and next actions.
+
+Gate:
+
+- no new product UI reads `plan.intent`, `task_contract`, or `task_assessment`;
+- legacy fields are read only for old history compatibility.
+
+### Phase 2: Interpreter And Planner Boundary
+
+Goal:
+
+- replace scattered static-intent patches with one interpreter contract and
+  regression fixtures;
+- planner produces executable plans with expected evidence and verification.
+
+Gate:
+
+- adding a new wording example does not require a new product branch unless it
+  introduces a real capability family.
+
+### Phase 3: Executor And Verifier
+
+Goal:
+
+- tool loops produce structured actions and evidence;
+- every completed work item has verification or is explicitly unverified.
+
+Gate:
+
+- artifact tasks prove artifact existence;
+- code tasks run focused checks;
+- browser tasks prove visible state;
+- research tasks cite retrieved evidence.
+
+### Phase 4: FailureEvent Repair Loop
+
+Goal:
+
+- real user failures become classified repair tasks and regression tests;
+- stalled repair attempts stop instead of spending cycles.
+
+Gate:
+
+- a repeated failure has a durable event, a layer/category, and a regression
+  test or an explicit reason it cannot be tested yet.
+
+## Risk And Rollback
+
+- Keep commits small and source-owned: one boundary change per commit.
+- Prefer deleting public exposure before deleting internal storage.
+- Preserve compatibility facades until callers are removed by search.
+- For each removal, run focused tests plus the relevant frontend build.
+- Rollback is a normal git revert of the small commit; do not mix cleanup,
+  behavioral changes, and large file moves in one commit.
 
 ## Current Prune Pressure
 
