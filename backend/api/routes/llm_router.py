@@ -9,6 +9,8 @@ from backend.api.routes import runtime
 
 router = APIRouter()
 
+_MODEL_SERVICE_UNAVAILABLE = "模型服务暂不可用"
+
 
 def public_router_status(status: dict) -> dict:
     """Project provider status down to fields the product UI needs."""
@@ -51,7 +53,7 @@ def public_health_check_results(results: dict) -> dict:
 async def router_status(rt=Depends(runtime)) -> dict:
     """Get LLM router status including all providers and their health."""
     if not rt.llm_router:
-        return {"error": "LLM router not available"}
+        return {"error": _MODEL_SERVICE_UNAVAILABLE}
     return public_router_status(rt.llm_router.get_status())
 
 
@@ -59,7 +61,7 @@ async def router_status(rt=Depends(runtime)) -> dict:
 async def health_check(provider: str | None = None, rt=Depends(runtime)) -> dict:
     """Run health check on a specific or all providers."""
     if not rt.llm_router:
-        return {"error": "LLM router not available"}
+        return {"error": _MODEL_SERVICE_UNAVAILABLE}
     results = await rt.llm_router.health_check(provider)
     return {"results": public_health_check_results(results)}
 
@@ -73,10 +75,10 @@ class LLMSelectRequest(BaseModel):
 async def select_provider(payload: LLMSelectRequest, rt=Depends(runtime)) -> dict:
     """Switch the active provider/model, but only after it is verified usable."""
     if not rt.llm_router:
-        return {"error": "LLM router not available"}
+        return {"error": _MODEL_SERVICE_UNAVAILABLE}
     try:
         return rt.llm_router.select_primary(payload.provider, payload.model)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="没有找到这个模型") from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail="这个模型当前不可用，请先完成模型检查") from exc

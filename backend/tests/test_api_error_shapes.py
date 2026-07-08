@@ -151,6 +151,48 @@ def test_llm_health_check_hides_provider_debug_fields(client):
     assert "error" not in provider
 
 
+def test_llm_unavailable_responses_hide_internal_component_name(client):
+    client.app.dependency_overrides[runtime] = lambda: SimpleNamespace(llm_router=None)
+    try:
+        status = client.get("/api/llm/status")
+        health = client.post("/api/llm/health-check")
+        select = client.post("/api/llm/select", json={"provider": "minimax", "model": "x"})
+    finally:
+        client.app.dependency_overrides.pop(runtime, None)
+
+    for response in (status, health, select):
+        assert response.status_code == 200
+        assert response.json() == {"error": "模型服务暂不可用"}
+        raw = response.text.lower()
+        assert "llm router" not in raw
+        assert "provider" not in raw
+        assert "not available" not in raw
+
+
+def test_llm_select_errors_hide_router_details(client):
+    class FakeRouter:
+        def select_primary(self, provider, model=None):
+            if provider == "missing":
+                raise ValueError("unknown provider: missing")
+            raise RuntimeError("provider is not usable: minimax")
+
+    client.app.dependency_overrides[runtime] = lambda: SimpleNamespace(llm_router=FakeRouter())
+    try:
+        unknown = client.post("/api/llm/select", json={"provider": "missing", "model": "x"})
+        unusable = client.post("/api/llm/select", json={"provider": "minimax", "model": "x"})
+    finally:
+        client.app.dependency_overrides.pop(runtime, None)
+
+    assert unknown.status_code == 404
+    assert unknown.json()["detail"] == "没有找到这个模型"
+    assert unusable.status_code == 409
+    assert unusable.json()["detail"] == "这个模型当前不可用，请先完成模型检查"
+    raw = f"{unknown.text}\n{unusable.text}".lower()
+    assert "unknown provider" not in raw
+    assert "provider is not usable" not in raw
+    assert "llm router" not in raw
+
+
 def test_llm_raw_test_endpoint_is_not_product_api(client):
     response = client.post("/api/llm/test", json={"prompt": "say hi"})
     assert response.status_code == 404
@@ -206,6 +248,20 @@ def test_sessions_unavailable_response_hides_internal_component_name(client):
     assert rename.status_code == 503
     assert "会话服务暂不可用" in rename.text
     assert "session manager" not in rename.text.lower()
+
+
+def test_profile_unavailable_response_hides_internal_component_name(client):
+    client.app.dependency_overrides[runtime] = lambda: SimpleNamespace()
+    try:
+        response = client.get("/api/profile")
+    finally:
+        client.app.dependency_overrides.pop(runtime, None)
+
+    assert response.status_code == 503
+    assert "个人档案服务暂不可用" in response.text
+    raw = response.text.lower()
+    assert "user profile manager" not in raw
+    assert "not available" not in raw
 
 
 def test_memory_search_post_alias_is_not_product_api(client):

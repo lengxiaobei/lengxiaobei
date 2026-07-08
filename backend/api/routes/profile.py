@@ -24,6 +24,7 @@ from backend.api.routes import runtime
 router = APIRouter()
 
 _TARGETS = ("user", "memory")
+_PROFILE_SERVICE_UNAVAILABLE = "个人档案服务暂不可用"
 
 
 def _check_target(target: str) -> None:
@@ -38,7 +39,7 @@ def _profile(rt):
         m = getattr(rt, attr, None)
         if m is not None:
             return m
-    raise HTTPException(status_code=503, detail="user profile manager not available")
+    raise HTTPException(status_code=503, detail=_PROFILE_SERVICE_UNAVAILABLE)
 
 
 @router.get("")
