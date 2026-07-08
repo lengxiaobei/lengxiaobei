@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortPath } from "../components/Chat/evidenceLabels";
 import { InputArea } from "../components/Chat/InputArea";
 import { MessageList } from "../components/Chat/MessageList";
+import { apiJson } from "../api/client";
 import { useChatStore } from "../stores/chatStore";
 import { useSystemStore } from "../stores/systemStore";
 import type { ChatMessage, SessionSummary } from "../stores/chatStore";
@@ -281,12 +282,10 @@ export function ChatPage() {
             onChange={async (provider, model) => {
               setModelSwitching(true);
               try {
-                const res = await fetch(`${apiBase}/api/llm/select`, {
+                await apiJson("/api/llm/select", {
                   method: "POST",
-                  headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ provider, model }),
-                });
-                if (!res.ok) throw new Error(await res.text());
+                }, apiBase);
                 await refreshLlmStatus();
                 await refreshStatus();
               } finally {

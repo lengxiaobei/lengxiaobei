@@ -158,6 +158,8 @@ in the product tree.
   handlers.
 - Changed chat delivery/open-action failures to show fixed product wording
   instead of surfacing raw JavaScript/API error messages in button status text.
+- Changed the chat model switcher to use the shared API client instead of
+  throwing an `Error` built from the raw HTTP response body.
 - Projected `/api/system/status` and `/api/llm/status` down to product fields
   needed by the UI: active provider/model, usable flag, health flag, and model
   list. Provider base URLs, credential state, fail counts, raw last errors,

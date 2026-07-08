@@ -351,11 +351,17 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
         "_repair_direct_chat_reply",
         "_direct_chat_reply_needs_repair",
         "_direct_chat_fallback",
+        "_chat_style_context",
+        "_revise_chat_reply",
+        "_chat_reply_needs_revision",
+        "_chat_reply_backup",
         "本轮普通对话回复要求",
+        "本次文字回应风格",
         "客服式开场",
         "开放式追问",
         "复述前情",
         "上一条仍在索取上下文",
+        "刚才那版仍在要背景",
     ]
 
     for marker in forbidden:
@@ -573,11 +579,14 @@ def test_frontend_message_state_does_not_store_internal_turn_metrics():
 def test_chat_action_components_do_not_surface_raw_error_messages():
     message_list = _read("frontend/src/components/Chat/MessageList.tsx")
     evidence_chips = _read("frontend/src/components/Chat/EvidenceChips.tsx")
+    chat_page = _read("frontend/src/pages/ChatPage.tsx")
 
     assert "err.message" not in message_list
     assert "String(err)" not in message_list
     assert "err.message" not in evidence_chips
     assert "String(err)" not in evidence_chips
+    assert "await res.text()" not in chat_page
+    assert "throw new Error(await res.text())" not in chat_page
 
 
 def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_buckets():
