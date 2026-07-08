@@ -12,14 +12,8 @@ export type SystemStatus = {
     provider: string;
     model: string;
     models?: string[];
-    base_url: string;
-    api_key_configured: boolean;
     healthy?: boolean;
     usable?: boolean;
-    fail_count?: number;
-    last_error_reason?: string;
-    last_error?: string;
-    fallback: string;
   };
 };
 

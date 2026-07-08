@@ -533,7 +533,6 @@ type LlmStatus = {
     usable?: boolean;
     healthy?: boolean;
     models?: string[];
-    last_error?: string;
   }>;
 };
 

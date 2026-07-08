@@ -83,6 +83,40 @@ def test_health_response_uses_product_terms(client):
     assert "openhuman" not in raw
 
 
+def test_system_status_hides_model_debug_fields(client):
+    response = client.get("/api/system/status")
+    assert response.status_code == 200
+    model = response.json().get("model") or {}
+
+    assert "provider" in model
+    assert "model" in model
+    assert "models" in model
+    assert "usable" in model
+    assert "base_url" not in model
+    assert "api_key_configured" not in model
+    assert "fail_count" not in model
+    assert "last_error" not in model
+    assert "last_error_reason" not in model
+    assert "fallback" not in model
+
+
+def test_llm_status_hides_provider_debug_fields(client):
+    response = client.get("/api/llm/status")
+    assert response.status_code == 200
+    providers = response.json().get("providers") or {}
+    assert providers
+    for provider in providers.values():
+        assert "models" in provider
+        assert "usable" in provider
+        assert "healthy" in provider
+        assert "base_url" not in provider
+        assert "credential_configured" not in provider
+        assert "fail_count" not in provider
+        assert "last_error" not in provider
+        assert "last_error_reason" not in provider
+        assert "priority" not in provider
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

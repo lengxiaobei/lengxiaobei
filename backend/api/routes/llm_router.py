@@ -10,12 +10,32 @@ from backend.api.routes import runtime
 router = APIRouter()
 
 
+def public_router_status(status: dict) -> dict:
+    """Project provider status down to fields the product UI needs."""
+
+    providers = status.get("providers") if isinstance(status, dict) else {}
+    public_providers = {}
+    if isinstance(providers, dict):
+        for name, provider in providers.items():
+            if not isinstance(provider, dict):
+                continue
+            public_providers[name] = {
+                "healthy": bool(provider.get("healthy")),
+                "usable": bool(provider.get("usable")),
+                "models": list(provider.get("models") or []),
+            }
+    return {
+        "primary": status.get("primary") if isinstance(status, dict) else None,
+        "providers": public_providers,
+    }
+
+
 @router.get("/status")
 async def router_status(rt=Depends(runtime)) -> dict:
     """Get LLM router status including all providers and their health."""
     if not rt.llm_router:
         return {"error": "LLM router not available"}
-    return rt.llm_router.get_status()
+    return public_router_status(rt.llm_router.get_status())
 
 
 @router.get("/providers")
@@ -24,7 +44,7 @@ async def list_providers(rt=Depends(runtime)) -> dict:
     if not rt.llm_router:
         return {"providers": []}
     status = rt.llm_router.get_status()
-    return {"providers": status.get("providers", {})}
+    return {"providers": public_router_status(status).get("providers", {})}
 
 
 @router.post("/health-check")

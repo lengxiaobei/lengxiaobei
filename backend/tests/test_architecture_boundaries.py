@@ -350,6 +350,22 @@ def test_memory_store_does_not_persist_raw_error_messages():
     assert "formatMemoryStoreError" in source
 
 
+def test_frontend_system_status_type_excludes_model_debug_fields():
+    source = _read("frontend/src/stores/systemStore.ts")
+    chat_source = _read("frontend/src/pages/ChatPage.tsx")
+
+    for forbidden in (
+        "base_url",
+        "api_key_configured",
+        "fail_count",
+        "last_error",
+        "last_error_reason",
+        "fallback:",
+    ):
+        assert forbidden not in source
+    assert "last_error" not in chat_source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

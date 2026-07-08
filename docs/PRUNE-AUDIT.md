@@ -113,6 +113,10 @@ in the product tree.
   internal report metadata/audit paths only.
 - Changed the Memory store to persist user-facing error text instead of raw
   `error.message`, keeping API/HTTP failure details out of ordinary UI state.
+- Projected `/api/system/status` and `/api/llm/status` down to product fields
+  needed by the UI: active provider/model, usable flag, health flag, and model
+  list. Provider base URLs, credential state, fail counts, raw last errors, and
+  fallback internals stay out of the normal frontend contract.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
