@@ -441,7 +441,7 @@ def test_stream_endpoint_cancels_on_client_disconnect():
 
 def test_stream_endpoint_handles_commander_exception(tmp_path):
     """If the commander raises, the stream should emit a final error
-    frame so the UI can show the reason instead of a silent hang."""
+    frame so the UI can close the draft instead of a silent hang."""
     class _BoomCommander:
         async def handle_message(self, text, channel="web", session_context="", session_id=None, include_debug=False):
             raise RuntimeError("model went away")
@@ -460,7 +460,8 @@ def test_stream_endpoint_handles_commander_exception(tmp_path):
     names = [n for n, _ in events]
     assert names[-1] == "error"
     error_payload = events[-1][1]
-    assert "model went away" in error_payload["error"]
+    assert "执行中断" in error_payload["error"]
+    assert "model went away" not in error_payload["error"]
     lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
     event = json.loads(lines[-1])
     assert event["source"] == "stream_error"

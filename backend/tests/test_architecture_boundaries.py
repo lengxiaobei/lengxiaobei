@@ -608,6 +608,14 @@ def test_chat_action_components_do_not_surface_raw_error_messages():
     assert "throw new Error(await res.text())" not in chat_page
 
 
+def test_stream_error_event_does_not_expose_raw_exception_text():
+    source = _read("backend/api/routes/conversations.py")
+
+    assert "def _stream_exception_payload" in source
+    assert "json.dumps({'error': str(exc)}" not in source
+    assert 'json.dumps({"error": str(exc)}' not in source
+
+
 def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_buckets():
     source = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
 

@@ -278,6 +278,10 @@ def _turn_exception_reply() -> str:
     )
 
 
+def _stream_exception_payload() -> dict[str, str]:
+    return {"error": _turn_exception_reply()}
+
+
 def _build_session_context(history: list[dict[str, Any]]) -> str:
     """Build compact recent context, including the latest local artifact.
 
@@ -516,8 +520,8 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
 
     Falls back to the same POST shape for clients that prefer one-shot:
     they can keep hitting ``/api/conversations``.  Failures during the
-    stream still emit a final ``event: error`` so the UI can show the
-    reason instead of a silent disconnect.
+    stream still emit a final ``event: error`` so the UI can close the
+    draft without exposing raw exception text.
     """
     rt.touch_activity(source=payload.channel)
 
@@ -630,7 +634,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
             )
             yield (
                 "event: error\n"
-                f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
+                f"data: {json.dumps(_stream_exception_payload(), ensure_ascii=False)}\n\n"
             ).encode("utf-8")
             return
 
