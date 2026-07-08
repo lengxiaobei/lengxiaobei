@@ -188,6 +188,26 @@ def test_session_detail_endpoint_is_not_product_api(client):
     assert response.status_code == 405
 
 
+def test_sessions_unavailable_response_hides_internal_component_name(client):
+    client.app.dependency_overrides[runtime] = lambda: SimpleNamespace(session_manager=None)
+    try:
+        create = client.post("/api/sessions", json={"name": "x"})
+        stats = client.get("/api/sessions/stats/overview")
+        rename = client.patch("/api/sessions/missing", json={"name": "new"})
+    finally:
+        client.app.dependency_overrides.pop(runtime, None)
+
+    assert create.status_code == 200
+    assert create.json() == {"ok": False, "error": "会话服务暂不可用"}
+    assert "session manager" not in create.text.lower()
+    assert stats.status_code == 200
+    assert stats.json()["active_session"] is None
+    assert "session manager" not in stats.text.lower()
+    assert rename.status_code == 503
+    assert "会话服务暂不可用" in rename.text
+    assert "session manager" not in rename.text.lower()
+
+
 def test_memory_search_post_alias_is_not_product_api(client):
     response = client.post("/api/memory/search", json={"query": "hello"})
     assert response.status_code == 405

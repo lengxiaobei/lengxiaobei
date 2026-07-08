@@ -21,6 +21,22 @@ class CreateSessionRequest(BaseModel):
 # an 8 MB name.  80 chars fits a couple of Chinese sentences and is
 # well under any reasonable display width.
 _RENAME_NAME_MAX = 80
+_SESSION_SERVICE_UNAVAILABLE = "会话服务暂不可用"
+
+
+def _session_unavailable_result() -> dict[str, object]:
+    return {"ok": False, "error": _SESSION_SERVICE_UNAVAILABLE}
+
+
+def _empty_session_stats() -> dict[str, object]:
+    return {
+        "total_sessions": 0,
+        "archived_sessions": 0,
+        "active_session": None,
+        "total_messages": 0,
+        "total_tokens": 0,
+        "max_sessions": 0,
+    }
 
 
 class RenameSessionRequest(BaseModel):
@@ -32,7 +48,7 @@ async def create_session(payload: CreateSessionRequest, rt=Depends(runtime)) -> 
     """Create a new conversation session."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _session_unavailable_result()
     session = sm.create_session(
         name=payload.name,
         agent_id=payload.agent_id,
@@ -69,7 +85,7 @@ async def delete_session(session_id: str, rt=Depends(runtime)) -> dict:
     """Delete a session."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _session_unavailable_result()
     ok = sm.delete_session(session_id)
     return {"ok": ok}
 
@@ -79,7 +95,7 @@ async def archive_session(session_id: str, rt=Depends(runtime)) -> dict:
     """Archive a session without deleting its messages."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _session_unavailable_result()
     ok = sm.archive_session(session_id, archived=True)
     return {
         "ok": ok,
@@ -92,7 +108,7 @@ async def restore_session(session_id: str, rt=Depends(runtime)) -> dict:
     """Restore a previously archived session."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _session_unavailable_result()
     ok = sm.archive_session(session_id, archived=False)
     return {"ok": ok}
 
@@ -111,7 +127,7 @@ async def set_active(session_id: str, rt=Depends(runtime)) -> dict:
     """Set a session as the active session."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _session_unavailable_result()
     ok = sm.set_active(session_id)
     return {"ok": ok}
 
@@ -124,7 +140,7 @@ async def rename_session(session_id: str, payload: RenameSessionRequest, rt=Depe
     is a pure setter and would happily store an empty string)."""
     sm = rt.session_manager
     if not sm:
-        raise HTTPException(status_code=503, detail="session manager not available")
+        raise HTTPException(status_code=503, detail=_SESSION_SERVICE_UNAVAILABLE)
     name = (payload.name or "").strip()
     if not name:
         raise HTTPException(status_code=422, detail="name cannot be empty")
@@ -139,5 +155,5 @@ async def session_stats(rt=Depends(runtime)) -> dict:
     """Get session manager statistics."""
     sm = rt.session_manager
     if not sm:
-        return {"error": "session manager not available"}
+        return _empty_session_stats()
     return sm.get_stats()
