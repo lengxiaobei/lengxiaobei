@@ -115,6 +115,7 @@ def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
     assert data["presentation"]["tone"] == "ok"
     assert data["presentation"]["headline"] == "代码任务已处理"
     assert data["presentation"]["status_label"] == "已完成并检查"
+    assert data["presentation"]["next_step"] == ""
     assert "运行 1 项本地检查" in data["presentation"]["evidence_summary"]
     assert "trace_id" not in str(data["presentation"])
     assert "developer_task_id" not in str(data["presentation"])
@@ -294,6 +295,7 @@ def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     assert data["next_actions"][0]["label"] == "预览页面"
     assert data["presentation"]["headline"] == "本地页面已生成，待确认"
     assert data["presentation"]["primary_action"]["id"] == "verify"
+    assert data["presentation"]["next_step"] == "补一次页面预览检查。"
 
 
 def test_task_presentation_for_blocked_task_prefers_failure_next_step():
@@ -317,6 +319,7 @@ def test_task_presentation_for_blocked_task_prefers_failure_next_step():
     assert presentation.headline == "搜索没跑通"
     assert presentation.detail == "浏览器工具不可用。"
     assert presentation.progress_label == "需要下一步"
+    assert presentation.next_step == "确认浏览器连接后重试。"
 
 
 def test_task_run_for_failed_code_verification_hides_internal_tool_names():
@@ -434,6 +437,7 @@ def test_task_run_for_unverified_artifact_includes_failure_next_step():
     assert "还没有完成可确认的检查" in data["failure"]["summary"]
     assert data["failure"]["next_step"] == "补一次读回或检查，确认产物真的可用。"
     assert data["presentation"]["primary_action"]["id"] == "verify"
+    assert data["presentation"]["next_step"] == "补一次读回或检查，确认产物真的可用。"
 
 
 def test_answered_chat_run_stays_plain_for_frontend():

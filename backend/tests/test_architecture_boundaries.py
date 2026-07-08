@@ -649,8 +649,11 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert 'lower.includes("api")' not in source
     assert 'lower.includes("json")' not in source
     assert 'lower.includes("tool")' not in source
-    assert "failure?.category" in source
-    assert "failure?.layer" in source
+    assert "taskRun.presentation?.detail" in source
+    assert "taskRun.presentation?.next_step" in source
+    assert "humanOutcomeReason" not in source
+    assert "failure?.category" not in source
+    assert "failure?.layer" not in source
 
 
 def test_task_outcome_primary_action_comes_from_task_run_presentation():

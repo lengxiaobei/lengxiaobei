@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Copy, ListChecks, RefreshCw, ShieldCheck, X } fro
 import { useCallback, useState } from "react";
 import type { ChatMessage } from "../../stores/chatStore";
 import { shortPath } from "./evidenceLabels";
-import { humanTaskEvidenceList, humanTaskEvidenceText, normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { humanTaskEvidenceList, normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export function TaskOutcomePanel({
   taskRun,
@@ -21,18 +21,15 @@ export function TaskOutcomePanel({
 }) {
   const [copied, setCopied] = useState(false);
   const status = normalizeTaskStatus(taskRun.status || "unknown");
-  const failure = taskRun.failure;
-  const failures = humanTaskEvidenceList([
-    ...(failure?.evidence ?? []),
-    ...(failure?.summary ? [failure.summary] : []),
-  ]);
   const title = taskRun.presentation?.headline || taskOutcomeTitle(status);
-  const reason = taskRun.presentation?.detail
-    || humanOutcomeReason(status, failure, failures);
-  const next = failure?.next_step || taskOutcomeNextAction(status, failure, failures);
+  const reason = taskRun.presentation?.detail || taskOutcomeReasonFallback(status);
+  const next = taskRun.presentation?.next_step
+    || taskRun.presentation?.primary_action?.label
+    || taskOutcomeNextAction(status);
   const primaryActionId = taskRun.presentation?.primary_action?.id || "";
   const verifyFirst = primaryActionId === "verify";
   const splitFirst = primaryActionId === "split_small";
+  const tone = taskRun.presentation?.tone === "error" ? "error" : taskOutcomeTone(status);
   const copyReason = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(`${title}\n还差：${reason}\n建议：${next}`);
@@ -44,10 +41,10 @@ export function TaskOutcomePanel({
   }, [next, reason, title]);
 
   return (
-    <div className={`task-outcome-panel task-outcome-${taskOutcomeTone(status)}`}>
+    <div className={`task-outcome-panel task-outcome-${tone}`}>
       <div className="task-outcome-main">
         <div className="task-outcome-title">
-          {taskOutcomeIcon(status)}
+          {taskOutcomeIcon(tone, status)}
           <strong>{title}</strong>
         </div>
         <div className="task-outcome-lines">
@@ -278,28 +275,18 @@ export function taskOutcomeTone(status: string): "warn" | "error" {
   return "error";
 }
 
-export function humanOutcomeReason(
-  status: string,
-  failure?: NonNullable<ChatMessage["taskRun"]>["failure"],
-  failures: string[] = [],
-): string {
-  if (failure?.category === "completed_unverified" || status === "completed_unverified") {
+export function taskOutcomeReasonFallback(status: string): string {
+  if (status === "completed_unverified") {
     return "已经有进展，但还没确认结果可用。";
   }
-  if (failure?.layer === "verification") {
-    return "完成度检查没有通过，还不能确认这件事已经办完。";
-  }
-  if (failure?.category === "partial_failure" || status === "incomplete") {
+  if (status === "incomplete") {
     return "只完成了一部分，还缺关键步骤或检查。";
   }
-  if (failure?.category === "blocked" || status === "blocked") {
+  if (status === "blocked") {
     return "当前条件不足，动作没有继续执行。";
   }
-  if (failure?.category === "stalled" || status === "stalled") {
+  if (status === "stalled") {
     return "这轮没有形成新的有效动作。";
-  }
-  if (failures.length) {
-    return `失败点：${humanTaskEvidenceText(failures[0])}`;
   }
   return "现在还不能确认这件事已经办完。";
 }
@@ -311,29 +298,19 @@ function shouldShowSplitSmallAction(status: string): boolean {
     || status === "completed_unverified";
 }
 
-function taskOutcomeIcon(status: string) {
+function taskOutcomeIcon(tone: "warn" | "error", status: string) {
+  if (tone === "error") return <X size={14} />;
   if (status === "completed_unverified") return <ShieldCheck size={14} />;
   if (status === "incomplete") return <AlertTriangle size={14} />;
-  if (status === "stalled") return <X size={14} />;
   return <AlertTriangle size={14} />;
 }
 
-function taskOutcomeNextAction(
-  status: string,
-  failure?: NonNullable<ChatMessage["taskRun"]>["failure"],
-  failures: string[] = [],
-): string {
+function taskOutcomeNextAction(status: string): string {
   if (status === "completed_unverified") {
     return "先补一次检查，确认文件、页面或命令真的可用。";
   }
   if (status === "stalled") {
     return "优先拆小再试，避免它继续原地空转。";
-  }
-  if (failure?.layer === "verification") {
-    return "先补一次最小检查，再决定是否重试。";
-  }
-  if (failures.length) {
-    return "按失败点缩小范围，再重试或拆成更小一步。";
   }
   return "重试前先把目标拆成一个更小、更明确的动作。";
 }

@@ -75,6 +75,7 @@ class TaskPresentation:
     evidence_summary: list[str] = field(default_factory=list)
     artifact_summary: list[str] = field(default_factory=list)
     primary_action: dict[str, str] | None = None
+    next_step: str = ""
     delivery_tone: str = ""
 
 
@@ -209,6 +210,7 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
     evidence_summary = _presentation_evidence(run)
     artifact_summary = _presentation_artifacts(run.artifacts)
     primary_action = _presentation_primary_action(run)
+    next_step = _presentation_next_step(run, primary_action)
     return TaskPresentation(
         tone=tone,
         headline=headline,
@@ -218,6 +220,7 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
         evidence_summary=evidence_summary,
         artifact_summary=artifact_summary,
         primary_action=primary_action,
+        next_step=next_step,
         delivery_tone=_presentation_delivery_tone(run),
     )
 
@@ -733,6 +736,19 @@ def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
             if action.get("id") == preferred:
                 return dict(action)
     return dict(actions[0]) if actions else None
+
+
+def _presentation_next_step(run: TaskRun, primary_action: dict[str, str] | None) -> str:
+    if run.status == "answered" or run.kind == "chat":
+        return ""
+    if run.failure and run.failure.next_step:
+        return run.failure.next_step
+    if run.status == "completed_unverified":
+        return "补一次检查，确认结果真的可用。"
+    if run.status in {"blocked", "failed", "cancelled"}:
+        return "把目标拆成更小一步，重新执行并留下验证记录。"
+    label = str((primary_action or {}).get("label") or "").strip()
+    return f"{label}。" if label else ""
 
 
 def _presentation_delivery_tone(run: TaskRun) -> str:
