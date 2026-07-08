@@ -96,6 +96,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "pytest",
                     "backend/tests/test_bounded_execution_flow.py::test_direct_shell_command_runs_tool_and_closes_loop",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_runs_bounded_verification_without_llm_loop",
+                    "backend/tests/test_bounded_execution_flow.py::test_product_review_quick_action_runs_checks_without_inventing_three_issues",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_surfaces_failed_test_command_as_evidence",
                     "-q",
                 )
