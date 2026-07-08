@@ -419,6 +419,17 @@ def test_memory_search_has_single_get_contract():
     assert "async def search_memory_post" not in source
 
 
+def test_memory_reindex_is_internal_not_product_api():
+    source = _read("backend/api/routes/memory.py")
+    runtime_factory = _read("backend/core/runtime_factory.py")
+    registry = _read("backend/tools/registry.py")
+
+    assert '@router.post("/reindex")' not in source
+    assert "async def reindex_memory" not in source
+    assert "memory-reindex" in runtime_factory
+    assert "_memory_reindex" in registry
+
+
 def test_sessions_api_does_not_append_messages_directly():
     source = _read("backend/api/routes/sessions.py")
 

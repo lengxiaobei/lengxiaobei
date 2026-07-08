@@ -170,11 +170,6 @@ async def search_memory(q: str = "", limit: int = 10, rt=Depends(runtime)) -> di
     return {"items": items, "query": q, "query_terms": _query_terms(q)}
 
 
-@router.post("/reindex")
-async def reindex_memory(limit: int = 1000, rt=Depends(runtime)) -> dict:
-    return rt.vector_store.reindex(limit=limit)
-
-
 @router.get("/{node_id}")
 async def get_memory(node_id: str, rt=Depends(runtime)) -> dict:
     """Fetch a single memory node by id.  Returns 404 if missing.

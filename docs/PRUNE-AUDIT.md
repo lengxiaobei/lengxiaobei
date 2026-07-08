@@ -140,6 +140,9 @@ in the product tree.
 - Removed the duplicate `POST /api/memory/search` alias. The Memory page uses
   the single GET `/api/memory/search` product contract, avoiding parallel
   query-string and JSON-body search shapes.
+- Removed `POST /api/memory/reindex` from the product API. Reindexing remains
+  available through the internal scheduler and `memory_reindex` tool, but not
+  as a public maintenance endpoint.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
