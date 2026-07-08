@@ -163,7 +163,8 @@ def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback(
 
     assert "这是对工作搭子定位的完整反馈" in calls[0][0]["content"]
     assert "不是让用户补任务" in calls[0][0]["content"]
-    assert "不要要求用户再给具体问题、下一条需求或新的场景" in calls[0][0]["content"]
+    assert "不是未来合作邀约" in calls[0][0]["content"]
+    assert "不要写用户后续怎么派活或给活" in calls[0][0]["content"]
 
 
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
@@ -187,7 +188,9 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不写成待用户验收的标准清单" in prompt
     assert "不把用户放到打回、重发、校正的兜底位置" in prompt
     assert "工作方式纠正" in prompt
-    assert "不承诺撤回、删除、回滚、提交或修改任何具体文件" in prompt
+    assert "只讲当前边界，收在本轮处理方式" in prompt
+    assert "不邀约后续" in prompt
+    assert "无工具结果时不承诺撤回、删除、回滚、提交或改文件" in prompt
     assert "方向、取舍和最小落地形态" in prompt
     assert "事实和判断分开" in prompt
     assert "取舍用条件句" in prompt
