@@ -279,6 +279,18 @@ class _MissingVerificationCommander:
         }
 
 
+class _BoomCommander:
+    async def handle_message(
+        self,
+        text: str,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+        include_debug: bool = False,
+    ):
+        raise RuntimeError("commander crashed")
+
+
 def test_auto_failure_source_uses_task_run_as_authoritative_contract():
     result = {
         "text": "我需要重新拆一下再做。",
@@ -654,6 +666,31 @@ def test_conversation_route_auto_journals_missing_verification_as_execution_stal
     assert "discovered_tasks" not in payload
 
 
+def test_conversation_route_records_turn_exception_without_500(tmp_path):
+    rt = _Runtime(data_dir=tmp_path)
+    rt.session_manager = _SessionManager()
+    rt.commander = _BoomCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="帮我打开桌面文档", channel="web"), rt=rt)
+    )
+
+    assert result["status"] == "success"
+    assert "执行中断" in result["result"]["text"]
+    assert result["result"]["task_run"] is None
+    lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "turn_exception"
+    assert event["session_id"] == "session-1"
+    assert "帮我打开桌面文档" in event["user_signal"]
+    assert "commander crashed" in event["assistant_text"]
+    assert rt.events[-1]["type"] == "failure_event.recorded"
+    assert rt.events[-1]["payload"]["auto"] is True
+    assert rt.events[-1]["payload"]["failure_class"] == "execution_stalled"
+    assistant = [m for m in rt.session_manager.messages if m["role"] == "assistant"][-1]
+    assert "执行中断" in assistant["content"]
+
+
 def test_conversation_route_uses_task_run_artifacts_for_recent_local_context():
     rt = _Runtime()
     rt.session_manager = _SessionManager()
@@ -774,3 +811,5 @@ def test_public_failure_feedback_rejects_internal_failure_sources():
         FailureFeedbackInput(source="no_tool_call")
     with pytest.raises(ValidationError):
         FailureFeedbackInput(source="verification_missing")
+    with pytest.raises(ValidationError):
+        FailureFeedbackInput(source="turn_exception")

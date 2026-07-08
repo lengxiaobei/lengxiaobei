@@ -233,6 +233,41 @@ def _record_stream_error_event(
         logger.exception("Automatic stream FailureEvent persistence failed")
 
 
+def _record_turn_exception_event(
+    rt: Any,
+    *,
+    exc: Exception,
+    user_text: str,
+    session_id: str,
+) -> None:
+    """Persist non-stream turn crashes as learning evidence."""
+    data_dir = getattr(rt, "data_dir", None)
+    if data_dir is None:
+        return
+    try:
+        journal = FailureEventJournal(data_dir / "failure_events.jsonl")
+        event = journal.append(
+            source="turn_exception",
+            session_id=session_id,
+            message_id="",
+            user_signal=f"turn_exception; user_goal={user_text[:_FAILURE_USER_GOAL_MAX_CHARS]}",
+            assistant_text=str(exc),
+        )
+        try:
+            rt.emit("failure_event.recorded", _failure_event_payload(event, auto=True))
+        except Exception:
+            logger.debug("Runtime did not accept turn failure_event.recorded", exc_info=True)
+    except Exception:
+        logger.exception("Automatic turn FailureEvent persistence failed")
+
+
+def _turn_exception_reply() -> str:
+    return (
+        "这轮执行中断了，没有形成可用结果。"
+        "可以直接重试；如果还不行，把目标拆成更小一步再执行。"
+    )
+
+
 def _build_session_context(history: list[dict[str, Any]]) -> str:
     """Build compact recent context, including the latest local artifact.
 
@@ -374,19 +409,29 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         except Exception as exc:
             logger.warning("Session context retrieval failed: %s", exc)
 
-    result = await rt.commander.handle_message(
-        bare_user_text,
-        channel=payload.channel,
-        session_context=session_context,
-        session_id=session.id if session else None,
-        include_debug=False,
-    )
-    _record_task_failure_event(
-        rt,
-        result=result,
-        user_text=bare_user_text,
-        session_id=session.id if session else "",
-    )
+    try:
+        result = await rt.commander.handle_message(
+            bare_user_text,
+            channel=payload.channel,
+            session_context=session_context,
+            session_id=session.id if session else None,
+            include_debug=False,
+        )
+        _record_task_failure_event(
+            rt,
+            result=result,
+            user_text=bare_user_text,
+            session_id=session.id if session else "",
+        )
+    except Exception as exc:
+        logger.exception("Conversation turn failed")
+        _record_turn_exception_event(
+            rt,
+            exc=exc,
+            user_text=bare_user_text,
+            session_id=session.id if session else "",
+        )
+        result = {"text": _turn_exception_reply(), "inline_answer": True}
 
     # Store assistant response in session
     if rt.session_manager:

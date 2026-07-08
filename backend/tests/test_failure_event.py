@@ -56,6 +56,20 @@ def test_classify_failure_event_maps_missing_verification_to_task_assessment():
     assert "test_task_assessment.py" in command
 
 
+def test_classify_failure_event_maps_turn_exception_to_commander_boundary():
+    event = make_failure_event(
+        source="turn_exception",
+        user_signal="turn_exception; user_goal=帮我打开桌面文档",
+        assistant_text="RuntimeError: commander crashed",
+    )
+
+    classification = classify_failure_event(event)
+
+    assert classification.failure_class == "execution_stalled"
+    assert classification.suspected_owner == "backend/core/commander.py"
+    assert classification.actionable is True
+
+
 def test_classify_failure_event_keeps_cancel_non_actionable():
     event = make_failure_event(source="user_cancel", user_signal="cancel_button")
 

@@ -22,6 +22,7 @@ FailureSource = Literal[
     "bad_answer",
     "didnt_act",
     "verification_missing",
+    "turn_exception",
     "tool_error",
     "no_tool_call",
     "stream_error",
@@ -51,6 +52,7 @@ _SOURCE_DEFAULTS: dict[str, tuple[FailureArea, FailureSeverity]] = {
     "bad_answer": ("commander", "medium"),
     "didnt_act": ("commander", "high"),
     "verification_missing": ("commander", "medium"),
+    "turn_exception": ("commander", "high"),
     "tool_error": ("tool", "medium"),
     "no_tool_call": ("commander", "high"),
     "stream_error": ("frontend", "medium"),
@@ -138,6 +140,14 @@ def classify_failure_event(event: FailureEvent) -> FailureClassification:
             "backend/core/llm/router.py",
             0.88,
             "provider, API key, quota, or auth failure reached the user",
+        )
+    if event.source == "turn_exception":
+        return _classification(
+            event,
+            "execution_stalled",
+            "backend/core/commander.py",
+            0.82,
+            "conversation turn crashed before producing a product result",
         )
     if _looks_verification_failed(text):
         return _classification(
