@@ -218,7 +218,9 @@ def test_handle_message_chat_uses_direct_text_turn():
     assert result["iterations"] == 1
     assert "工具调用格式" not in seen["systems"][0]
     assert "当前阶段" not in seen["systems"][0]
-    assert seen["histories"][0] == [{"role": "user", "content": "随便聊点技术"}]
+    assert seen["histories"][0][0]["role"] == "user"
+    assert seen["histories"][0][0]["content"].startswith("随便聊点技术")
+    assert "回应方式" in seen["histories"][0][0]["content"]
     assert result["task_contract"] is None
     assert result["task_assessment"] is None
     assert result["task_run"] is None

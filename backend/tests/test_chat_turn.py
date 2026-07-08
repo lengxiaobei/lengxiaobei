@@ -30,7 +30,10 @@ def test_compose_chat_turn_retries_tool_tags_once():
 
     assert result.calls == 2
     assert result.reply == "这轮只是普通对话，不该调用工具。"
-    assert calls[0][0] == [{"role": "user", "content": "随便聊聊"}]
+    assert calls[0][0][0]["role"] == "user"
+    assert calls[0][0][0]["content"].startswith("随便聊聊")
+    assert "回应方式" in calls[0][0][0]["content"]
+    assert "不问背景" in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
@@ -58,3 +61,17 @@ def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
     assert "用户在抱怨回复不可读" in prompt
     assert "工具调用格式" not in prompt
     assert "当前阶段" not in prompt
+
+
+def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
+    prompt = build_chat_turn_system_prompt("")
+
+    assert "默认用户当前这句话已经足够回应" in prompt
+    assert "补背景" in prompt
+    assert "确认需求" in prompt
+    assert "听懂的错位" in prompt
+    assert "背景索取" in prompt
+    assert "评价本轮互动体验" in prompt
+    assert "换一种说法" in prompt
+    assert "该解决问题却在走流程" in prompt
+    assert "认真干活的人" in prompt
