@@ -153,6 +153,9 @@ in the product tree.
   internal report metadata/audit paths only.
 - Changed the Memory store to persist user-facing error text instead of raw
   `error.message`, keeping API/HTTP failure details out of ordinary UI state.
+- Changed the Memory page to reuse the same product-facing error formatter
+  instead of truncating and displaying raw API/HTTP error messages from page
+  handlers.
 - Projected `/api/system/status` and `/api/llm/status` down to product fields
   needed by the UI: active provider/model, usable flag, health flag, and model
   list. Provider base URLs, credential state, fail counts, raw last errors,

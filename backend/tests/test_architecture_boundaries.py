@@ -113,10 +113,20 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
         "再整理一次",
         "输出更完整的正文",
         "polish_history",
+        "polished =",
+        "可以直接发给用户",
+        "普通聊天不要反问收尾",
+        "test_compose_chat_turn_polishes",
         "_trim_question_tail",
         "_trim_turn_tail",
         "_looks_like_action_handoff",
         "_split_by_sentence_end",
+        "_settle_user_visible_reply",
+        "_drop_user_handoff_ending",
+        "_is_user_handoff_text",
+        "_handoff_fallback",
+        "_sentence_chunks",
+        "我刚才把这句话处理轻了",
         "_needs_conversation_retry",
         "上一条回复把话又交回了用户",
         "太短太轻",
@@ -586,9 +596,14 @@ def test_memory_page_does_not_store_curator_runtime_metrics():
 
 def test_memory_store_does_not_persist_raw_error_messages():
     source = _read("frontend/src/stores/memoryStore.ts")
+    page = _read("frontend/src/pages/MemoryPage.tsx")
 
     assert "error.message" not in source
     assert "formatMemoryStoreError" in source
+    assert "error.message" not in page
+    assert "String(error || \"\")" not in page
+    assert "raw.slice" not in page
+    assert "formatMemoryStoreError" in page
 
 
 def test_frontend_system_status_type_excludes_model_debug_fields():

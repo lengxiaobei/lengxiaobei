@@ -1,6 +1,6 @@
 import { Database, MessageSquare, Pencil, Plus, Search, UploadCloud, Sparkles, Archive, Trash2, Activity, User, Save, RotateCcw, Loader2, ExternalLink } from "lucide-react";
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
-import { useMemoryStore } from "../stores/memoryStore";
+import { formatMemoryStoreError, useMemoryStore } from "../stores/memoryStore";
 import { apiJson } from "../api/client";
 import { useSystemStore } from "../stores/systemStore";
 import { useChatStore } from "../stores/chatStore";
@@ -221,18 +221,7 @@ function highlight(text: string | undefined, terms: string[] | undefined): React
 }
 
 function friendlyError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error || "");
-  if (!raw) return "操作失败，请稍后重试。";
-  if (/network|fetch|failed to fetch|timeout/i.test(raw)) {
-    return "连接本地服务失败，请确认后端正在运行。";
-  }
-  if (/401|403|unauthorized|forbidden/i.test(raw)) {
-    return "当前没有权限执行这个操作。";
-  }
-  if (/404|not found/i.test(raw)) {
-    return "没有找到对应内容。";
-  }
-  return raw.length > 96 ? `${raw.slice(0, 95)}…` : raw;
+  return formatMemoryStoreError(error, "操作失败，请稍后重试。");
 }
 
 function formatMemoryKind(value: string | undefined): string {
