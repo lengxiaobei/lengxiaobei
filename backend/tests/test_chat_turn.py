@@ -33,16 +33,11 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert calls[0][0][0]["role"] == "user"
     assert calls[0][0][0]["content"].startswith("随便聊聊")
     assert "回应方式" in calls[0][0][0]["content"]
-    assert "不问背景" in calls[0][0][0]["content"]
-    assert "产品或架构判断" in calls[0][0][0]["content"]
-    assert "不索取场景" in calls[0][0][0]["content"]
-    assert "让你写代码的邀约" in calls[0][0][0]["content"]
-    assert "承担下一步判断" in calls[0][0][0]["content"]
-    assert "对方指出哪一步错" in calls[0][0][0]["content"]
-    assert "监督你" in calls[0][0][0]["content"]
-    assert "当前能执行的最小动作" in calls[0][0][0]["content"]
-    assert "不把下一步绑定到用户再提供材料" in calls[0][0][0]["content"]
-    assert "开放式继续倾诉邀约" in calls[0][0][0]["content"]
+    assert "工作搭子口径" in calls[0][0][0]["content"]
+    assert "先接住错位或问题" in calls[0][0][0]["content"]
+    assert "最小闭环" in calls[0][0][0]["content"]
+    assert "并行会话只确认边界" in calls[0][0][0]["content"]
+    assert "不要输出工具" in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
@@ -75,28 +70,22 @@ def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
 def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     prompt = build_chat_turn_system_prompt("")
 
-    assert "默认用户当前这句话已经足够回应" in prompt
-    assert "补背景" in prompt
-    assert "确认需求" in prompt
-    assert "听懂的错位" in prompt
-    assert "背景索取" in prompt
-    assert "产品/架构判断" in prompt
-    assert "任务邀约收尾" in prompt
-    assert "并行会话" in prompt
-    assert "同步责任" in prompt
-    assert "评价本轮互动体验" in prompt
-    assert "开放式陪聊收尾" in prompt
-    assert "下一次回复的执行方式" in prompt
-    assert "打断你" in prompt
-    assert "执行规则和判断标准" in prompt
-    assert "换一种说法" in prompt
-    assert "该解决问题却在走流程" in prompt
-    assert "认真干活的人" in prompt
+    assert len(prompt) < 520
+    assert "回复工作流" in prompt
+    assert "先接住用户当前话里的错位" in prompt
+    assert "再给清楚判断" in prompt
+    assert "执行标准、最小闭环或当前结论" in prompt
+    assert "不让用户提醒、监督、打断或重述需求" in prompt
+    assert "方向、取舍和最小落地形态" in prompt
+    assert "并行会话或协作边界" in prompt
+    assert "状态和本地事实没有工具结果时不编" in prompt
+    assert "结尾不把责任交回用户" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
     prompt = build_chat_turn_system_prompt("")
 
-    assert "不等于你没有本地工作能力" in prompt
-    assert "不能读写文件" in prompt
+    assert "本轮不进工具流程" in prompt
+    assert "读写文件" in prompt
+    assert "运行命令" in prompt
     assert "跑测试" in prompt
