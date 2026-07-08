@@ -165,7 +165,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_no_real_code_change",
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_verification_fails_after_changes",
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_reply_does_not_claim_done_when_verification_failed",
-                    "backend/tests/test_code_engineer_tool.py::test_static_intent_cleanup_uses_narrow_code_engineer_scope",
+                    "backend/tests/test_code_engineer_tool.py::test_static_intent_cleanup_uses_boundary_check_not_code_engineer",
                     "-q",
                 )
             ),

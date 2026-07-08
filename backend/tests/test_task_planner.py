@@ -65,7 +65,7 @@ def test_planner_routes_reply_surface_repair_to_source_files():
     assert "用户原话：把冷小北朝着工作搭子的方向更改" in plan.args["task"]
 
 
-def test_planner_routes_static_intent_cleanup_to_source_files():
+def test_static_intent_cleanup_request_runs_boundary_check():
     cmd = _make_commander()
     contract = infer_task_contract("所以进行静态意图清理工作")
 
@@ -74,19 +74,11 @@ def test_planner_routes_static_intent_cleanup_to_source_files():
     assert contract.kind == "code_work"
     assert contract.requires_tools is True
     assert contract.verification_required is True
-    assert plan.intent == "code_engineer_task"
-    assert plan.args["target_files"] == [
-        "backend/core/task_interpreter.py",
-        "backend/core/code_task_planning.py",
-        "backend/tests/test_task_planner.py",
-    ]
-    assert "backend/core/static_intents.py" not in plan.args["target_files"]
-    assert "backend/core/intent_router.py" not in plan.args["target_files"]
-    assert "backend/core/deterministic_replies.py" not in plan.args["target_files"]
-    assert "backend/core/commander.py" not in plan.args["target_files"]
-    assert plan.args["max_iterations"] == 1
-    assert "不要扩大 intent_router 的 SYSTEM_CONTROL_INTENTS" in plan.args["task"]
-    assert "用户原话：所以进行静态意图清理工作" in plan.args["task"]
+    assert plan.intent == "project_check"
+    assert plan.args == {
+        "mode": "static_intent_cleanup",
+        "purpose": "static_intent_cleanup",
+    }
 
 
 def test_architecture_opinion_about_static_intents_stays_chat():

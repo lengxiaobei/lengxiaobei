@@ -437,7 +437,10 @@ def _collect_task_signals(text: str) -> TaskSignals:
         or wants_project_check
         or _asks_to_locate_reply_source(raw)
     ))
-    wants_code_mutation = wants_static_intent_cleanup or (wants_code and _asks_to_mutate_code(raw))
+    wants_code_mutation = (
+        (wants_static_intent_cleanup and not wants_project_check)
+        or (wants_code and _asks_to_mutate_code(raw))
+    )
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
         wants_code_mutation = False
