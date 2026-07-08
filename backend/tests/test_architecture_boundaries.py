@@ -703,6 +703,20 @@ def test_task_delivery_card_uses_task_presentation_for_summary():
     assert "已生成`" not in source
 
 
+def test_workbench_evidence_uses_task_presentation_summaries():
+    source = _read("frontend/src/components/Chat/WorkbenchPanel.tsx")
+    evidence = source.split("function WorkbenchEvidence", 1)[1].split("function WorkbenchFailureSummary", 1)[0]
+
+    assert "taskRun.presentation?.artifact_summary" in evidence
+    assert "taskRun.presentation?.evidence_summary" in evidence
+    assert "taskRun.evidence" not in evidence
+    assert "taskRun.actions" not in evidence
+    assert "taskRun.verification?.checks" not in evidence
+    assert "files_changed" not in evidence
+    assert "commands_run" not in evidence
+    assert "artifacts.map((item) => item.path)" not in evidence
+
+
 def test_task_status_badge_uses_presentation_not_raw_failure_summary():
     source = _read("frontend/src/components/Chat/MessageMetaBadges.tsx")
     badge = source.split("function TaskRunStatusBadge", 1)[1].split("function humanBadgeDetail", 1)[0]
@@ -770,7 +784,7 @@ def test_frontend_task_evidence_is_humanized_before_rendering():
         assert "web_fetch" not in source
         assert "web_search" not in source
         assert "tool_call" not in source
-    assert "humanTaskEvidenceList" in outcome
+    assert "humanTaskEvidenceList" not in outcome
     assert "humanTaskEvidenceList" in cards
     assert "const failures = uniqueStrings([" not in outcome
     assert "const failures = uniqueStrings([" not in cards

@@ -164,46 +164,21 @@ function MissionStepper({
 }
 
 function WorkbenchEvidence({ taskRun }: { taskRun: NonNullable<ChatMessage["taskRun"]> }) {
-  const artifacts = taskRun.artifacts || [];
-  const changed = uniqueWorkbenchItems([
-    ...(taskRun.evidence?.files_changed || []),
-    ...(taskRun.evidence?.artifacts || []),
-    ...artifacts.map((item) => item.path),
-  ]).slice(0, 4);
-  const checks = uniqueWorkbenchItems([
-    ...(taskRun.verification?.checks || []),
-    ...(taskRun.evidence?.verification || []),
-  ]).slice(0, 3);
-  const actions = uniqueWorkbenchItems(
-    (taskRun.actions || [])
-      .map((item) => typeof item.label === "string" ? item.label : "")
-      .filter(Boolean),
-  ).slice(0, 3);
-  if (!artifacts.length && !changed.length && !checks.length && !actions.length) return null;
+  const artifacts = (taskRun.presentation?.artifact_summary || []).slice(0, 3);
+  const evidence = (taskRun.presentation?.evidence_summary || []).slice(0, 4);
+  if (!artifacts.length && !evidence.length) return null;
   return (
     <div className="workbench-evidence">
-      {artifacts.slice(0, 3).map((artifact) => (
-        <div key={`artifact-${artifact.path}`} className="workbench-evidence-row">
+      {artifacts.map((artifact) => (
+        <div key={`artifact-${artifact}`} className="workbench-evidence-row">
           <FileText size={12} />
-          <span>{artifact.label || shortWorkbenchPath(artifact.path)}</span>
+          <span>{compactMissionText(artifact)}</span>
         </div>
       ))}
-      {!artifacts.length && changed.map((path) => (
-        <div key={`changed-${path}`} className="workbench-evidence-row">
-          <FileText size={12} />
-          <span>{shortWorkbenchPath(path)}</span>
-        </div>
-      ))}
-      {checks.map((check) => (
-        <div key={`check-${check}`} className="workbench-evidence-row">
-          <CheckCircle2 size={12} />
-          <span>{compactMissionText(check)}</span>
-        </div>
-      ))}
-      {!checks.length && actions.map((action) => (
-        <div key={`action-${action}`} className="workbench-evidence-row">
-          <Activity size={12} />
-          <span>{compactMissionText(action)}</span>
+      {evidence.map((item) => (
+        <div key={`evidence-${item}`} className="workbench-evidence-row">
+          {isWorkbenchCheckEvidence(item) ? <CheckCircle2 size={12} /> : <Activity size={12} />}
+          <span>{compactMissionText(item)}</span>
         </div>
       ))}
     </div>
@@ -310,26 +285,17 @@ function fallbackDeliveryTone(status: string | undefined): "ok" | "warn" | "erro
 function isTaskRunVerified(taskRun?: ChatMessage["taskRun"]): boolean {
   if (!taskRun) return false;
   return taskRun.verification?.status === "passed"
-    || Boolean(taskRun.verification?.checks?.length)
-    || Boolean(taskRun.evidence?.verification?.length);
-}
-
-function uniqueWorkbenchItems(items: Array<string | null | undefined>): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of items) {
-    const value = String(item || "").trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    result.push(value);
-  }
-  return result;
+    || Boolean(taskRun.verification?.checks?.length);
 }
 
 function compactMissionText(value: string): string {
   const compact = String(value || "").replace(/\s+/g, " ").trim();
   if (compact.length <= 72) return compact;
   return `${compact.slice(0, 71)}...`;
+}
+
+function isWorkbenchCheckEvidence(value: string): boolean {
+  return /检查|验证|确认/.test(value);
 }
 
 function shortWorkbenchPath(path: string): string {
