@@ -510,6 +510,33 @@ def test_chat_failure_feedback_is_not_rendered_on_every_history_message():
     assert 'aria-label="标记答非所问"' in feedback_block
 
 
+def test_frontend_user_failure_signals_are_recorded_for_learning():
+    store = _read("frontend/src/stores/chatStore.ts")
+    api = _read("frontend/src/api/failureFeedback.ts")
+
+    assert "function recordFeedbackQuietly" in store
+    for source in (
+        '"user_cancel"',
+        '"regenerate"',
+        '"edit_resend"',
+        '"stream_error"',
+        '"bad_answer"',
+        '"didnt_act"',
+    ):
+        assert source in api
+    for signal in (
+        'source: "user_cancel"',
+        'source: "regenerate"',
+        'source: "edit_resend"',
+        'source: "stream_error"',
+        'userSignal: "cancel_button"',
+        'userSignal: "regenerate_button"',
+        'userSignal: "edit_and_resend"',
+    ):
+        assert signal in store
+    assert ".catch(() => undefined)" in store
+
+
 def test_model_switcher_only_lists_verified_usable_models():
     source = _read("frontend/src/components/Chat/ModelSwitcher.tsx")
 

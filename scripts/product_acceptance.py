@@ -281,6 +281,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_failure_event.py::test_repair_task_for_failure_turns_classification_into_small_fix_task",
                     "backend/tests/test_failure_event.py::test_make_failure_event_persists_repair_evidence",
                     "backend/tests/test_failure_event.py::test_failure_event_journal_appends_jsonl_and_reads_recent",
+                    "backend/tests/test_architecture_boundaries.py::test_frontend_user_failure_signals_are_recorded_for_learning",
                     "backend/tests/test_conversations_stream.py::test_stream_endpoint_handles_commander_exception",
                     "backend/tests/test_gateway_websocket.py::test_websocket_turn_exception_returns_safe_response_and_failure_event",
                     "-q",
