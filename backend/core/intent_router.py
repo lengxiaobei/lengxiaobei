@@ -68,6 +68,12 @@ def is_gateway_restart_request(compact: str, norm: str) -> bool:
     return gateway and restart
 
 
+# Static intents are intentionally minimal.  Only true system-control
+# commands that must bypass the LLM loop are kept here.  Capability
+# classification and task-shape inference are delegated to the model and
+# to ``task_contract`` / ``task_interpreter``.  Add new entries only when
+# the command is a hard system-control action that the model cannot
+# safely execute itself.
 SYSTEM_CONTROL_INTENTS: tuple[IntentPattern, ...] = (
     ("gateway_restart", None, "用户要求重启 lengxiaobei 后端网关", is_gateway_restart_request),
 )
@@ -90,6 +96,10 @@ def plan_text(
     """Route user text to the deterministic pre-LLM task plan."""
     norm, compact = normalize_text(text)
     task_contract = infer_task_contract(text)
+    # Only true system-control intents get deterministic handling.
+    # Everything else (research, artifact creation, code edits, file ops,
+    # etc.) is delegated to the LLM loop, which now reasons over the
+    # ``TaskContract`` capabilities rather than a pre-LLM intent table.
     if "capability_boundary" in task_contract.capabilities:
         return TaskPlan("chat", None, {}, "能力边界问题交给模型回答")
 
