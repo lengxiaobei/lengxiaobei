@@ -45,6 +45,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         promise="make dev starts a usable backend/frontend workbench",
         commands=(
             Command((PYTHON, "-m", "pytest", "backend/tests/test_dev_startup_contract.py", "-q")),
+            Command((PYTHON, "scripts/check_dev_runtime.py")),
             Command(("npm", "run", "build", "--prefix", "frontend")),
         ),
     ),

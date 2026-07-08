@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-STATE_DIR="data/dev"
+STATE_DIR="${STATE_DIR:-data/dev}"
 
 stop_pid() {
   local name="$1"

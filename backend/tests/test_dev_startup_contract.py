@@ -35,6 +35,11 @@ def test_dev_start_script_has_product_readiness_checks_and_logs():
     assert "did not receive VITE_API_BASE" not in script
     assert "data/logs" in script
     assert "data/dev" in script
+    assert 'STATE_DIR="${STATE_DIR:-data/dev}"' in script
+    assert 'LOG_DIR="${LOG_DIR:-data/logs}"' in script
+    assert "scripts/start_detached.py" in script
+    assert 'DETACH_PYTHON="${DETACH_PYTHON:-python3}"' in script
+    assert "nohup" not in script
     assert "wait_for \"backend\"" in script
     assert "wait_for \"frontend\"" in script
     assert "BACKEND_STARTED=0" in script
@@ -62,3 +67,30 @@ def test_dev_startup_scripts_are_valid_bash():
             check=False,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_start_detached_uses_new_session_and_pid_file():
+    script = _read("scripts/start_detached.py")
+
+    assert "start_new_session=True" in script
+    assert "pid_file.write_text" in script
+    assert "subprocess.Popen" in script
+
+
+def test_acceptance_runs_real_dev_runtime_check():
+    script = _read("scripts/product_acceptance.py")
+
+    startup_block = script.split('name="startup_workbench"', 1)[1].split("Scenario(", 1)[0]
+    assert "scripts/check_dev_runtime.py" in startup_block
+
+
+def test_dev_runtime_check_uses_temp_state_and_verifies_after_start_returns():
+    script = _read("scripts/check_dev_runtime.py")
+
+    assert "TemporaryDirectory" in script
+    assert '"STATE_DIR": str(state_dir)' in script
+    assert '"LOG_DIR": str(log_dir)' in script
+    assert '["bash", "scripts/dev_start.sh"]' in script
+    assert '["bash", "scripts/dev_stop.sh"]' in script
+    assert "time.sleep(1)" in script
+    assert "frontend proxy health" in script

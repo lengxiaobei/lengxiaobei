@@ -15,8 +15,9 @@ VITE_API_BASE="${VITE_API_BASE:-${BACKEND_URL}}"
 VITE_WS_URL="${VITE_WS_URL:-ws://${HOST}:${PORT}/ws}"
 BACKEND_CORS_ORIGINS="${BACKEND_CORS_ORIGINS:-${FRONTEND_URL},http://localhost:${FRONTEND_PORT}}"
 PYTHON_BIN="${PYTHON_BIN:-.venv/bin/python3}"
-STATE_DIR="data/dev"
-LOG_DIR="data/logs"
+DETACH_PYTHON="${DETACH_PYTHON:-python3}"
+STATE_DIR="${STATE_DIR:-data/dev}"
+LOG_DIR="${LOG_DIR:-data/logs}"
 BACKEND_LOG="${LOG_DIR}/dev-backend.log"
 FRONTEND_LOG="${LOG_DIR}/dev-frontend.log"
 BACKEND_STARTED=0
@@ -91,12 +92,17 @@ start_backend() {
   if [ ! -x "$PYTHON_BIN" ]; then
     PYTHON_BIN="python3"
   fi
-  PYTHONDONTWRITEBYTECODE=1 BACKEND_HOST="$HOST" BACKEND_PORT="$PORT" BACKEND_CORS_ORIGINS="$BACKEND_CORS_ORIGINS" \
-    nohup "$PYTHON_BIN" -m uvicorn backend.main:app \
+  "$DETACH_PYTHON" scripts/start_detached.py \
+    --pid-file "${STATE_DIR}/backend.pid" \
+    --log-file "$BACKEND_LOG" \
+    --cwd "$PWD" \
+    --env "PYTHONDONTWRITEBYTECODE=1" \
+    --env "BACKEND_HOST=$HOST" \
+    --env "BACKEND_PORT=$PORT" \
+    --env "BACKEND_CORS_ORIGINS=$BACKEND_CORS_ORIGINS" \
+    -- "$PYTHON_BIN" -m uvicorn backend.main:app \
       --host "$HOST" \
-      --port "$PORT" \
-      >"$BACKEND_LOG" 2>&1 < /dev/null &
-  echo "$!" >"${STATE_DIR}/backend.pid"
+      --port "$PORT"
   BACKEND_STARTED=1
   wait_for "backend" "$BACKEND_HEALTH_URL" "$BACKEND_LOG"
   require_pid_alive "backend" "${STATE_DIR}/backend.pid" "$BACKEND_LOG"
@@ -108,12 +114,15 @@ start_frontend() {
   else
     require_port_free "frontend" "$FRONTEND_HOST" "$FRONTEND_PORT" "$FRONTEND_URL" "FRONTEND_PORT"
     echo "starting frontend -> ${FRONTEND_LOG}"
-    FRONTEND_HOST="$FRONTEND_HOST" \
-      FRONTEND_PORT="$FRONTEND_PORT" \
-      VITE_API_BASE="$VITE_API_BASE" \
-      VITE_WS_URL="$VITE_WS_URL" \
-      nohup ./scripts/start_frontend.sh >"$FRONTEND_LOG" 2>&1 < /dev/null &
-    echo "$!" >"${STATE_DIR}/frontend.pid"
+    "$DETACH_PYTHON" scripts/start_detached.py \
+      --pid-file "${STATE_DIR}/frontend.pid" \
+      --log-file "$FRONTEND_LOG" \
+      --cwd "$PWD" \
+      --env "FRONTEND_HOST=$FRONTEND_HOST" \
+      --env "FRONTEND_PORT=$FRONTEND_PORT" \
+      --env "VITE_API_BASE=$VITE_API_BASE" \
+      --env "VITE_WS_URL=$VITE_WS_URL" \
+      -- ./scripts/start_frontend.sh
     FRONTEND_STARTED=1
     wait_for "frontend" "$FRONTEND_URL" "$FRONTEND_LOG"
     require_pid_alive "frontend" "${STATE_DIR}/frontend.pid" "$FRONTEND_LOG"
