@@ -175,8 +175,8 @@ def test_direct_chat_uses_tighter_llm_sampling_than_tool_loop():
     result = asyncio.run(commander._run_chat_turn("我很无语，你知道吗", ""))
 
     assert result.reply == "我按普通对话收住。"
-    assert seen["temperature"] == 0.2
-    assert seen["max_tokens"] == 1200
+    assert seen["temperature"] == 0.1
+    assert seen["max_tokens"] == 700
     assert seen["history"][0]["role"] == "user"
     assert "本地优先工作搭子" in seen["system"]
 

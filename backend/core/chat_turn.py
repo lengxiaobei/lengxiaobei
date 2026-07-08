@@ -31,7 +31,7 @@ async def compose_chat_turn(
 ) -> ChatTurnResult:
     """Generate a plain conversational answer without entering the tool loop."""
     system = build_chat_turn_system_prompt(session_context)
-    conversation = [{"role": "user", "content": _direct_user_message(user_text)}]
+    conversation = _direct_conversation(user_text)
     response = await call_llm(conversation, system)
     calls = 1
 
@@ -58,6 +58,19 @@ def _direct_user_message(user_text: str) -> str:
     return user_text.strip()
 
 
+def _direct_conversation(user_text: str) -> list[dict[str, str]]:
+    return [
+        {"role": "user", "content": _direct_user_message(user_text)},
+        {
+            "role": "user",
+            "content": (
+                "只回答上一句。给当前判断或承担，直接收住；"
+                "不要反问、追问、让用户选择、写下次/以后/往后，或给用户下一步动作。"
+            ),
+        },
+    ]
+
+
 def build_chat_turn_system_prompt(session_context: str = "") -> str:
     """Build the dedicated system prompt for non-tool conversational turns."""
     parts = [
@@ -68,7 +81,7 @@ def build_chat_turn_system_prompt(session_context: str = "") -> str:
         "能力期待反馈就是任务；给当前判断，点明本轮偏差，不写空泛标准。",
         "上下文少也只判断当前话语；不说缺材料，不补背景、人事细节。",
         "语气短、干、贴现场；单一立场，少铺排；不写标题、清单、流程、来源包、记录、本提示或内部规则。",
-        "用陈述句收在判断或承担；不疑问/祈使/索要/追问/邀约；不写以后/往后/下次，不给用户动作。",
+        "用户用问句质疑时也给判断，不反问偏好；用陈述句收在判断或承担；不索要/追问/邀约，不把修正放到以后，不给用户动作。",
         "产品/架构给方向、取舍、最小落地；本地事实没工具结果时不编。",
     ]
     if session_context.strip():

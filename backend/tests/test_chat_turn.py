@@ -32,7 +32,13 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert result.reply == "这轮只是普通对话，不该调用工具。"
     assert calls[0][0][0]["role"] == "user"
     assert calls[0][0][0]["content"] == "随便聊聊"
+    assert calls[0][0][1]["role"] == "user"
+    assert "只回答上一句" in calls[0][0][1]["content"]
+    assert "给当前判断或承担" in calls[0][0][1]["content"]
+    assert "不要反问、追问、让用户选择" in calls[0][0][1]["content"]
+    assert "写下次/以后/往后" in calls[0][0][1]["content"]
     assert "回应方式" not in calls[0][0][0]["content"]
+    assert "工具调用格式" not in calls[0][0][1]["content"]
     assert "像同事现场接话" in calls[0][1]
     assert "先接住" in calls[0][1]
     assert "情绪短句" in calls[0][1]
@@ -51,11 +57,14 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "单一立场" in calls[0][1]
     assert "少铺排" in calls[0][1]
     assert "来源包、记录、本提示或内部规则" in calls[0][1]
+    assert "用户用问句质疑时也给判断" in calls[0][1]
+    assert "不反问偏好" in calls[0][1]
     assert "用陈述句收在判断或承担" in calls[0][1]
-    assert "不疑问/祈使/索要/追问/邀约" in calls[0][1]
-    assert "不写以后/往后/下次" in calls[0][1]
+    assert "不索要/追问/邀约" in calls[0][1]
+    assert "不把修正放到以后" in calls[0][1]
     assert "不给用户动作" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
+    assert "本句判断" not in calls[0][0][1]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
@@ -145,9 +154,11 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "少铺排" in prompt
     assert "不写标题、清单、流程" in prompt
     assert "本提示或内部规则" in prompt
+    assert "用户用问句质疑时也给判断" in prompt
+    assert "不反问偏好" in prompt
     assert "用陈述句收在判断或承担" in prompt
-    assert "不疑问/祈使/索要/追问/邀约" in prompt
-    assert "不写以后/往后/下次" in prompt
+    assert "不索要/追问/邀约" in prompt
+    assert "不把修正放到以后" in prompt
     assert "不给用户动作" in prompt
     assert "产品/架构给方向、取舍、最小落地" in prompt
     assert "没工具结果时不编" in prompt

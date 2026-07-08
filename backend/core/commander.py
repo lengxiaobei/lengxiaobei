@@ -686,8 +686,8 @@ class Commander:
             return await self._call_llm_with_options(
                 conversation,
                 system,
-                temperature=0.2,
-                max_tokens=1200,
+                temperature=0.1,
+                max_tokens=700,
             )
         except LLMCallFailedError as exc:
             if not self._should_retry_plain_chat_llm_failure(exc):
@@ -695,8 +695,8 @@ class Commander:
             return await self._call_llm_with_options(
                 conversation,
                 system,
-                temperature=0.2,
-                max_tokens=1200,
+                temperature=0.1,
+                max_tokens=700,
             )
 
     async def _call_llm_with_options(
