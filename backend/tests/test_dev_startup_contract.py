@@ -27,7 +27,8 @@ def test_dev_start_script_has_product_readiness_checks_and_logs():
     assert 'FRONTEND_PORT="${FRONTEND_PORT:-5173}"' in script
     assert 'FRONTEND_URL="${FRONTEND_URL:-http://${FRONTEND_HOST}:${FRONTEND_PORT}}"' in script
     assert "BACKEND_CORS_ORIGINS" in script
-    assert '\\"${FRONTEND_URL}\\"' in script
+    assert "${FRONTEND_URL},http://localhost:${FRONTEND_PORT}" in script
+    assert '["${FRONTEND_URL}"' not in script
     assert "http://localhost:${FRONTEND_PORT}" in script
     assert "data/logs" in script
     assert "data/dev" in script

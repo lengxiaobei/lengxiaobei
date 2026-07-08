@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import os
+import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _split_csv(value: str | None) -> list[str]:
-    return [item.strip() for item in (value or "").split(",") if item.strip()]
+    raw = (value or "").strip()
+    if raw.startswith("["):
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, list):
+            return [str(item).strip() for item in parsed if str(item).strip()]
+    return [item.strip() for item in raw.split(",") if item.strip()]
 
 
 def _load_dotenv(path: Path) -> dict[str, str]:
@@ -77,14 +87,14 @@ _BOOL_FIELDS = frozenset()
 # -- try pydantic-settings first -----------------------------------------------
 try:
     from pydantic import field_validator
-    from pydantic_settings import BaseSettings, SettingsConfigDict
+    from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
     class Settings(BaseSettings):
         project_root: Path = _DEFAULTS["project_root"]  # type: ignore[assignment]
         data_dir: Path = _DEFAULTS["data_dir"]  # type: ignore[assignment]
         backend_host: str = "127.0.0.1"
         backend_port: int = 8000
-        backend_cors_origins: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
+        backend_cors_origins: Annotated[list[str], NoDecode] = ["http://127.0.0.1:5173", "http://localhost:5173"]
         llm_provider: str = "ollama"
         llm_model: str = "llama3.1"
         llm_base_url: str = "http://127.0.0.1:11434"
