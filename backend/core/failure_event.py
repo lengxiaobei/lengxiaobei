@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -70,6 +70,11 @@ class FailureEvent:
     suspected_area: FailureArea
     severity: FailureSeverity
     created_at: float
+    failure_class: FailureClass | str = ""
+    suspected_owner: str = ""
+    verification_command: str = ""
+    repair_task: dict[str, str] = field(default_factory=dict)
+    actionable: bool = True
     resolved_at: float | None = None
 
     def to_dict(self) -> dict:
@@ -267,7 +272,7 @@ def make_failure_event(
     created_at: float | None = None,
 ) -> FailureEvent:
     suspected_area, severity = classify_failure_source(source)
-    return FailureEvent(
+    event = FailureEvent(
         id=f"fail_{uuid.uuid4().hex}",
         source=source,  # type: ignore[arg-type]
         session_id=_trim(session_id, 200),
@@ -278,6 +283,15 @@ def make_failure_event(
         severity=severity,
         created_at=created_at if created_at is not None else time.time(),
         resolved_at=None,
+    )
+    classification = classify_failure_event(event)
+    return replace(
+        event,
+        failure_class=classification.failure_class,
+        suspected_owner=classification.suspected_owner,
+        verification_command=verification_for_failure_class(classification.failure_class),
+        repair_task=repair_task_for_failure(event, classification),
+        actionable=classification.actionable,
     )
 
 

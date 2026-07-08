@@ -640,6 +640,10 @@ def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
     assert event["message_id"] == "run-blocked"
     assert "auto_task_failure status=blocked" in event["user_signal"]
     assert "帮我打开桌面文档" in event["user_signal"]
+    assert event["failure_class"] == "no_tool_call"
+    assert event["suspected_owner"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in event["verification_command"]
+    assert event["repair_task"]["target"] == "backend/core/commander.py"
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is True
     assert rt.events[-1]["payload"]["failure_class"] == "no_tool_call"
@@ -688,6 +692,10 @@ def test_conversation_route_auto_journals_missing_verification_as_execution_stal
     assert event["source"] == "verification_missing"
     assert event["message_id"] == "run-unverified"
     assert "auto_task_failure status=completed_unverified" in event["user_signal"]
+    assert event["failure_class"] == "execution_stalled"
+    assert event["suspected_owner"] == "backend/core/task_assessment.py"
+    assert "test_task_assessment.py" in event["verification_command"]
+    assert event["repair_task"]["target"] == "backend/core/task_assessment.py"
     payload = rt.events[-1]["payload"]
     assert payload["auto"] is True
     assert payload["source"] == "verification_missing"
@@ -715,6 +723,10 @@ def test_conversation_route_records_turn_exception_without_500(tmp_path):
     assert event["session_id"] == "session-1"
     assert "帮我打开桌面文档" in event["user_signal"]
     assert "commander crashed" in event["assistant_text"]
+    assert event["failure_class"] == "execution_stalled"
+    assert event["suspected_owner"] == "backend/core/commander.py"
+    assert "test_task_assessment.py" in event["verification_command"]
+    assert event["repair_task"]["target"] == "backend/core/commander.py"
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is True
     assert rt.events[-1]["payload"]["failure_class"] == "execution_stalled"
@@ -827,6 +839,10 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
     assert "帮我打开桌面上的方案文档" in event["user_signal"]
     assert event["suspected_area"] == "commander"
     assert event["severity"] == "high"
+    assert event["failure_class"] == "no_tool_call"
+    assert event["suspected_owner"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in event["verification_command"]
+    assert event["repair_task"]["target"] == "backend/core/commander.py"
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is False
     assert rt.events[-1]["payload"]["failure_class"] == "no_tool_call"

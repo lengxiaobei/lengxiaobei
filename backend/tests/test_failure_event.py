@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from backend.core.failure_event import (
@@ -180,6 +182,26 @@ def test_make_failure_event_trims_large_assistant_text():
     assert event.assistant_text.endswith("…")
 
 
+def test_make_failure_event_persists_repair_evidence():
+    event = make_failure_event(
+        source="didnt_act",
+        session_id="session-1",
+        message_id="a-1",
+        user_signal="didnt_act_button; user_goal=帮我打开桌面方案文档",
+        assistant_text="我来处理",
+        created_at=123.0,
+    )
+
+    payload = event.to_dict()
+
+    assert payload["failure_class"] == "no_tool_call"
+    assert payload["suspected_owner"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in payload["verification_command"]
+    assert payload["repair_task"]["target"] == "backend/core/commander.py"
+    assert "帮我打开桌面方案文档" in payload["repair_task"]["instruction"]
+    assert payload["actionable"] is True
+
+
 def test_failure_event_journal_appends_jsonl_and_reads_recent(tmp_path):
     journal = FailureEventJournal(tmp_path / "failure_events.jsonl")
 
@@ -200,8 +222,14 @@ def test_failure_event_journal_appends_jsonl_and_reads_recent(tmp_path):
 
     lines = journal.path.read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 2
+    payload = json.loads(lines[-1])
+    assert payload["failure_class"] == "no_tool_call"
+    assert payload["repair_task"]["target"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in payload["verification_command"]
 
     recent = journal.recent(limit=1)
     assert [item.id for item in recent] == [second.id]
     assert recent[0].source == "didnt_act"
+    assert recent[0].failure_class == "no_tool_call"
+    assert recent[0].repair_task["target"] == "backend/core/commander.py"
     assert first.id != second.id
