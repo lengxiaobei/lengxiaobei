@@ -55,15 +55,6 @@ async def router_status(rt=Depends(runtime)) -> dict:
     return public_router_status(rt.llm_router.get_status())
 
 
-@router.get("/providers")
-async def list_providers(rt=Depends(runtime)) -> dict:
-    """List all registered providers."""
-    if not rt.llm_router:
-        return {"providers": []}
-    status = rt.llm_router.get_status()
-    return {"providers": public_router_status(status).get("providers", {})}
-
-
 @router.post("/health-check")
 async def health_check(provider: str | None = None, rt=Depends(runtime)) -> dict:
     """Run health check on a specific or all providers."""

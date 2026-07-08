@@ -123,6 +123,9 @@ in the product tree.
 - Removed the raw `/api/llm/test` chat probe from the product API. Model use now
   flows through the normal conversation/task path instead of a debug endpoint
   that returned provider/model/usage/error internals directly.
+- Removed the duplicate `/api/llm/providers` alias. The frontend uses
+  `/api/llm/status` as the single product model-status contract, so provider
+  availability is not maintained through two HTTP shapes.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

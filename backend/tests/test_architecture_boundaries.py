@@ -382,6 +382,13 @@ def test_llm_router_has_no_raw_chat_test_endpoint():
     assert "rt.llm_router.chat(" not in source
 
 
+def test_llm_router_has_no_duplicate_providers_alias():
+    source = _read("backend/api/routes/llm_router.py")
+
+    assert '@router.get("/providers")' not in source
+    assert "async def list_providers" not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")
