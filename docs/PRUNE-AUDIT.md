@@ -208,6 +208,11 @@ in the product tree.
 - Removed SKILL.md usage sidecar writes. Skill matching now injects playbooks
   without updating `.usage.json`, because no product loop reads that telemetry
   and each chat turn should not create self-referential runtime churn.
+- Removed stale local runtime residue left by deleted mechanisms:
+  `data/user_crons.json`, `data/burn_pending.json`, `data/tools/*`, and
+  `data/skills/.audit.log`. Current production code must not read or recreate
+  those paths; scheduler, burn, clarification/todo scratch files, and
+  agent-owned skill audit mutation are not product capabilities.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

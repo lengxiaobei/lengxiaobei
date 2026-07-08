@@ -222,6 +222,31 @@ def test_skill_matching_does_not_write_usage_sidecars():
     assert not (ROOT / "backend/skills/atomic.py").exists()
 
 
+def test_removed_runtime_residue_paths_do_not_reenter_product_code():
+    sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for base in ("backend", "frontend/src")
+        for path in (ROOT / base).rglob("*")
+        if path.is_file()
+        and path.suffix in {".py", ".ts", ".tsx"}
+        and "backend/tests" not in path.as_posix()
+    )
+
+    forbidden = [
+        "user_crons.json",
+        "burn_pending.json",
+        "data/tools",
+        "clarifications.json",
+        "todos/ux.json",
+        ".audit.log",
+        "user-cron-",
+        "/api/system/burn",
+    ]
+
+    for marker in forbidden:
+        assert marker not in sources
+
+
 def test_reply_sanitizer_does_not_own_system_control_intents():
     source = _read("backend/core/response_formatting.py")
 
