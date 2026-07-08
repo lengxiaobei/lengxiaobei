@@ -441,6 +441,14 @@ def test_sessions_api_does_not_append_messages_directly():
     assert "async def add_message" not in source
 
 
+def test_sessions_api_has_no_single_session_detail_endpoint():
+    source = _read("backend/api/routes/sessions.py")
+
+    assert '@router.get("/{session_id}")' not in source
+    assert "async def get_session" not in source
+    assert '@router.get("/{session_id}/history")' in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

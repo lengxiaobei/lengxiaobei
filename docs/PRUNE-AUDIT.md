@@ -140,6 +140,9 @@ in the product tree.
 - Removed `POST /api/sessions/{session_id}/messages` from the product API.
   Chat messages enter through the conversation execution routes so they cannot
   bypass task execution, failure feedback, or result persistence.
+- Removed `GET /api/sessions/{session_id}` from the product API. The frontend
+  reads session summaries through the list endpoint and message content through
+  `/history`, so a third per-session detail shape was redundant.
 - Removed the duplicate `POST /api/memory/search` alias. The Memory page uses
   the single GET `/api/memory/search` product contract, avoiding parallel
   query-string and JSON-body search shapes.

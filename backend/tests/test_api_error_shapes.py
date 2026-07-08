@@ -182,6 +182,11 @@ def test_session_direct_message_append_is_not_product_api(client):
     assert response.status_code == 404
 
 
+def test_session_detail_endpoint_is_not_product_api(client):
+    response = client.get("/api/sessions/example-session")
+    assert response.status_code == 405
+
+
 def test_memory_search_post_alias_is_not_product_api(client):
     response = client.post("/api/memory/search", json={"query": "hello"})
     assert response.status_code == 405

@@ -64,28 +64,6 @@ async def list_sessions(
     }
 
 
-@router.get("/{session_id}")
-async def get_session(session_id: str, rt=Depends(runtime)) -> dict:
-    """Get session details."""
-    sm = rt.session_manager
-    if not sm:
-        return {"error": "session manager not available"}
-    session = sm.get_session(session_id)
-    if not session:
-        return {"error": "session not found"}
-    return {
-        "id": session.id,
-        "name": session.name,
-        "agent_id": session.agent_id,
-        "message_count": session.message_count,
-        "context_tokens": session.context_tokens,
-        "max_context_tokens": session.max_context_tokens,
-        "compaction_count": session.compaction_count,
-        "created_at": session.created_at,
-        "updated_at": session.updated_at,
-    }
-
-
 @router.delete("/{session_id}")
 async def delete_session(session_id: str, rt=Depends(runtime)) -> dict:
     """Delete a session."""
