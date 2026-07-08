@@ -20,7 +20,7 @@ export function TaskOutcomePanel({
   onVerify: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
+  const status = normalizeTaskStatus(taskRun.status || "unknown");
   const failure = taskRun.failure;
   const failures = humanTaskEvidenceList([
     ...(failure?.evidence ?? []),
@@ -117,7 +117,7 @@ export function buildVerifyPrompt(message: ChatMessage): string {
   const run = message.taskRun;
   if (!run) return "补一次检查，确认上一次处理真的可用。";
   const evidence = run.evidence || {};
-  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || "");
+  const status = normalizeTaskStatus(run.status || "unknown");
   const objective = run.objective?.trim() || "上一次处理";
   const changed = uniqueStrings([
     ...(evidence?.files_changed ?? []),
@@ -159,7 +159,7 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   const run = message.taskRun;
   if (!run) return "把上一次处理拆成一个最小可验证动作，然后只执行第一步。";
   const evidence = run.evidence || {};
-  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || "");
+  const status = normalizeTaskStatus(run.status || "unknown");
   const objective = run.objective?.trim() || "上一次处理";
   const checks = uniqueStrings(run.plan ?? []).slice(0, 4);
   const failures = humanTaskEvidenceList([
@@ -254,7 +254,7 @@ export function taskStatusLabel(
 
 export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]): boolean {
   if (!taskRun || taskRun.kind === "chat" || taskRun.status === "answered") return false;
-  const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
+  const status = normalizeTaskStatus(taskRun.status || "unknown");
   return Boolean(taskRun.failure)
     || status === "blocked"
     || status === "failed"

@@ -84,7 +84,7 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
   if (!run || run.kind !== "code_work") return null;
   const evidence = run.evidence || {};
 
-  const status = normalizeTaskStatus(run.status || "unknown", "");
+  const status = normalizeTaskStatus(run.status || "unknown");
   const files = uniqueStrings([
     ...(evidence.files_changed ?? []),
     ...(evidence.artifacts ?? []),
@@ -168,7 +168,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const run = message.taskRun;
   if (!run || run.kind !== "research") return null;
 
-  const status = normalizeTaskStatus(run.status || "unknown", "");
+  const status = normalizeTaskStatus(run.status || "unknown");
   if (!["completed", "completed_unverified"].includes(status)) return null;
 
   const evidence = run.evidence || {};
@@ -283,7 +283,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     || actionLabels.length;
   if (!didAnything) return null;
 
-  const status = normalizeTaskStatus(run.status || "unknown", "");
+  const status = normalizeTaskStatus(run.status || "unknown");
   const tone: TaskWork["tone"] =
     taskPresentationTone(run)
     || (status === "completed" || status === "answered" ? "ok"

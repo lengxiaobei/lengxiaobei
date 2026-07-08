@@ -745,6 +745,27 @@ def test_frontend_task_evidence_is_humanized_before_rendering():
     assert "const checks = uniqueStrings([" not in cards
 
 
+def test_frontend_task_status_does_not_parse_reply_text():
+    utils = _read("frontend/src/components/Chat/taskResultUtils.ts")
+    outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+    combined = "\n".join([utils, outcome, cards])
+
+    assert "export function normalizeTaskStatus(status: string)" in utils
+    assert "normalizeTaskStatus(taskRun.status || \"unknown\", taskRun.user_result" not in outcome
+    assert "normalizeTaskStatus(run.status || \"unknown\", run.user_result" not in outcome
+    assert "normalizeTaskStatus(run.status || \"unknown\", run.user_result" not in cards
+    for text in (
+        "工具调用陷入重复",
+        "模型未能收敛",
+        "被标记为 stalled",
+        "任务被标记为 stalled",
+        "这轮没有真正动手",
+        "没有把结果综合成最终答案",
+    ):
+        assert text not in combined
+
+
 def test_task_result_cards_do_not_recreate_task_presentation_copy():
     cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
 
