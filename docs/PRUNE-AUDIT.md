@@ -11,8 +11,9 @@ in the product tree.
 - Moved Commander runtime tool registration from `backend/autonomy/tools.py` to
   `backend/core/runtime_tools.py`; normal chat/tool setup no longer imports a
   misleading autonomy module.
-- Default runtime no longer wires the MicroTask runner. It is only constructed
-  for internal runtime mode or explicit `AUTONOMY_V2_AUTO_TICK=1`.
+- Default runtime no longer wires the MicroTask runner, and there is no
+  environment flag that can re-enable autonomous ticking. It is only constructed
+  for explicit internal runtime mode, without scheduled tick jobs.
 - Removed internal/debug HTTP surfaces from the product gateway:
   `/api/autonomy/v2`, `/api/skills`, `/api/trace`, `/api/crons`,
   `/api/system/tools/*`, and `/api/system/scheduler`.

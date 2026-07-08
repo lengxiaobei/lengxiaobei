@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -30,11 +29,6 @@ from backend.utils.task_queue import RuntimeScheduler
 
 
 _logger = get_logger(__name__)
-
-
-def _flag_on(name: str, default: str = "0") -> bool:
-    """Truthy env-flag check used by the runtime factory.  Off by default."""
-    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def build_runtime(
@@ -178,13 +172,12 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    if enable_internal_runtime or _flag_on("AUTONOMY_V2_AUTO_TICK"):
+    if enable_internal_runtime:
         _wire_microtask_runner(
             runtime,
             sqlite=sqlite,
             root=root,
             data=data,
-            scheduler=scheduler,
             llm_complete=_llm_complete,
             logger=logger,
         )
@@ -200,7 +193,6 @@ def _wire_microtask_runner(
     sqlite: SQLiteBackend,
     root: Path,
     data: Path,
-    scheduler: RuntimeScheduler,
     llm_complete: Any,
     logger: Any,
 ) -> None:
@@ -242,31 +234,7 @@ def _wire_microtask_runner(
             failure_outcome_journal_path=failure_outcome_path,
         )
 
-        def _autonomy_v2_tick():
-            try:
-                outcome = runtime.task_runner.tick()  # type: ignore[union-attr]
-                _logger.info(
-                    "v2-tick: %s task=%s detail=%s elapsed=%.1fs",
-                    outcome.action, outcome.task_id, (outcome.detail or "")[:120],
-                    outcome.elapsed_ms / 1000.0,
-                )
-            except Exception as exc:  # noqa: BLE001
-                _logger.warning("v2-tick crashed: %s", exc, exc_info=True)
-
-        def _autonomy_v2_cleanup():
-            try:
-                removed = worktree_mgr.cleanup_stale(max_age_hours=24)
-                if removed:
-                    _logger.info("v2-cleanup: removed %d stale worktrees", removed)
-            except Exception as exc:  # noqa: BLE001
-                _logger.warning("v2-cleanup crashed: %s", exc)
-
-        if _flag_on("AUTONOMY_V2_AUTO_TICK"):
-            scheduler.add_interval_job("autonomy-v2-tick", 90, _autonomy_v2_tick)
-            scheduler.add_interval_job("autonomy-v2-cleanup", 3600, _autonomy_v2_cleanup)
-            logger.info("autonomy v2 auto-tick: ENABLED (AUTONOMY_V2_AUTO_TICK=1)")
-        else:
-            logger.info("autonomy v2 runner: ENABLED for internal queue/manual use")
+        logger.info("autonomy v2 runner: ENABLED for internal queue/manual use")
     except Exception as exc:  # noqa: BLE001
         _logger.warning("MicroTask runner setup failed; v2 endpoints will 503: %s", exc)
 

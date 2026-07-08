@@ -566,6 +566,16 @@ def test_memory_fact_extraction_and_context_compression_are_not_autonomy_modules
     assert 'data / "memory" / "curator_audit.jsonl"' in runtime_factory
 
 
+def test_microtask_runner_cannot_be_enabled_by_environment_flag():
+    source = _read("backend/core/runtime_factory.py")
+    runner_section = source.split("def _wire_microtask_runner", 1)[-1]
+
+    assert "AUTONOMY_V2_AUTO_TICK" not in source
+    assert "autonomy-v2-tick" not in source
+    assert "autonomy-v2-cleanup" not in source
+    assert "scheduler.add_interval_job" not in runner_section
+
+
 def test_memory_list_uses_tree_contract_not_root_get_alias():
     source = _read("backend/api/routes/memory.py")
 
