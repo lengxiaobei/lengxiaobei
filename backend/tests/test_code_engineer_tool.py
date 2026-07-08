@@ -287,6 +287,19 @@ def test_code_engineer_reply_explains_skipped_verification_for_no_changes():
     assert "no edit/write" not in reply
 
 
+def test_code_engineer_reply_humanizes_tool_timeout():
+    reply = format_code_engineer_reply({
+        "ok": False,
+        "files_changed": [],
+        "error": "tool code_engineer timed out after 30.0s",
+    })
+
+    assert "代码修改工具超时" in reply
+    assert "拆小后重试" in reply
+    assert "code_engineer" not in reply
+    assert "timed out" not in reply
+
+
 def _split_small_prompt() -> str:
     return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
 

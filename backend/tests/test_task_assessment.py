@@ -192,6 +192,26 @@ def test_code_engineer_failed_verification_blocks_even_with_file_change():
     assert "检查没通过" in assessment.reason
 
 
+def test_code_engineer_timeout_failure_is_humanized():
+    contract = infer_task_contract("清理静态意图路由")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "code_engineer",
+                "args": {"task": "清理静态意图路由"},
+                "result": {"error": "tool code_engineer timed out after 30.0s"},
+            }
+        ],
+        "没改成：代码修改工具超时，任务没有真正改成；需要把目标拆小后重试。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.evidence.failures == ["代码修改工具超时，任务没有真正改成"]
+    assert "code_engineer" not in " ".join(assessment.evidence.failures)
+    assert "timed out" not in " ".join(assessment.evidence.failures)
+
+
 def test_code_engineer_target_files_are_not_changed_evidence():
     contract = infer_task_contract("修复 backend/core/commander.py 里的工具调用问题")
     assessment = assess_task_result(

@@ -194,6 +194,8 @@ def human_code_engineer_failure_reason(reason: str) -> str:
         return "没有产生真实源码改动"
     if "verification passed" in lowered and "no real source" in lowered:
         return "检查跑过了，但没有真实源码变更"
+    if "timed out" in lowered or "timeout" in lowered:
+        return "代码修改工具超时，任务没有真正改成；需要把目标拆小后重试"
     return text
 
 

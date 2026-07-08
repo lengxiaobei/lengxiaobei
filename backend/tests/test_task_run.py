@@ -198,6 +198,45 @@ def test_task_run_for_failed_code_verification_hides_internal_tool_names():
     assert "verification failed" not in public_text
 
 
+def test_task_run_for_code_engineer_timeout_hides_internal_tool_error():
+    assessment = {
+        "status": "blocked",
+        "productive": False,
+        "reason": "all observed tool activity failed or produced no usable progress",
+        "evidence": {
+            "tools_used": ["code_engineer"],
+            "files_read": [],
+            "files_changed": [],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": [],
+            "failures": ["代码修改工具超时，任务没有真正改成"],
+        },
+    }
+
+    data = task_run_from_assessment(
+        run_id="turn-code-timeout",
+        session_id="session-1",
+        objective="清理静态意图路由",
+        kind="code_work",
+        plan_steps=["直接回答用户问题"],
+        assessment=assessment,
+        user_result="没改成：代码修改工具超时，任务没有真正改成。",
+        plan_intent="code_engineer_task",
+    ).to_public_dict()
+
+    assert data["failure"]["summary"] == "代码修改工具超时，任务没有真正改成"
+    assert data["presentation"]["detail"] == "代码修改工具超时，任务没有真正改成"
+    public_text = str({
+        "failure": data["failure"],
+        "presentation": data["presentation"],
+    })
+    assert "code_engineer" not in public_text
+    assert "timed out" not in public_text
+
+
 def test_task_run_for_unverified_artifact_includes_failure_next_step():
     assessment = {
         "status": "completed_unverified",

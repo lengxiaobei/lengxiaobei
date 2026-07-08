@@ -240,6 +240,8 @@ def _code_engineer_failure_text(detail: str) -> str:
         return "代码任务没有产生真实源码改动"
     if "self-report artifacts" in lowered:
         return "代码任务只尝试写自我报告，没有形成源码改动"
+    if "timed out" in lowered or "timeout" in lowered:
+        return "代码修改工具超时，任务没有真正改成"
     if "test" in lowered or "pytest" in lowered or "check" in lowered or "failed" in lowered:
         return "代码任务改动后检查没通过"
     return f"代码任务没有跑通：{detail}"
