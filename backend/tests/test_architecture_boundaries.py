@@ -430,6 +430,18 @@ def test_conversation_failure_events_do_not_trigger_hidden_microtask_discovery()
     assert "discovered_tasks" not in source
 
 
+def test_public_failure_feedback_endpoint_does_not_return_internal_event():
+    route = _read("backend/api/routes/conversations.py")
+    schema = _read("backend/api/schemas.py")
+    handler = route.split("async def record_failure_event", 1)[1].split("@router.post(\"/stream\")", 1)[0]
+    feedback_source = schema.split("FailureSource = Literal[", 1)[1].split("]", 1)[0]
+
+    assert 'return {"ok": True, "event": event.to_dict()}' not in handler
+    assert 'return {"ok": True}' in handler
+    assert '"tool_error"' not in feedback_source
+    assert '"no_tool_call"' not in feedback_source
+
+
 def test_failure_event_stalled_class_does_not_point_at_autonomy_runner():
     source = _read("backend/core/failure_event.py")
 

@@ -413,7 +413,7 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
         )
     except Exception:
         logger.debug("Runtime did not accept failure_event.recorded", exc_info=True)
-    return {"ok": True, "event": event.to_dict()}
+    return {"ok": True}
 
 
 @router.post("/stream")

@@ -2,6 +2,9 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from backend.api.routes.conversations import (
     _assistant_message_metadata,
     _auto_failure_source,
@@ -550,12 +553,21 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
     )
 
     assert result["ok"] is True
-    assert result["event"]["source"] == "didnt_act"
-    assert "didnt_act_button" in result["event"]["user_signal"]
-    assert "帮我打开桌面上的方案文档" in result["event"]["user_signal"]
-    assert result["event"]["suspected_area"] == "commander"
-    assert result["event"]["severity"] == "high"
-    assert (tmp_path / "failure_events.jsonl").exists()
+    assert "event" not in result
+    lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "didnt_act"
+    assert "didnt_act_button" in event["user_signal"]
+    assert "帮我打开桌面上的方案文档" in event["user_signal"]
+    assert event["suspected_area"] == "commander"
+    assert event["severity"] == "high"
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is False
     assert "discovered_tasks" not in rt.events[-1]["payload"]
+
+
+def test_public_failure_feedback_rejects_internal_failure_sources():
+    with pytest.raises(ValidationError):
+        FailureFeedbackInput(source="tool_error")
+    with pytest.raises(ValidationError):
+        FailureFeedbackInput(source="no_tool_call")

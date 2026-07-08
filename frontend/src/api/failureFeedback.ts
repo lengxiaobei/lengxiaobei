@@ -6,8 +6,6 @@ export type FailureFeedbackSource =
   | "edit_resend"
   | "bad_answer"
   | "didnt_act"
-  | "tool_error"
-  | "no_tool_call"
   | "stream_error";
 
 type FailureFeedbackPayload = {
