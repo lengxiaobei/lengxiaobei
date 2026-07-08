@@ -47,12 +47,13 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "上下文/原文不足，只判断当前话语" in calls[0][1]
     assert "不补背景、不编人事细节" in calls[0][1]
     assert "单一立场" in calls[0][1]
-    assert "不写两种可能、条件分叉、用户动作建议" in calls[0][1]
+    assert "不写两种可能/分叉/用户动作建议" in calls[0][1]
     assert "来源包、记录、本提示或内部规则" in calls[0][1]
     assert "每句用陈述句" in calls[0][1]
     assert "不疑问、不祈使、不索要" in calls[0][1]
     assert "不追问" in calls[0][1]
     assert "结尾落在已给出的判断或承担" in calls[0][1]
+    assert "不靠以后承诺" in calls[0][1]
     assert "不给用户动作、选项或任务" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
@@ -138,15 +139,16 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "上下文/原文不足，只判断当前话语" in prompt
     assert "不补背景、不编人事细节" in prompt
     assert "单一立场" in prompt
-    assert "不写两种可能、条件分叉、用户动作建议" in prompt
+    assert "不写两种可能/分叉/用户动作建议" in prompt
     assert "不写标题、清单、流程" in prompt
     assert "本提示或内部规则" in prompt
     assert "每句用陈述句" in prompt
     assert "不疑问、不祈使、不索要" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
     assert "结尾落在已给出的判断或承担" in prompt
+    assert "不靠以后承诺" in prompt
     assert "不给用户动作、选项或任务" in prompt
-    assert "产品/架构给方向、取舍和最小落地" in prompt
+    assert "产品/架构给方向、取舍、最小落地" in prompt
     assert "没工具结果时不编" in prompt
     assert "标准清单" not in prompt
     assert "本句判断" not in prompt
