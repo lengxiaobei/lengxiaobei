@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Callable, Literal
 
 from backend.core.agent_types import RunState
@@ -65,10 +66,13 @@ def handle_text_only_reply(
         return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
     if state.tool_observations:
-        if (
+        deferred_offer = bool(
             task_contract
             and task_contract.requires_tools
             and looks_like_deferred_tool_offer(stripped_reply)
+        )
+        if (
+            deferred_offer
             and state.round_num < max_tool_rounds
         ):
             state.conversation.append({"role": "assistant", "content": llm_response})
@@ -78,6 +82,9 @@ def handle_text_only_reply(
             )
             state.conversation.append({"role": "user", "content": _deferred_tool_offer_warning()})
             return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
+        if deferred_offer:
+            state.final_reply = _deferred_tool_offer_final_reply(stripped_reply)
+            return TextReplyDecision(action="break", stripped_reply=stripped_reply)
 
         state.final_reply = stripped_reply
         return TextReplyDecision(action="break", stripped_reply=stripped_reply)
@@ -118,6 +125,29 @@ def _deferred_tool_offer_warning() -> str:
         "只有工具不可用、权限不足或信息不够时，才能收尾说明阻塞原因。"
         "不要再问用户是否继续、要不要你先做、或想往哪边走。"
     )
+
+
+def _deferred_tool_offer_final_reply(reply: str) -> str:
+    chunks = [chunk.strip() for chunk in re.split(r"\n{2,}", reply or "") if chunk.strip()]
+    if chunks and _looks_like_permission_handoff(chunks[-1]):
+        chunks = chunks[:-1]
+    text = "\n\n".join(chunks).strip()
+    return text or (
+        "这轮已经拿到工具结果，但最终回复又把动作确认交回给用户。"
+        "我先停在当前结论，不把它伪装成完成。"
+    )
+
+
+def _looks_like_permission_handoff(text: str) -> bool:
+    compact = re.sub(r"\s+", "", text or "")
+    if not compact:
+        return False
+    if not any(marker in compact for marker in (
+        "要不要我", "要我先", "要我现在", "需要我继续", "需要我下次",
+        "是否需要我", "我可以继续", "我可以接着", "你想往哪边走",
+    )):
+        return False
+    return "?" in compact or "？" in compact or "吗" in compact
 
 
 def _format_action_hint(task_contract: TaskContract) -> str:

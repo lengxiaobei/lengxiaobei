@@ -96,13 +96,15 @@ def looks_like_deferred_tool_offer(text: str) -> bool:
     asks_permission = any(marker in compact for marker in (
         "要不要我", "你说一声我就", "需要我继续", "是否需要我",
         "我可以继续", "我可以接着", "下一步我可以", "你想往哪边走",
-        "要我先", "要不要先", "需要我下次",
+        "要我先", "要我现在", "要不要先", "需要我下次",
     ))
     if not asks_permission:
         return False
     if compact.endswith(("吗", "吗？", "吗?", "？", "?")):
         return True
-    if re.search(r"(要不要我|要我先|是否需要我|需要我继续|我可以继续|我可以接着).{0,12}(跑|查|读|改|找|拆|列|整理|继续)", compact):
+    if re.search(r"(要不要我|要我先|要我现在|是否需要我|需要我继续|我可以继续|我可以接着).{0,12}(跑|查|读|改|找|拆|列|整理|继续|动)", compact):
+        return True
+    if re.search(r"(要先做|先做|做).{0,8}还是", compact):
         return True
     return any(marker in text for marker in (
         "browser_fetch_text", "web_search", "web_fetch",

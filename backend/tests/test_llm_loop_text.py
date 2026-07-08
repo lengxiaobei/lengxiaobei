@@ -198,6 +198,25 @@ def test_text_only_direction_listing_question_after_observations_gets_reprompt()
     assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
 
 
+def test_text_only_immediate_action_question_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要我现在就照这个方案动 commander.py 吗？只动这一个文件。",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
+
+
 def test_repeated_deferred_tool_offer_after_observations_gets_reprompt_again():
     state = RunState(round_num=3)
     state._deferred_tool_offer_warned = True
@@ -216,6 +235,47 @@ def test_repeated_deferred_tool_offer_after_observations_gets_reprompt_again():
     assert decision.action == "continue"
     assert state._deferred_tool_offer_warning_count == 1
     assert "不要再问用户是否继续" in state.conversation[-1]["content"]
+
+
+def test_deferred_tool_offer_at_round_limit_drops_permission_tail():
+    state = RunState(round_num=3)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response=(
+            "根因清楚了：commander.py 没变小，是因为主循环调度还留在原地。\n\n"
+            "要我现在就照这个方案动 commander.py 吗？只动这一个文件。"
+        ),
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "break"
+    assert state.final_reply == "根因清楚了：commander.py 没变小，是因为主循环调度还留在原地。"
+    assert "要我现在" not in state.final_reply
+
+
+def test_deferred_tool_offer_at_round_limit_uses_honest_fallback_when_only_handoff():
+    state = RunState(round_num=3)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要我现在就照这个方案动 commander.py 吗？",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "break"
+    assert "把动作确认交回给用户" in state.final_reply
+    assert "要我现在" not in state.final_reply
 
 
 def test_text_only_with_observations_becomes_final_reply():
