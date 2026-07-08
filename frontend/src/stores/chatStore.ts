@@ -197,6 +197,7 @@ type ConversationResponse = {
 // from a cancelled request.
 let activeAbort: AbortController | null = null;
 let activeAbortDraftId: string | null = null;
+let activeAbortUserText = "";
 
 // ── Persistence ─────────────────────────────────────────────────
 const STORAGE_KEY = "lengxiaobei-chat-messages";
@@ -302,6 +303,7 @@ function recordFeedbackQuietly(args: {
   message?: ChatMessage | null;
   messageId?: string;
   userSignal: string;
+  userText?: string;
   assistantText?: string;
 }) {
   void recordFailureFeedback({
@@ -309,6 +311,7 @@ function recordFeedbackQuietly(args: {
     sessionId: args.sessionId,
     messageId: args.messageId ?? args.message?.id,
     userSignal: args.userSignal,
+    userText: args.userText ?? "",
     assistantText: args.assistantText ?? args.message?.text ?? "",
   }).catch(() => undefined);
 }
@@ -369,8 +372,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (activeAbort) {
       activeAbort.abort();
       const oldDraftId = activeAbortDraftId;
+      const oldUserText = activeAbortUserText;
       activeAbort = null;
       activeAbortDraftId = null;
+      activeAbortUserText = "";
       if (oldDraftId) {
         const cur = get().messages;
         const idx = cur.findIndex((m) => m.id === oldDraftId);
@@ -380,6 +385,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           sessionId: get().activeSessionId,
           message: draft,
           userSignal: "interrupt_by_new_send",
+          userText: oldUserText,
         });
         if (idx >= 0 && cur[idx].streaming) {
           const draft = cur[idx];
@@ -393,6 +399,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }
     const abort = new AbortController();
     activeAbort = abort;
+    activeAbortUserText = trimmed;
     const sessionIdForTurn = get().activeSessionId;
 
     const userMsg = makeMessage("user", trimmed);
@@ -507,6 +514,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               sessionId: sessionIdForTurn,
               messageId: draftId,
               userSignal: "对话流返回失败事件",
+              userText: trimmed,
               assistantText: failureText,
             });
           },
@@ -534,6 +542,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           sessionId: sessionIdForTurn,
           messageId: draftId,
           userSignal: "对话入口不可用",
+          userText: trimmed,
           assistantText: failureText,
         });
       } else {
@@ -573,6 +582,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             sessionId: sessionIdForTurn,
             messageId: draftId,
             userSignal: "流式和兜底请求都失败",
+            userText: trimmed,
             assistantText: failureText,
           });
         }
@@ -583,6 +593,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (activeAbort === abort) {
         activeAbort = null;
         activeAbortDraftId = null;
+        activeAbortUserText = "";
         set({ sending: false });
 
         // Queue drain: if this was the in-flight send for the active
@@ -622,8 +633,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (activeAbort) {
       activeAbort.abort();
       const draftId = activeAbortDraftId;
+      const userText = activeAbortUserText;
       activeAbort = null;
       activeAbortDraftId = null;
+      activeAbortUserText = "";
       if (draftId) {
         const cur = get().messages;
         const idx = cur.findIndex((m) => m.id === draftId);
@@ -633,6 +646,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           sessionId: get().activeSessionId,
           message: draft,
           userSignal: "cancel_button",
+          userText,
         });
         if (idx >= 0 && cur[idx].streaming) {
           const draft = cur[idx];
@@ -651,6 +665,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       activeAbort.abort();
       activeAbort = null;
       activeAbortDraftId = null;
+      activeAbortUserText = "";
     }
     set({ messages: [], sending: false });
     saveMessagesForSession([], get().activeSessionId);
@@ -825,6 +840,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       sessionId: get().activeSessionId,
       message: latestAssistantAfter(messages, userIdx),
       userSignal: "regenerate_button",
+      userText,
     });
     // Drop everything from the user message onward — the new send()
     // will append a fresh user + draft pair.  We do NOT drop the user
@@ -856,6 +872,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       sessionId: get().activeSessionId,
       message: latestAssistantAfter(messages, idx),
       userSignal: "edit_and_resend",
+      userText: target.text,
     });
 
     // Drop the old user message and anything after it.  send() will
