@@ -70,10 +70,12 @@ def handle_text_only_reply(
             and task_contract.requires_tools
             and looks_like_deferred_tool_offer(stripped_reply)
             and state.round_num < max_tool_rounds
-            and not getattr(state, "_deferred_tool_offer_warned", False)
         ):
             state.conversation.append({"role": "assistant", "content": llm_response})
             state._deferred_tool_offer_warned = True
+            state._deferred_tool_offer_warning_count = (
+                getattr(state, "_deferred_tool_offer_warning_count", 0) + 1
+            )
             state.conversation.append({"role": "user", "content": _deferred_tool_offer_warning()})
             return TextReplyDecision(action="continue", stripped_reply=stripped_reply)
 
@@ -112,8 +114,9 @@ def _unfulfilled_intent_final_reply(task_contract: TaskContract | None = None) -
 def _deferred_tool_offer_warning() -> str:
     return (
         "⚠️ 你刚才把能直接做的下一步又交还给用户确认了。"
-        "如果已经知道下一步该怎么推进，就直接调用可用工具继续做；"
+        "如果信息已经足够，直接给最终结论；如果已经知道下一步该怎么推进，就直接调用可用工具继续做；"
         "只有工具不可用、权限不足或信息不够时，才能收尾说明阻塞原因。"
+        "不要再问用户是否继续、要不要你先做、或想往哪边走。"
     )
 
 

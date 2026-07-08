@@ -198,6 +198,26 @@ def test_text_only_direction_listing_question_after_observations_gets_reprompt()
     assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
 
 
+def test_repeated_deferred_tool_offer_after_observations_gets_reprompt_again():
+    state = RunState(round_num=3)
+    state._deferred_tool_offer_warned = True
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="需要我下次接着读 commander.py 做这个标注吗？",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=5,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warning_count == 1
+    assert "不要再问用户是否继续" in state.conversation[-1]["content"]
+
+
 def test_text_only_with_observations_becomes_final_reply():
     state = RunState(round_num=2)
     state.tool_observations.append({"tool": "filesystem_read", "args": {}, "result": "ok"})

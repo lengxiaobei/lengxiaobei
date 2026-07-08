@@ -96,7 +96,7 @@ def looks_like_deferred_tool_offer(text: str) -> bool:
     asks_permission = any(marker in compact for marker in (
         "要不要我", "你说一声我就", "需要我继续", "是否需要我",
         "我可以继续", "我可以接着", "下一步我可以", "你想往哪边走",
-        "要我先", "要不要先",
+        "要我先", "要不要先", "需要我下次",
     ))
     if not asks_permission:
         return False
