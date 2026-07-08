@@ -1,4 +1,4 @@
-import { Activity, Bot, CheckCircle2, FileText, FolderOpen, ListChecks, Search, Terminal } from "lucide-react";
+import { Activity, AlertTriangle, Bot, CheckCircle2, FileText, FolderOpen, ListChecks, Search, Terminal } from "lucide-react";
 import type { ChatMessage, SessionSummary } from "../../stores/chatStore";
 
 type SendOptions = {
@@ -80,6 +80,7 @@ export function WorkbenchPanel({
             <span>{taskRun.presentation?.detail || taskRun.user_result || taskRun.verification?.summary || "结果已记录在当前会话。"}</span>
           </div>
           <WorkbenchEvidence taskRun={taskRun} />
+          <WorkbenchFailureSummary taskRun={taskRun} />
           <WorkbenchNextActions taskRun={taskRun} onSend={onSend} />
         </section>
       )}
@@ -187,6 +188,27 @@ function WorkbenchEvidence({ taskRun }: { taskRun: NonNullable<ChatMessage["task
           <span>{compactMissionText(action)}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+function WorkbenchFailureSummary({ taskRun }: { taskRun: NonNullable<ChatMessage["taskRun"]> }) {
+  const failure = taskRun.failure;
+  if (!failure) return null;
+  const reason = failure.summary || "这轮没有形成可确认的结果。";
+  const nextStep = failure.next_step || "把目标拆成更小一步，重新执行并留下验证记录。";
+  return (
+    <div className="workbench-failure-summary">
+      <div>
+        <AlertTriangle size={12} />
+        <span>原因</span>
+        <strong>{compactMissionText(reason)}</strong>
+      </div>
+      <div>
+        <ListChecks size={12} />
+        <span>下一步</span>
+        <strong>{compactMissionText(nextStep)}</strong>
+      </div>
     </div>
   );
 }

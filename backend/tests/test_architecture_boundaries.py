@@ -618,6 +618,16 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert "failure?.layer" in source
 
 
+def test_workbench_surfaces_failure_reason_without_internal_failure_labels():
+    source = _read("frontend/src/components/Chat/WorkbenchPanel.tsx")
+
+    assert "function WorkbenchFailureSummary" in source
+    assert "failure.summary" in source
+    assert "failure.next_step" in source
+    assert "failure.layer" not in source
+    assert "failure.category" not in source
+
+
 def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
     delivery = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")

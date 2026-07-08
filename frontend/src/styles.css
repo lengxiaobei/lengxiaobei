@@ -596,6 +596,41 @@ nav button.active {
   white-space: nowrap;
 }
 
+.workbench-failure-summary {
+  background: rgba(255, 95, 122, 0.07);
+  border: 1px solid rgba(255, 95, 122, 0.18);
+  border-radius: 6px;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+
+.workbench-failure-summary div {
+  align-items: start;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
+.workbench-failure-summary svg {
+  color: var(--accent-red);
+  margin-top: 2px;
+}
+
+.workbench-failure-summary span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.workbench-failure-summary strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
 .workbench-next-actions {
   display: grid;
   gap: 6px;
