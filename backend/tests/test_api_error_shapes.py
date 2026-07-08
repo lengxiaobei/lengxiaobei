@@ -173,6 +173,14 @@ def test_memory_curator_step_endpoints_are_not_product_api(client):
     assert client.get("/api/memory/curator/archived").status_code == 404
 
 
+def test_session_direct_message_append_is_not_product_api(client):
+    response = client.post(
+        "/api/sessions/example-session/messages",
+        json={"role": "user", "content": "bypass"},
+    )
+    assert response.status_code == 404
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

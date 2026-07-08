@@ -17,12 +17,6 @@ class CreateSessionRequest(BaseModel):
     max_context_tokens: Optional[int] = None
 
 
-class AddMessageRequest(BaseModel):
-    role: str
-    content: str
-    token_count: int = 0
-
-
 # Hard cap so a runaway frontend can't blow up the session list with
 # an 8 MB name.  80 chars fits a couple of Chinese sentences and is
 # well under any reasonable display width.
@@ -132,23 +126,6 @@ async def get_history(session_id: str, limit: int = 50, rt=Depends(runtime)) -> 
     if not sm:
         return {"messages": []}
     return {"messages": sm.get_history(session_id, limit=limit)}
-
-
-@router.post("/{session_id}/messages")
-async def add_message(session_id: str, payload: AddMessageRequest, rt=Depends(runtime)) -> dict:
-    """Add a message to a session."""
-    sm = rt.session_manager
-    if not sm:
-        return {"error": "session manager not available"}
-    msg = sm.add_message(
-        session_id=session_id,
-        role=payload.role,
-        content=payload.content,
-        token_count=payload.token_count,
-    )
-    if not msg:
-        return {"error": "session not found"}
-    return {"ok": True, "message_count": sm.get_session(session_id).message_count}
 
 
 @router.post("/{session_id}/active")

@@ -73,11 +73,9 @@ def test_sessions_history_after_messages(client):
     assert sid
 
     try:
+        sm = client.app.state.runtime.session_manager
         for content in ("hello", "second", "third"):
-            client.post(
-                f"/api/sessions/{sid}/messages",
-                json={"role": "user", "content": content},
-            )
+            sm.add_message(sid, role="user", content=content)
         hist = client.get(f"/api/sessions/{sid}/history").json()["messages"]
         seen = [m["content"] for m in hist if m.get("role") == "user"]
         assert "hello" in seen and "third" in seen
@@ -96,10 +94,11 @@ def test_session_archive_hides_restores_and_preserves_history(client):
     assert second_id
 
     try:
-        assert client.post(
-            f"/api/sessions/{first_id}/messages",
-            json={"role": "user", "content": "keep this archived history"},
-        ).status_code == 200
+        client.app.state.runtime.session_manager.add_message(
+            first_id,
+            role="user",
+            content="keep this archived history",
+        )
         assert client.post(f"/api/sessions/{first_id}/active").status_code == 200
 
         archived = client.post(f"/api/sessions/{first_id}/archive")

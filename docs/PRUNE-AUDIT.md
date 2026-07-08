@@ -134,6 +134,9 @@ in the product tree.
   (`consolidate`, `decay`, `prune`, and `archived`). The product Memory page
   exposes only status plus a full "organize memory" run, while step-level
   housekeeping remains an internal curator concern.
+- Removed `POST /api/sessions/{session_id}/messages` from the product API.
+  Chat messages enter through the conversation execution routes so they cannot
+  bypass task execution, failure feedback, or result persistence.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

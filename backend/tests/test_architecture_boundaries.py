@@ -411,6 +411,14 @@ def test_memory_curator_api_exposes_only_status_and_full_run():
     assert '@router.get("/curator/archived")' not in source
 
 
+def test_sessions_api_does_not_append_messages_directly():
+    source = _read("backend/api/routes/sessions.py")
+
+    assert '@router.post("/{session_id}/messages")' not in source
+    assert "AddMessageRequest" not in source
+    assert "async def add_message" not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")
