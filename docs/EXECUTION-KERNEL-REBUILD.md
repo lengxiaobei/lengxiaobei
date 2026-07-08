@@ -275,6 +275,31 @@ Chat should not default to:
 Memory should show user-understandable knowledge and conversation search, not
 raw storage mechanics.
 
+## Product Acceptance Gate
+
+`scripts/product_acceptance.py` is the product gate for the rebuild.  It is
+scenario-based, not line-count-based.  A change is not meaningful merely because
+it adds code, deletes code, or makes one unit test green; it must keep these
+product promises true:
+
+| Scenario | Product Promise |
+| --- | --- |
+| `startup_workbench` | dev startup produces a usable backend/frontend workbench |
+| `session_isolation` | one session cannot drain or pollute another session |
+| `archive_recovery` | archived sessions hide from the normal list and restore with history intact |
+| `plain_chat` | ordinary replies stay direct and do not expose tool-loop terms |
+| `local_execution` | local commands and project checks execute, verify, and report evidence |
+| `code_change_verification` | code-change requests produce real source changes or a verified failure |
+| `browser_artifact_delivery` | browser work and local artifacts produce user-openable results |
+| `research_evidence` | latest-news requests run real web evidence paths instead of stale generic answers |
+| `model_availability` | only verified usable models are selectable on the workbench |
+| `frontend_product_boundary` | the workbench renders `TaskRun` outcomes without internal tool-loop noise |
+| `failure_learning` | failed work is journaled as repair evidence without leaking internals |
+
+When a real user failure appears, add or tighten the smallest scenario that
+would have caught it.  Do not add broad fake coverage; each acceptance test must
+point at a product promise the user can feel.
+
 ## Keep / Refactor / Delete Boundary
 
 Keep:
