@@ -126,6 +126,10 @@ in the product tree.
 - Removed the duplicate `/api/llm/providers` alias. The frontend uses
   `/api/llm/status` as the single product model-status contract, so provider
   availability is not maintained through two HTTP shapes.
+- Removed unused fine-grained profile editing endpoints
+  (`POST/PATCH /api/profile/{target}` and `DELETE /api/profile/{target}/line`).
+  The product UI owns a simpler model: read the two profile tiers, save a whole
+  tier, or clear a tier.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

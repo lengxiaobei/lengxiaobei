@@ -12,11 +12,8 @@ Two tiers, each with a character cap:
 Operations:
   GET    /api/profile           → both editable tiers
   GET    /api/profile/{target}  → single tier raw text
-  POST   /api/profile/{target}  → add a new line (auto-trims oldest on overflow)
   PUT    /api/profile/{target}  → replace the whole tier
-  PATCH  /api/profile/{target}  → search-and-replace within the tier
   DELETE /api/profile/{target}  → clear the tier
-  DELETE /api/profile/{target}/line — remove the line containing a substring
 """
 
 from __future__ import annotations
@@ -65,15 +62,6 @@ async def get_one(target: str, rt=Depends(runtime)) -> dict:
     return {"target": target, "text": text, "chars": len(text), "limit": limit}
 
 
-@router.post("/{target}")
-async def add_entry(target: str, payload: dict, rt=Depends(runtime)) -> dict:
-    _check_target(target)
-    content = str(payload.get("content") or "").strip()
-    if not content:
-        raise HTTPException(status_code=422, detail="content is required")
-    return _profile(rt).add(target, content)
-
-
 @router.put("/{target}")
 async def replace_all(target: str, payload: dict, rt=Depends(runtime)) -> dict:
     """Replace the entire tier text — used by the UI's textarea save."""
@@ -90,32 +78,7 @@ async def replace_all(target: str, payload: dict, rt=Depends(runtime)) -> dict:
     return {"target": target, "text": text, "chars": len(text)}
 
 
-@router.patch("/{target}")
-async def replace_substring(target: str, payload: dict, rt=Depends(runtime)) -> dict:
-    _check_target(target)
-    old = str(payload.get("old") or payload.get("old_text") or "")
-    new = str(payload.get("new") or payload.get("new_text") or "")
-    if not old:
-        raise HTTPException(status_code=422, detail="old (substring to replace) is required")
-    result = _profile(rt).replace(target, old, new)
-    if "error" in result:
-        raise HTTPException(status_code=404, detail=result["error"])
-    return result
-
-
 @router.delete("/{target}")
 async def clear(target: str, rt=Depends(runtime)) -> dict:
     _check_target(target)
     return _profile(rt).clear(target)
-
-
-@router.delete("/{target}/line")
-async def remove_line(target: str, substring: str, rt=Depends(runtime)) -> dict:
-    """Remove the line(s) containing `substring` — query-param driven."""
-    _check_target(target)
-    if not substring.strip():
-        raise HTTPException(status_code=422, detail="substring is required (query param)")
-    result = _profile(rt).remove(target, substring)
-    if "error" in result:
-        raise HTTPException(status_code=404, detail=result["error"])
-    return result

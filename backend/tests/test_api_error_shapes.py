@@ -160,6 +160,12 @@ def test_llm_providers_alias_is_not_product_api(client):
     assert response.status_code == 404
 
 
+def test_profile_line_edit_endpoints_are_not_product_api(client):
+    assert client.post("/api/profile/user", json={"content": "one line"}).status_code == 405
+    assert client.patch("/api/profile/user", json={"old": "a", "new": "b"}).status_code == 405
+    assert client.delete("/api/profile/user/line?substring=a").status_code == 404
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

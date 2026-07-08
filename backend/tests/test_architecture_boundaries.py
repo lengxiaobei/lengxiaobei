@@ -389,6 +389,17 @@ def test_llm_router_has_no_duplicate_providers_alias():
     assert "async def list_providers" not in source
 
 
+def test_profile_api_keeps_single_whole_tier_edit_model():
+    source = _read("backend/api/routes/profile.py")
+
+    assert '@router.post("/{target}")' not in source
+    assert '@router.patch("/{target}")' not in source
+    assert '@router.delete("/{target}/line")' not in source
+    assert "async def add_entry" not in source
+    assert "async def replace_substring" not in source
+    assert "async def remove_line" not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")
