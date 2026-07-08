@@ -5,8 +5,13 @@ cd "$(dirname "$0")/.."
 
 HOST="${BACKEND_HOST:-127.0.0.1}"
 PORT="${BACKEND_PORT:-8000}"
-FRONTEND_URL="${FRONTEND_URL:-http://127.0.0.1:5173}"
-BACKEND_HEALTH_URL="${BACKEND_HEALTH_URL:-http://${HOST}:${PORT}/api/health}"
+FRONTEND_HOST="${FRONTEND_HOST:-127.0.0.1}"
+FRONTEND_PORT="${FRONTEND_PORT:-5173}"
+BACKEND_URL="${BACKEND_URL:-http://${HOST}:${PORT}}"
+FRONTEND_URL="${FRONTEND_URL:-http://${FRONTEND_HOST}:${FRONTEND_PORT}}"
+BACKEND_HEALTH_URL="${BACKEND_HEALTH_URL:-${BACKEND_URL}/api/health}"
+VITE_API_BASE="${VITE_API_BASE:-${BACKEND_URL}}"
+VITE_WS_URL="${VITE_WS_URL:-ws://${HOST}:${PORT}/ws}"
 STATE_DIR="data/dev"
 LOG_DIR="data/logs"
 BACKEND_LOG="${LOG_DIR}/dev-backend.log"
@@ -38,13 +43,31 @@ wait_for() {
   return 1
 }
 
+require_port_free() {
+  local name="$1"
+  local host="$2"
+  local port="$3"
+  local url="$4"
+  local port_env="$5"
+
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$port" -sTCP:LISTEN | grep -Fq "${host}:${port}"; then
+    if ! is_up "$url"; then
+      echo "error: ${name} port ${host}:${port} is already in use, but ${url} is not ready" >&2
+      echo "Set ${port_env} to a free port or stop the process using ${port}." >&2
+      lsof -nP -iTCP:"$port" -sTCP:LISTEN >&2 || true
+      return 1
+    fi
+  fi
+}
+
 start_backend() {
   if is_up "$BACKEND_HEALTH_URL"; then
     echo "ok: backend already running (${BACKEND_HEALTH_URL})"
     return 0
   fi
+  require_port_free "backend" "$HOST" "$PORT" "$BACKEND_HEALTH_URL" "BACKEND_PORT"
   echo "starting backend -> ${BACKEND_LOG}"
-  ./scripts/start_backend.sh >"$BACKEND_LOG" 2>&1 &
+  nohup ./scripts/start_backend.sh >"$BACKEND_LOG" 2>&1 < /dev/null &
   echo "$!" >"${STATE_DIR}/backend.pid"
   wait_for "backend" "$BACKEND_HEALTH_URL" "$BACKEND_LOG"
 }
@@ -52,12 +75,29 @@ start_backend() {
 start_frontend() {
   if is_up "$FRONTEND_URL"; then
     echo "ok: frontend already running (${FRONTEND_URL})"
-    return 0
+  else
+    require_port_free "frontend" "$FRONTEND_HOST" "$FRONTEND_PORT" "$FRONTEND_URL" "FRONTEND_PORT"
+    echo "starting frontend -> ${FRONTEND_LOG}"
+    FRONTEND_HOST="$FRONTEND_HOST" \
+      FRONTEND_PORT="$FRONTEND_PORT" \
+      VITE_API_BASE="$VITE_API_BASE" \
+      VITE_WS_URL="$VITE_WS_URL" \
+      nohup ./scripts/start_frontend.sh >"$FRONTEND_LOG" 2>&1 < /dev/null &
+    echo "$!" >"${STATE_DIR}/frontend.pid"
+    wait_for "frontend" "$FRONTEND_URL" "$FRONTEND_LOG"
   fi
-  echo "starting frontend -> ${FRONTEND_LOG}"
-  ./scripts/start_frontend.sh >"$FRONTEND_LOG" 2>&1 &
-  echo "$!" >"${STATE_DIR}/frontend.pid"
-  wait_for "frontend" "$FRONTEND_URL" "$FRONTEND_LOG"
+
+  if ! curl -fsS -m 2 "${FRONTEND_URL}/src/api/client.ts" | grep -Fq "$VITE_API_BASE"; then
+    echo "error: frontend did not receive VITE_API_BASE=${VITE_API_BASE}" >&2
+    tail -40 "$FRONTEND_LOG" >&2 || true
+    return 1
+  fi
+  if ! curl -fsS -m 2 "${FRONTEND_URL}/src/api/websocket.ts" | grep -Fq "$VITE_WS_URL"; then
+    echo "error: frontend did not receive VITE_WS_URL=${VITE_WS_URL}" >&2
+    tail -40 "$FRONTEND_LOG" >&2 || true
+    return 1
+  fi
+  echo "ok: frontend is wired to ${VITE_API_BASE} and ${VITE_WS_URL}"
 }
 
 start_backend
@@ -66,7 +106,7 @@ start_frontend
 echo
 echo "LengXiaobei is ready:"
 echo "- Frontend: ${FRONTEND_URL}"
-echo "- Backend:  http://${HOST}:${PORT}"
+echo "- Backend:  ${BACKEND_URL}"
 echo "- Health:   ${BACKEND_HEALTH_URL}"
 echo
 echo "Logs for processes started by this command:"
