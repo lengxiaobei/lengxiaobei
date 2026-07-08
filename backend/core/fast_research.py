@@ -513,12 +513,68 @@ _AI_RELEVANCE_PATTERNS = (
 )
 
 
+_SUBSTANTIVE_AI_NEWS_PATTERNS = (
+    "artificial intelligence",
+    "generative ai",
+    "ai startup",
+    "ai company",
+    "ai model",
+    "ai agent",
+    "ai chip",
+    "ai infrastructure",
+    "ai inference",
+    "ai tool",
+    "chatgpt",
+    "gpt-",
+    "claude",
+    "gemini",
+    "llm",
+    "large language model",
+    "foundation model",
+    "model",
+    "models",
+    "agent",
+    "agents",
+    "inference",
+    "compute",
+    "gpu",
+    "chip",
+    "data center",
+    "机器人",
+    "人工智能",
+    "生成式",
+    "大模型",
+    "语言模型",
+    "智能体",
+    "推理",
+    "算力",
+    "芯片",
+)
+
+
+_WEAK_AI_AFFILIATION_PATTERNS = (
+    r"\bformer\s+(?:openai|anthropic|deepmind|google\s+deepmind|meta\s+ai)\s+"
+    r"(?:exec|executive|employee|researcher|leader|chief|cto|ceo|coo|vp|head|staffer)\b",
+    r"\bex[-\s](?:openai|anthropic|deepmind|google\s+deepmind|meta\s+ai)\s+"
+    r"(?:exec|executive|employee|researcher|leader|chief|cto|ceo|coo|vp|head|staffer)\b",
+)
+
+
 def is_ai_relevant_news_item(item: dict[str, str]) -> bool:
     """Return true when an item is specifically about AI, not generic tech."""
     text = _news_item_text(item)
+    if is_weak_ai_affiliation_news(text):
+        return False
     return bool(re.search(r"\bai(?:[-\s]|$)", text)) or any(
         pattern in text for pattern in _AI_RELEVANCE_PATTERNS
     )
+
+
+def is_weak_ai_affiliation_news(text: str) -> bool:
+    """Reject stories where AI only appears as a person's past employer."""
+    if not any(re.search(pattern, text) for pattern in _WEAK_AI_AFFILIATION_PATTERNS):
+        return False
+    return not any(pattern in text for pattern in _SUBSTANTIVE_AI_NEWS_PATTERNS)
 
 
 def _news_item_text(item: dict[str, str]) -> str:

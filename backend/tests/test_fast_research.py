@@ -735,6 +735,26 @@ def test_fast_news_relevance_ignores_category_feed_url():
     assert is_ai_relevant_news_item(item) is False
 
 
+def test_fast_news_relevance_rejects_weak_past_employer_affiliation():
+    item = {
+        "title": "Former OpenAI exec Kevin Weil is now on the board of Stoke Space",
+        "url": "https://example.com/stoke-space-board",
+        "snippet": "The space company added a new board member.",
+    }
+
+    assert is_ai_relevant_news_item(item) is False
+
+
+def test_fast_news_relevance_keeps_substantive_ai_affiliation_story():
+    item = {
+        "title": "Former OpenAI exec launches AI startup for inference tools",
+        "url": "https://example.com/inference-startup",
+        "snippet": "The company builds model acceleration software for AI applications.",
+    }
+
+    assert is_ai_relevant_news_item(item) is True
+
+
 def test_fast_news_relevance_uses_title_and_snippet_not_url():
     item = {
         "title": "OpenAI releases new agent browser",
