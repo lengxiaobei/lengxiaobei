@@ -486,6 +486,24 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert "failure?.layer" in source
 
 
+def test_frontend_task_evidence_is_humanized_before_rendering():
+    utils = _read("frontend/src/components/Chat/taskResultUtils.ts")
+    outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+
+    assert "export function humanTaskEvidenceText" in utils
+    assert "export function humanTaskEvidenceList" in utils
+    assert "代码任务没有产生真实源码改动" in utils
+    assert "代码检查已完成" in utils
+    assert "code_engineer" not in outcome
+    assert "code_engineer" not in cards
+    assert "humanTaskEvidenceList" in outcome
+    assert "humanTaskEvidenceList" in cards
+    assert "const failures = uniqueStrings([" not in outcome
+    assert "const failures = uniqueStrings([" not in cards
+    assert "const checks = uniqueStrings([" not in cards
+
+
 def test_memory_page_does_not_store_curator_runtime_metrics():
     source = _read("frontend/src/pages/MemoryPage.tsx")
 

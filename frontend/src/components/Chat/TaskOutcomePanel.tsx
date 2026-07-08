@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Copy, ListChecks, RefreshCw, ShieldCheck, X } fro
 import { useCallback, useState } from "react";
 import type { ChatMessage } from "../../stores/chatStore";
 import { shortPath } from "./evidenceLabels";
-import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { humanTaskEvidenceList, humanTaskEvidenceText, normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export function TaskOutcomePanel({
   taskRun,
@@ -22,7 +22,7 @@ export function TaskOutcomePanel({
   const [copied, setCopied] = useState(false);
   const status = normalizeTaskStatus(taskRun.status || "unknown", taskRun.user_result || "");
   const failure = taskRun.failure;
-  const failures = uniqueStrings([
+  const failures = humanTaskEvidenceList([
     ...(failure?.evidence ?? []),
     ...(failure?.summary ? [failure.summary] : []),
   ]);
@@ -125,7 +125,7 @@ export function buildVerifyPrompt(message: ChatMessage): string {
     ...taskRunArtifactPaths(run),
   ]).slice(0, 6);
   const commands = uniqueStrings(evidence?.commands_run ?? []).slice(0, 4);
-  const failures = uniqueStrings([
+  const failures = humanTaskEvidenceList([
     ...(evidence?.failures ?? []),
     ...(run?.failure?.evidence ?? []),
     ...(run?.failure?.summary ? [run.failure.summary] : []),
@@ -195,7 +195,7 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   const status = normalizeTaskStatus(run.status || "unknown", run.user_result || "");
   const objective = run.objective?.trim() || "上一次处理";
   const checks = uniqueStrings(run.plan ?? []).slice(0, 4);
-  const failures = uniqueStrings([
+  const failures = humanTaskEvidenceList([
     ...(evidence?.failures ?? []),
     ...(run?.failure?.evidence ?? []),
     ...(run?.failure?.summary ? [run.failure.summary] : []),
@@ -204,10 +204,10 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
     ...(evidence?.files_changed ?? []),
     ...taskRunArtifactPaths(run),
   ]).slice(0, 5);
-  const verification = uniqueStrings([
+  const verification = humanTaskEvidenceList([
     ...(evidence?.verification ?? []),
     ...(run?.verification?.checks ?? []),
-  ]).slice(0, 3);
+  ], "check").slice(0, 3);
   const statusLabel = run.presentation?.status_label || taskStatusLabel(status, run);
 
   const lines = [
@@ -313,23 +313,9 @@ export function humanOutcomeReason(
     return "这轮没有形成新的有效动作。";
   }
   if (failures.length) {
-    return `失败点：${humanFailureDetail(failures[0])}`;
+    return `失败点：${humanTaskEvidenceText(failures[0])}`;
   }
   return "现在还不能确认这件事已经办完。";
-}
-
-function humanFailureDetail(value: string): string {
-  const text = String(value || "").trim();
-  const lower = text.toLowerCase();
-  if (!text) return "没有拿到可用结果。";
-  if (lower.includes("timeout") || lower.includes("timed out")) return "等待时间太长，结果没有返回。";
-  if (lower.includes("connection") || lower.includes("network") || lower.includes("fetch")) return "连接本地服务时中断。";
-  if (lower.includes("permission") || lower.includes("forbidden") || lower.includes("unauthorized")) return "权限不足，动作没有执行成功。";
-  if (lower.includes("not found") || lower.includes("404")) return "目标内容没有找到。";
-  if (/^\/Users\//.test(text) || text.includes("\\n") || text.includes("{") || text.length > 90) {
-    return "这一步没有产出可用结果，细节已记录。";
-  }
-  return text;
 }
 
 function shouldShowSplitSmallAction(status: string): boolean {

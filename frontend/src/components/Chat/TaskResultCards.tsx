@@ -10,7 +10,7 @@ import {
   EvidenceWebQuery,
   isHttpUrl,
 } from "./EvidenceChips";
-import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { humanTaskEvidenceList, normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export type TaskResearch = {
   tone: "research" | "browser";
@@ -90,11 +90,11 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
     ...(evidence.artifacts ?? []),
     ...((run.artifacts ?? []).map((item) => item.path)),
   ]);
-  const checks = uniqueStrings([
+  const checks = humanTaskEvidenceList([
     ...(evidence.verification ?? []),
     ...(run.verification?.checks ?? []),
-  ]);
-  const failures = uniqueStrings([
+  ], "check");
+  const failures = humanTaskEvidenceList([
     ...(evidence.failures ?? []),
     ...(run.failure?.evidence ?? []),
     ...(run.failure?.summary ? [run.failure.summary] : []),
@@ -284,11 +284,11 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   const commands = uniqueStrings(evidence.commands_run ?? []);
   const webQueries = uniqueStrings(evidence.web_queries ?? []);
   const browserActions = uniqueStrings(evidence.browser_actions ?? []);
-  const checks = uniqueStrings([
+  const checks = humanTaskEvidenceList([
     ...(evidence.verification ?? []),
     ...(run.verification?.checks ?? []),
-  ]);
-  const failures = uniqueStrings([
+  ], "check");
+  const failures = humanTaskEvidenceList([
     ...(evidence.failures ?? []),
     ...(run.failure?.evidence ?? []),
     ...(run.failure?.summary ? [run.failure.summary] : []),
