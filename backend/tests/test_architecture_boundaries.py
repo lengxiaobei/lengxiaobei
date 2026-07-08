@@ -273,6 +273,17 @@ def test_product_frontend_depends_on_task_run_not_raw_task_metadata():
         assert marker not in frontend_sources
 
 
+def test_product_frontend_does_not_name_reference_agents():
+    frontend_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "frontend/src").rglob("*")
+        if path.suffix in {".ts", ".tsx", ".css"}
+    ).lower()
+
+    for marker in ("hermes", "openclaw", "openhuman"):
+        assert marker not in frontend_sources
+
+
 def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
     frontend_sources = "\n".join(
         path.read_text(encoding="utf-8")

@@ -128,13 +128,10 @@ export function ChatPage() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
   };
 
-  // Selected-text quote reply (Hermes pattern).  When the user
-  // selects any non-empty text inside the messages area, a floating
-  // "引用所选" button appears above the selection.  Click → the
-  // selected text is formatted as a `> ` markdown quote and
-  // appended to the composer with blank lines around it.  The LLM
-  // then sees the quote inline (standard markdown) — no client_id
-  // round-trip, no schema field, no id-tracking.  100% frontend.
+  // Selected-text quote reply. When the user selects message text,
+  // a floating "引用所选" button appends a markdown quote to the
+  // composer. The assistant sees normal inline text without any
+  // client_id round-trip, schema field, or id tracking.
   const [quoteButton, setQuoteButton] = useState<{
     text: string;
     x: number;
@@ -191,8 +188,7 @@ export function ChatPage() {
     const composer = document.querySelector<HTMLTextAreaElement>(".composer textarea");
     if (!composer) return;
     // Normalize line endings + collapse 3+ blank lines, then prefix
-    // each line with `> ` (standard markdown blockquote).  Same
-    // transform Hermes uses.
+    // each line with `> ` as a standard markdown blockquote.
     const normalized = quoteButton.text
       .replace(/\r\n?/g, "\n")
       .replace(/\n{3,}/g, "\n\n")

@@ -156,9 +156,7 @@ type ChatStore = {
   editUserAndResend: (messageId: string, newText: string) => Promise<void>;
 };
 
-/** A message parked in the per-session queue.  Same shape Hermes
- *  uses: a text + an id so the placeholder row can be cancelled
- *  individually. */
+/** A message parked in the per-session queue. */
 export type QueuedMessage = {
   id: string;
   text: string;
@@ -213,8 +211,8 @@ function loadBusyInputMode(): "queue" | "interrupt" {
   } catch {
     // ignore
   }
-  // Default to queue — the least destructive option.  Hermes does the
-  // same (queue is the default in its settings UI).
+  // Default to queue because it preserves the current run instead of
+  // aborting work the user may still care about.
   return "queue";
 }
 

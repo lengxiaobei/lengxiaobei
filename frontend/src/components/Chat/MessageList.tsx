@@ -71,9 +71,9 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
     return null;
   }, [messages]);
 
-  // Queued messages for the active session — Hermes-style "queue"
-  // mode.  Each is rendered as a dimmed placeholder row above the
-  // streaming draft so the user can see (and cancel) what's waiting.
+  // Queued messages for the active session. Each is rendered as a
+  // dimmed placeholder row above the streaming draft so the user can
+  // see and cancel what is waiting.
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const queued = useChatStore((s) =>
     s.queueBySession[activeSessionId || ""] || [],
@@ -455,10 +455,9 @@ function isPlainAnswerRun(run?: ChatMessage["taskRun"]): boolean {
 
 // ── Queued message row ────────────────────────────────────────────
 // A dimmed placeholder showing a message the user sent while another
-// stream is in flight (Hermes-style "queue" mode).  Shows position
-// in queue + a small × to cancel.  When the stream completes, the
-// queue drains and the head pops — a normal user message + draft
-// pair replaces this row via the regular send() flow.
+// stream is in flight. Shows position in queue + a small × to cancel.
+// When the stream completes, the queue drains and the head pops — a
+// normal user message + draft pair replaces this row via send().
 
 function QueuedRow({
   queueId,

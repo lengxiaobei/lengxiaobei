@@ -676,22 +676,6 @@ nav button.active {
   margin: 0;
 }
 
-.agent-module.hermes {
-  border-color: rgba(255, 79, 216, 0.34);
-}
-
-.agent-module.hermes svg {
-  color: #ff4fd8;
-}
-
-.agent-module.openhuman {
-  border-color: rgba(255, 216, 77, 0.34);
-}
-
-.agent-module.openhuman svg {
-  color: #ffd84d;
-}
-
 .chat-log {
   min-height: 0;
   overflow: auto;
@@ -972,14 +956,6 @@ textarea:focus,
   color: #c8e9f5;
   line-height: 1.5;
   margin: 8px 0;
-}
-
-.agent-card.hermes {
-  border-color: rgba(255, 79, 216, 0.28);
-}
-
-.agent-card.openhuman {
-  border-color: rgba(255, 216, 77, 0.28);
 }
 
 .split,
@@ -2556,7 +2532,7 @@ section h2 {
   transform: translateY(-1px);
 }
 
-/* ── Queued message row (Hermes-style queue mode) ──────────── */
+/* ── Queued message row ───────────────────────────────────── */
 .message.queued {
   border-style: dashed;
   border-width: 1px;

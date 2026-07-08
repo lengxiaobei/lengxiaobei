@@ -337,7 +337,9 @@ Delete or isolate code that only exists as:
    Result cards now render from `TaskRun`; keep them that way. Continue by
    moving any remaining failure wording, retry prompts, and action labels toward
    structured `TaskRun.presentation`, `TaskRun.failure`, and
-   `TaskRun.next_actions` fields instead of raw-text heuristics.
+   `TaskRun.next_actions` fields instead of raw-text heuristics. Product
+   frontend source must not name reference agents; keep comparison notes in
+   architecture docs instead of comments, class names, or product selectors.
 
 6. `backend/memory/sqlite_backend.py`
 
