@@ -425,37 +425,6 @@ class SessionManager:
             })
         return history
 
-    def find_message_by_client_id(
-        self,
-        session_id: str,
-        client_id: str,
-    ) -> dict[str, Any] | None:
-        """Look up a stored message by its client-side id.
-
-        The frontend tags each message it renders with a stable
-        ``client_id`` (stored in ``Message.metadata``).  When the user
-        quotes / references a previous message, the route hands back
-        that id and we resolve it here — never trust client-supplied
-        content.  Returns the same dict shape as ``get_history`` items.
-        """
-        if not client_id or not session_id:
-            return None
-        session = self._sessions.get(session_id)
-        if not session:
-            return None
-        for msg in session.messages:
-            meta = msg.metadata if isinstance(msg.metadata, dict) else {}
-            if meta.get("client_id") == client_id:
-                return {
-                    "role": msg.role,
-                    "content": msg.content,
-                    "timestamp": msg.timestamp,
-                    "token_count": msg.token_count,
-                    "metadata": msg.metadata,
-                    "client_id": client_id,
-                }
-        return None
-
     # ── Context pruning ──────────────────────────────────────────────
 
     def _prune_context(self, session: Session) -> None:

@@ -491,6 +491,24 @@ def test_sessions_api_does_not_append_messages_directly():
     assert "async def add_message" not in source
 
 
+def test_conversation_api_has_no_id_based_quote_reference_path():
+    sources = "\n".join([
+        _read("backend/api/schemas.py"),
+        _read("backend/api/routes/conversations.py"),
+        _read("backend/core/session.py"),
+    ])
+
+    forbidden = [
+        "referenced_message_id",
+        "_build_referenced_prefix",
+        "find_message_by_client_id",
+        "parent_user_id",
+    ]
+
+    for marker in forbidden:
+        assert marker not in sources
+
+
 def test_sessions_api_has_no_single_session_detail_endpoint():
     source = _read("backend/api/routes/sessions.py")
 

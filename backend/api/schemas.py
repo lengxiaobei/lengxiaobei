@@ -10,23 +10,15 @@ from pydantic import BaseModel, Field
 class ConversationInput(BaseModel):
     message: str = Field(min_length=1)
     channel: str = "web"
-    # Optional message id from the same chat session to quote / reply
-    # to.  When set, the route looks the message up from the session
-    # manager (never trusts client-supplied text) and injects a
-    # "引用上文" prefix into the user message so the agent sees the
-    # context anchor.  Unknown id → 422.
-    referenced_message_id: str | None = None
     # Client-supplied id for the user message we're about to store.
-    # When present, the session manager uses this id verbatim as the
-    # ``client_id`` metadata — the same id the frontend just rendered
-    # for the optimistic placeholder — so a quote the user makes on
-    # the freshly-sent message resolves immediately.  When absent the
-    # backend generates one (legacy / non-chat callers).
+    # When present, the session manager stores this id as ``client_id``
+    # metadata — the same id the frontend rendered for the optimistic
+    # placeholder. Refreshed history can then preserve stable message ids.
+    # When absent the backend generates one for non-chat callers.
     #
     # Format: free-form.  The chat frontend uses ``u-<uuid>``.  No
     # length / character validation here; the session manager stores
-    # whatever it's handed and ``find_message_by_client_id`` matches
-    # exactly.  We only require it to be non-empty when supplied.
+    # whatever it's handed. We only require it to be non-empty when supplied.
     client_id: str | None = None
     # Explicit target chat session.  When omitted, legacy callers use the
     # backend's active session; the web UI always sends this to avoid mixing

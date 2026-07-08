@@ -231,9 +231,9 @@ def test_assistant_metadata_hides_raw_tool_payloads():
                 "result": {"ok": True, "tool": "web_fetch", "result": raw_feed},
             }
         ],
-    }, parent_user_id="u-1")
+    })
 
-    assert meta["parent_user_id"] == "u-1"
+    assert "parent_user_id" not in meta
     assert "skill_hits" not in meta
     assert "tool_calls" not in meta
     assert "raw feed item " * 20 not in str(meta)
@@ -250,9 +250,9 @@ def test_assistant_metadata_hides_fast_research_task_surface():
         "tool_calls": [
             {"name": "web_fetch", "args": {"url": "https://example.com/feed.xml"}, "result": "<rss>raw</rss>"},
         ],
-    }, parent_user_id="u-1")
+    })
 
-    assert meta["parent_user_id"] == "u-1"
+    assert "parent_user_id" not in meta
     assert "plan" not in meta
     assert "task_contract" not in meta
     assert "task_assessment" not in meta

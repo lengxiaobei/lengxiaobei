@@ -26,31 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# Cap how much of the quoted message we inline — a 10 KB assistant
-# reply should not blow up the new prompt.  The LLM only needs the
-# gist to anchor its answer; full context still lives in session.
-_REFERENCE_QUOTE_MAX_CHARS = 800
 _FAILURE_USER_GOAL_MAX_CHARS = 120
-
-
-def _build_referenced_prefix(rt, session_id: str | None, client_id: str | None) -> str:
-    """Resolve a ``referenced_message_id`` and turn it into a quoted
-    prefix for the LLM.  Returns an empty string when nothing to do.
-
-    Contract: the client NEVER sends quoted text.  Only the id.  The
-    backend looks the message up from the session manager (the
-    authoritative source) and formats a clear ``[引用…]`` block.
-    """
-    if not client_id or not session_id or not rt.session_manager:
-        return ""
-    msg = rt.session_manager.find_message_by_client_id(session_id, client_id)
-    if not msg:
-        return ""
-    role = "你" if msg.get("role") == "user" else "我"
-    content = (msg.get("content") or "").strip()
-    if len(content) > _REFERENCE_QUOTE_MAX_CHARS:
-        content = content[:_REFERENCE_QUOTE_MAX_CHARS].rstrip() + "…"
-    return f'[引用{role}之前的消息: "{content}"]\n'
 
 
 def _resolve_session(rt: Any, session_id: str | None):
@@ -80,7 +56,7 @@ def _resolve_session(rt: Any, session_id: str | None):
 
 
 def _new_user_client_id() -> str:
-    """Stable id we attach to a user message so it can be referenced later."""
+    """Stable id we attach to a user message for history round-trips."""
     return f"u-{uuid.uuid4().hex}"
 
 
@@ -98,12 +74,11 @@ def _compact_failure_user_signal(payload: FailureFeedbackInput) -> str:
     return f"{signal}; user_goal={user_text}"
 
 
-def _assistant_message_metadata(result: dict[str, Any], parent_user_id: str) -> dict[str, Any]:
+def _assistant_message_metadata(result: dict[str, Any]) -> dict[str, Any]:
     """Persist structured turn data so refreshed chat history keeps evidence."""
     public = public_turn_result(result, default_text=EMPTY_ASSISTANT_REPLY)
     return {
         "client_id": _new_assistant_client_id(),
-        "parent_user_id": parent_user_id,
         "task_run": public.get("task_run"),
     }
 
@@ -350,26 +325,14 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
     # Session management
     session_context = ""
     session = None
-    # Trust the frontend's id when supplied so a quote the user makes
-    # on the message they JUST sent resolves on the same round trip.
-    # Fall back to a server-generated id for non-chat callers (curl /
-    # SDK / tests) that don't care about quote round-tripping.
+    # Trust the frontend's id when supplied so refreshed history keeps
+    # the same id as the optimistic placeholder. Fall back to a
+    # server-generated id for non-chat callers.
     user_client_id = payload.client_id.strip() if payload.client_id else _new_user_client_id()
     bare_user_text = payload.message.strip()
     if rt.session_manager:
         try:
             session = _resolve_session(rt, payload.session_id)
-            # Validate the reference before doing any LLM work — bad ids
-            # are a client bug, fail loud rather than silently dropping.
-            if payload.referenced_message_id:
-                resolved = rt.session_manager.find_message_by_client_id(
-                    session.id, payload.referenced_message_id,
-                )
-                if not resolved:
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"unknown referenced_message_id: {payload.referenced_message_id}",
-                    )
             rt.session_manager.add_message(
                 session.id, "user", bare_user_text,
                 metadata={"client_id": user_client_id},
@@ -384,13 +347,8 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
         except Exception as exc:
             logger.warning("Session context retrieval failed: %s", exc)
 
-    # Build the LLM input.  Quote prefix only goes to the model — the
-    # session already stores the bare user text so history stays clean.
-    quote_prefix = _build_referenced_prefix(rt, session.id if session else None, payload.referenced_message_id)
-    llm_text = f"{quote_prefix}{bare_user_text}" if quote_prefix else bare_user_text
-
     result = await rt.commander.handle_message(
-        llm_text,
+        bare_user_text,
         channel=payload.channel,
         session_context=session_context,
         session_id=session.id if session else None,
@@ -410,7 +368,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
             response_text = result.get("text", "")
             rt.session_manager.add_message(
                 session.id, "assistant", response_text,
-                metadata=_assistant_message_metadata(result, user_client_id),
+                metadata=_assistant_message_metadata(result),
             )
         except Exception as exc:
             logger.warning("Failed to store assistant response in session: %s", exc)
@@ -502,24 +460,13 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
     session_context = ""
     session = None
     # Same client_id trust contract as the POST path: when the
-    # frontend hands us one we use it verbatim so a quote on the
-    # in-flight message resolves immediately.  Server-generated id
-    # is the fallback.
+    # frontend hands us one we use it verbatim for stable history ids.
+    # Server-generated id is the fallback.
     user_client_id = payload.client_id.strip() if payload.client_id else _new_user_client_id()
     bare_user_text = payload.message.strip()
     if rt.session_manager:
         try:
             session = _resolve_session(rt, payload.session_id)
-            # Validate the reference up front, just like the POST path.
-            if payload.referenced_message_id:
-                resolved = rt.session_manager.find_message_by_client_id(
-                    session.id, payload.referenced_message_id,
-                )
-                if not resolved:
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"unknown referenced_message_id: {payload.referenced_message_id}",
-                    )
             rt.session_manager.add_message(
                 session.id, "user", bare_user_text,
                 metadata={"client_id": user_client_id},
@@ -533,11 +480,6 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
             raise
         except Exception as exc:
             logger.warning("Session context retrieval failed: %s", exc)
-
-    # Build the LLM input.  Quote prefix only goes to the model — the
-    # session already stores the bare user text so history stays clean.
-    quote_prefix = _build_referenced_prefix(rt, session.id if session else None, payload.referenced_message_id)
-    llm_text = f"{quote_prefix}{bare_user_text}" if quote_prefix else bare_user_text
 
     # Bridge commander's ContextVar event sink → an asyncio.Queue this
     # generator reads from.  Using a queue (rather than an async
@@ -558,7 +500,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
         token = set_event_sink(sink)
         try:
             return await rt.commander.handle_message(
-                llm_text,
+                bare_user_text,
                 channel=payload.channel,
                 session_context=session_context,
                 session_id=session.id if session else None,
@@ -631,7 +573,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                 s = session or _resolve_session(rt, payload.session_id)
                 rt.session_manager.add_message(
                     s.id, "assistant", result.get("text", ""),
-                    metadata=_assistant_message_metadata(result, user_client_id),
+                    metadata=_assistant_message_metadata(result),
                 )
             except Exception as exc:
                 logger.warning("Failed to store assistant response: %s", exc)

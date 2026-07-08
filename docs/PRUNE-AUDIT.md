@@ -143,6 +143,10 @@ in the product tree.
 - Removed `GET /api/sessions/{session_id}` from the product API. The frontend
   reads session summaries through the list endpoint and message content through
   `/history`, so a third per-session detail shape was redundant.
+- Removed the old id-based quote/reply path from the conversation API. Product
+  quoting now uses selected text inserted into the composer as normal Markdown;
+  `client_id` remains only for stable chat-history round-trips, not backend
+  lookup or prompt-prefix injection.
 - Removed the duplicate `POST /api/memory/search` alias. The Memory page uses
   the single GET `/api/memory/search` product contract, avoiding parallel
   query-string and JSON-body search shapes.
@@ -346,6 +350,9 @@ Delete or isolate code that only exists as:
    Removed page shells must not leave CSS behind for invisible settings,
    monitor, status, agent-card, or tool-list surfaces. Keep one stylesheet
    entrypoint; do not add pass-through CSS shims for deleted layout folders.
+   Do not restore id-based quote/reply controls or backend
+   `referenced_message_id` lookup; selected text quotes are ordinary message
+   text, and `client_id` is only a stable history id.
 
 6. `backend/memory/sqlite_backend.py`
 
