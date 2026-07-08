@@ -252,21 +252,16 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
   const previewPath = primary.preview_path || image?.path || "";
   const verified = run.status === "completed" && run.verification?.status === "passed";
   const kind = deliveryKindFromTaskRunArtifact(primary.kind, primary.path);
-  const label = deliveryKindLabel(kind, primary.path);
   const title = titleFromPath(primary.path);
   const actionIds = taskRunActionIds(run.next_actions);
   const tone = taskDeliveryTone(run.presentation?.delivery_tone);
-  const detail =
-    run.presentation?.detail
-    || run.verification?.summary
-    || (verified ? "已保存到本机，并做过基础检查。" : "已保存到本机，还需要再做一次检查。");
 
   return {
     tone,
     title,
     kind,
-    headline: run.presentation?.headline || `${label}已生成`,
-    detail,
+    headline: taskDeliveryHeadline(run),
+    detail: taskDeliveryDetail(run),
     primaryPath: primary.path,
     previewPath,
     artifactPath: primary.path,
@@ -286,6 +281,14 @@ function taskDeliveryTone(value: string | undefined): TaskDelivery["tone"] {
 
 function taskRunActionIds(actions: Array<Record<string, string>> | undefined): Set<string> {
   return new Set((actions ?? []).map((action) => String(action.id || "").trim()).filter(Boolean));
+}
+
+function taskDeliveryHeadline(run: NonNullable<ChatMessage["taskRun"]>): string {
+  return run.presentation?.headline || "本地产物已记录";
+}
+
+function taskDeliveryDetail(run: NonNullable<ChatMessage["taskRun"]>): string {
+  return run.presentation?.detail || "结果已记录在当前会话。";
 }
 
 function deliveryKindFromTaskRunArtifact(kind: string, path: string): string {

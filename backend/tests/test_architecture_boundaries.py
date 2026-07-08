@@ -682,6 +682,17 @@ def test_workbench_delivery_summary_uses_task_presentation():
     assert "taskRun.presentation?.detail" in source
 
 
+def test_task_delivery_card_uses_task_presentation_for_summary():
+    source = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")
+    builder = source.split("function buildTaskDeliveryFromRun", 1)[1].split("function taskDeliveryTone", 1)[0]
+
+    assert "taskDeliveryHeadline(run)" in builder
+    assert "taskDeliveryDetail(run)" in builder
+    assert "run.verification?.summary" not in builder
+    assert "已保存到本机" not in source
+    assert "已生成`" not in source
+
+
 def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
     delivery = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")
