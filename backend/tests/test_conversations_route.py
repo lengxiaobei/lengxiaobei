@@ -527,6 +527,7 @@ def test_conversation_route_passes_recent_session_context():
 def test_conversation_route_uses_explicit_session_id_not_global_active():
     rt = _Runtime()
     rt.session_manager = _ExplicitSessionManager()
+    active_before = rt.session_manager.active_id
 
     result = asyncio.run(
         create_message(
@@ -543,6 +544,7 @@ def test_conversation_route_uses_explicit_session_id_not_global_active():
     assert rt.commander.session_id == "target-session"
     assert "SQLite 拆分" in rt.commander.session_context
     assert "AI 资讯" not in rt.commander.session_context
+    assert rt.session_manager.active_id == active_before
     assert rt.session_manager.messages_by_session["active-session"] == [
         {"role": "user", "content": "旧会话里在聊 AI 资讯", "metadata": {}},
     ]

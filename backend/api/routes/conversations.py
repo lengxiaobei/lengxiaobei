@@ -51,11 +51,6 @@ def _resolve_session(rt: Any, session_id: str | None):
                 raise HTTPException(status_code=404, detail=f"session not found: {sid}")
         else:
             session = rt.session_manager.get_or_create(sid)
-        if hasattr(rt.session_manager, "set_active"):
-            try:
-                rt.session_manager.set_active(session.id)
-            except Exception:
-                logger.debug("Failed to mark explicit session active", exc_info=True)
         return session
     return rt.session_manager.get_or_create()
 

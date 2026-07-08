@@ -401,6 +401,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     activeAbort = abort;
     activeAbortUserText = trimmed;
     const sessionIdForTurn = get().activeSessionId;
+    const persistTurnMessages = (messages: ChatMessage[]) => {
+      if (sessionIdForTurn && get().activeSessionId !== sessionIdForTurn) return;
+      saveMessagesForSession(messages, sessionIdForTurn);
+    };
 
     const userMsg = makeMessage("user", trimmed);
 
@@ -417,7 +421,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     };
     const baseMessages = [...get().messages, userMsg, draft];
     set({ sending: true, messages: baseMessages });
-    saveMessagesForSession(baseMessages, sessionIdForTurn);
+    persistTurnMessages(baseMessages);
     activeAbortDraftId = draftId;
 
     // Patch helpers — every event mutates the draft in place.
@@ -502,13 +506,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             }));
             // Persist the final shape — and clear the draft from local
             // storage for any prior "in-flight" snapshot.
-            saveMessagesForSession(get().messages, sessionIdForTurn);
+            persistTurnMessages(get().messages);
           },
           error: (p) => {
             const errText = (p.error as string) || "stream error";
             const failureText = formatChatConnectionFailure(errText);
             patchDraft((m) => ({ ...m, text: failureText, streaming: undefined }));
-            saveMessagesForSession(get().messages, sessionIdForTurn);
+            persistTurnMessages(get().messages);
             recordFeedbackQuietly({
               source: "stream_error",
               sessionId: sessionIdForTurn,
@@ -536,7 +540,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           text: failureText,
           streaming: undefined,
         }));
-        saveMessagesForSession(get().messages, sessionIdForTurn);
+        persistTurnMessages(get().messages);
         recordFeedbackQuietly({
           source: "stream_error",
           sessionId: sessionIdForTurn,
@@ -567,7 +571,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             taskRun: (res?.task_run as TaskRun | null | undefined) || undefined,
             streaming: undefined,
           }));
-          saveMessagesForSession(get().messages, sessionIdForTurn);
+          persistTurnMessages(get().messages);
         } catch (fallbackErr) {
           if ((fallbackErr as Error)?.name === "AbortError") return;
           const failureText = formatChatConnectionFailure(fallbackErr);
@@ -576,7 +580,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             text: failureText,
             streaming: undefined,
           }));
-          saveMessagesForSession(get().messages, sessionIdForTurn);
+          persistTurnMessages(get().messages);
           recordFeedbackQuietly({
             source: "stream_error",
             sessionId: sessionIdForTurn,
