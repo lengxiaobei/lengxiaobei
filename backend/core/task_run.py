@@ -608,6 +608,18 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
     if run.status == "answered" or run.kind == "chat":
         return "已回答"
     plan_intent = str((run.internal or {}).get("plan_intent") or "")
+    if plan_intent == "direct_shell":
+        if tone == "ok":
+            return "命令已执行"
+        if tone == "warn":
+            return "命令结果待确认"
+        return "命令没跑通"
+    if plan_intent in {"local_file_read", "local_doc_lookup"}:
+        if tone == "ok":
+            return "文件已读取"
+        if tone == "warn":
+            return "文件读取待确认"
+        return "文件没读到"
     if plan_intent == "project_check":
         if tone == "ok":
             return "项目验证已完成"

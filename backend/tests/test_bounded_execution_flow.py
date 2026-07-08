@@ -211,6 +211,7 @@ def test_direct_shell_command_runs_tool_and_closes_loop():
     assert result["task_contract"]["kind"] == "local_work"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["python3 --version"]
+    assert result["task_run"]["presentation"]["headline"] == "命令已执行"
     assert "Python 3.12.0" in result["text"]
     assert "当前 Python 版本" in result["text"]
     assert "stdout" not in result["text"]

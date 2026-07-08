@@ -286,6 +286,7 @@ def test_local_file_read_executes_and_closes_loop():
     assert dispatcher.calls == [("filesystem_read", {"path": "backend/core/commander.py"})]
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["files_read"] == ["backend/core/commander.py"]
+    assert result["task_run"]["presentation"]["headline"] == "文件已读取"
     assert "这是「commander.py」的内容" in result["text"]
     assert "route details" in result["text"]
 
@@ -325,6 +326,7 @@ def test_local_file_read_failure_is_blocked_not_fake_success():
     assert result["plan"]["intent"] == "local_file_read"
     assert result["iterations"] == 0
     assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["presentation"]["headline"] == "文件没读到"
     assert "读「missing.py」没成功" in result["text"]
     assert "file not found" in result["text"]
     assert "可以继续" in result["text"]

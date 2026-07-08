@@ -185,6 +185,63 @@ def test_browser_action_maps_to_browser_work_task_run():
     assert "完成 1 次浏览器操作" in run["presentation"]["evidence_summary"]
 
 
+def test_direct_local_work_uses_specific_task_run_headlines():
+    command_run = task_run_from_assessment(
+        run_id="turn-shell-1",
+        session_id="session-1",
+        objective="运行 python3 --version",
+        kind="local_work",
+        plan_steps=["运行明确本地命令"],
+        assessment={
+            "status": "completed",
+            "productive": True,
+            "reason": "work completed",
+            "evidence": {
+                "tools_used": ["shell_readonly"],
+                "files_read": [],
+                "files_changed": [],
+                "commands_run": ["python3 --version"],
+                "web_queries": [],
+                "browser_actions": [],
+                "artifacts": [],
+                "verification": [],
+                "failures": [],
+            },
+        },
+        user_result="跑完了。",
+        plan_intent="direct_shell",
+    ).to_public_dict()
+
+    file_run = task_run_from_assessment(
+        run_id="turn-file-1",
+        session_id="session-1",
+        objective="看下 backend/core/commander.py",
+        kind="local_work",
+        plan_steps=["读取明确路径或文件名，并把内容/摘要直接返回给用户"],
+        assessment={
+            "status": "completed",
+            "productive": True,
+            "reason": "work completed",
+            "evidence": {
+                "tools_used": ["filesystem_read"],
+                "files_read": ["backend/core/commander.py"],
+                "files_changed": [],
+                "commands_run": [],
+                "web_queries": [],
+                "browser_actions": [],
+                "artifacts": [],
+                "verification": [],
+                "failures": [],
+            },
+        },
+        user_result="读完了。",
+        plan_intent="local_file_read",
+    ).to_public_dict()
+
+    assert command_run["presentation"]["headline"] == "命令已执行"
+    assert file_run["presentation"]["headline"] == "文件已读取"
+
+
 def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     run = TaskRun(
         id="run-2",
