@@ -200,6 +200,8 @@ def human_code_engineer_failure_reason(reason: str) -> str:
 def summarize_code_engineer_verification(verification: dict[str, Any]) -> str:
     if not verification:
         return ""
+    if verification.get("stage") == "skipped_no_changes":
+        return "未运行：没有源码改动可检查"
     checks = verification.get("checks") if isinstance(verification.get("checks"), list) else []
     if not checks:
         return "通过" if verification.get("ok") else "未通过"

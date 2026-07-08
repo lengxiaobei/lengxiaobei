@@ -268,6 +268,25 @@ def test_code_engineer_reply_does_not_push_processing_record_by_default():
     assert "处理记录" not in reply
 
 
+def test_code_engineer_reply_explains_skipped_verification_for_no_changes():
+    reply = format_code_engineer_reply({
+        "ok": False,
+        "files_changed": [],
+        "error": "code_engineer produced no edit/write file changes",
+        "verification": {
+            "ok": False,
+            "stage": "skipped_no_changes",
+            "checks": [],
+            "error": "code_engineer produced no edit/write file changes",
+        },
+    })
+
+    assert "没改成：没有产生真实源码改动。" in reply
+    assert "检查结果：未运行：没有源码改动可检查" in reply
+    assert "skipped_no_changes" not in reply
+    assert "no edit/write" not in reply
+
+
 def _split_small_prompt() -> str:
     return """把上一次处理拆成一个最小可验证动作，然后只执行第一步。
 
