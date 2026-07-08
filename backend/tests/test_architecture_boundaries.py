@@ -596,6 +596,8 @@ def test_frontend_system_status_type_excludes_model_debug_fields():
     chat_source = _read("frontend/src/pages/ChatPage.tsx")
 
     for forbidden in (
+        "project_root",
+        "data_dir",
         "base_url",
         "api_key_configured",
         "fail_count",
@@ -605,6 +607,13 @@ def test_frontend_system_status_type_excludes_model_debug_fields():
     ):
         assert forbidden not in source
     assert "last_error" not in chat_source
+
+
+def test_system_status_route_hides_local_runtime_paths():
+    source = _read("backend/api/routes/system.py")
+
+    assert '"project_root"' not in source
+    assert '"data_dir"' not in source
 
 
 def test_llm_health_check_route_projects_probe_errors():

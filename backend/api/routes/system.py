@@ -23,8 +23,6 @@ async def _build_status(rt) -> dict:
     return {
         "status": "running",
         "uptime_seconds": round(time.time() - rt.started_at, 3),
-        "project_root": str(rt.project_root),
-        "data_dir": str(rt.data_dir),
         "model": {
             "provider": active_provider,
             "model": active_model,

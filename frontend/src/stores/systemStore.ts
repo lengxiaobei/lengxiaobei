@@ -6,8 +6,6 @@ export type ConsoleTab = "chat" | "memory";
 export type SystemStatus = {
   status: string;
   uptime_seconds?: number;
-  project_root?: string;
-  data_dir?: string;
   model?: {
     provider: string;
     model: string;

@@ -86,12 +86,15 @@ def test_health_response_uses_product_terms(client):
 def test_system_status_hides_model_debug_fields(client):
     response = client.get("/api/system/status")
     assert response.status_code == 200
-    model = response.json().get("model") or {}
+    body = response.json()
+    model = body.get("model") or {}
 
     assert "provider" in model
     assert "model" in model
     assert "models" in model
     assert "usable" in model
+    assert "project_root" not in body
+    assert "data_dir" not in body
     assert "base_url" not in model
     assert "api_key_configured" not in model
     assert "fail_count" not in model

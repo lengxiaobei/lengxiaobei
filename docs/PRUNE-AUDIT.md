@@ -155,8 +155,9 @@ in the product tree.
   `error.message`, keeping API/HTTP failure details out of ordinary UI state.
 - Projected `/api/system/status` and `/api/llm/status` down to product fields
   needed by the UI: active provider/model, usable flag, health flag, and model
-  list. Provider base URLs, credential state, fail counts, raw last errors, and
-  fallback internals stay out of the normal frontend contract.
+  list. Provider base URLs, credential state, fail counts, raw last errors,
+  local project/data paths, and fallback internals stay out of the normal
+  frontend contract.
 - Projected `/api/llm/health-check` probe output to the same product-safe
   availability shape. The chat page can still refresh usable model state, but
   provider auth/API errors remain internal diagnostics instead of frontend data.
