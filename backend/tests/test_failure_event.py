@@ -79,6 +79,25 @@ def test_execution_stalled_verification_uses_product_boundary_tests():
     assert "test_autonomy_impact.py" not in command
 
 
+def test_failed_verification_tool_error_points_to_task_assessment():
+    event = make_failure_event(
+        source="tool_error",
+        user_signal=(
+            "auto_task_failure status=blocked; objective=帮我做一个番茄钟网页工具; "
+            "reason=检查没通过，不能确认任务已经完成"
+        ),
+        assistant_text="文件已经写入，但读回验证没有通过。",
+    )
+
+    classification = classify_failure_event(event)
+    command = verification_for_failure_class(classification.failure_class)
+
+    assert classification.failure_class == "execution_stalled"
+    assert classification.suspected_owner == "backend/core/task_assessment.py"
+    assert classification.confidence >= 0.8
+    assert "test_task_assessment.py" in command
+
+
 def test_make_failure_event_trims_large_assistant_text():
     event = make_failure_event(
         source="bad_answer",

@@ -209,6 +209,30 @@ def test_auto_failure_source_uses_task_run_as_authoritative_contract():
     assert _auto_failure_source(result) == "no_tool_call"
 
 
+def test_auto_failure_source_keeps_failed_verification_as_internal_tool_error():
+    result = {
+        "text": "文件已经写入，但读回验证没有通过。",
+        "task_run": {
+            "id": "run-verify-failed",
+            "kind": "local_artifact",
+            "status": "blocked",
+            "evidence": {"failures": ["shell_readonly: failed"]},
+            "verification": {
+                "status": "failed",
+                "summary": "检查没通过，不能确认任务已经完成",
+                "checks": [],
+            },
+            "failure": {
+                "category": "blocked",
+                "summary": "shell_readonly: failed",
+                "evidence": ["shell_readonly: failed"],
+            },
+        },
+    }
+
+    assert _auto_failure_source(result) == "tool_error"
+
+
 def test_auto_failure_source_ignores_legacy_assessment_without_task_run():
     result = {
         "text": "我需要重新拆一下再做。",

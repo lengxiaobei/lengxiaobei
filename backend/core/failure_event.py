@@ -129,6 +129,14 @@ def classify_failure_event(event: FailureEvent) -> FailureClassification:
             0.88,
             "provider, API key, quota, or auth failure reached the user",
         )
+    if _looks_verification_failed(text):
+        return _classification(
+            event,
+            "execution_stalled",
+            "backend/core/task_assessment.py",
+            0.82,
+            "work produced activity but verification failed or could not confirm completion",
+        )
     if event.source == "tool_error":
         if any(word in text for word in ("denied", "not allowed", "permission", "sandbox", "拒绝", "权限")):
             return _classification(
@@ -264,6 +272,20 @@ def _looks_model_unavailable(text: str) -> bool:
         "额度",
         "无可用",
         "未配置",
+    )
+    return any(marker in text for marker in markers)
+
+
+def _looks_verification_failed(text: str) -> bool:
+    markers = (
+        "verification failed",
+        "verification status=failed",
+        "检查没通过",
+        "验证失败",
+        "读回验证没有通过",
+        "不能确认",
+        "无法确认",
+        "no usable verification",
     )
     return any(marker in text for marker in markers)
 
