@@ -11,7 +11,6 @@ Two tiers, each with a character cap:
 
 Operations:
   GET    /api/profile           → both editable tiers
-  GET    /api/profile/{target}  → single tier raw text
   PUT    /api/profile/{target}  → replace the whole tier
   DELETE /api/profile/{target}  → clear the tier
 """
@@ -51,15 +50,6 @@ async def get_all(rt=Depends(runtime)) -> dict:
         "user": {"text": user, "chars": len(user), "limit": 1375},
         "memory": {"text": mem, "chars": len(mem), "limit": 2200},
     }
-
-
-@router.get("/{target}")
-async def get_one(target: str, rt=Depends(runtime)) -> dict:
-    _check_target(target)
-    p = _profile(rt)
-    text = p.get_profile() if target == "user" else p.get_memory()
-    limit = 1375 if target == "user" else 2200
-    return {"target": target, "text": text, "chars": len(text), "limit": limit}
 
 
 @router.put("/{target}")

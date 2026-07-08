@@ -392,9 +392,12 @@ def test_llm_router_has_no_duplicate_providers_alias():
 def test_profile_api_keeps_single_whole_tier_edit_model():
     source = _read("backend/api/routes/profile.py")
 
+    assert '@router.get("")' in source
+    assert '@router.get("/{target}")' not in source
     assert '@router.post("/{target}")' not in source
     assert '@router.patch("/{target}")' not in source
     assert '@router.delete("/{target}/line")' not in source
+    assert "async def get_one" not in source
     assert "async def add_entry" not in source
     assert "async def replace_substring" not in source
     assert "async def remove_line" not in source

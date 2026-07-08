@@ -161,6 +161,7 @@ def test_llm_providers_alias_is_not_product_api(client):
 
 
 def test_profile_line_edit_endpoints_are_not_product_api(client):
+    assert client.get("/api/profile/user").status_code == 405
     assert client.post("/api/profile/user", json={"content": "one line"}).status_code == 405
     assert client.patch("/api/profile/user", json={"old": "a", "new": "b"}).status_code == 405
     assert client.delete("/api/profile/user/line?substring=a").status_code == 404
