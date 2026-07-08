@@ -195,6 +195,34 @@ def test_fallback_handles_shell_result_shape():
     assert "a.py" in out
 
 
+def test_fallback_unwraps_nested_tool_result_shape():
+    cmdr = _fake_commander()
+    obs = [
+        {
+            "tool": "shell_readonly",
+            "args": {"command": "wc -l backend/core/commander.py"},
+            "result": {
+                "ok": True,
+                "tool": "shell_exec",
+                "result": {
+                    "returncode": 0,
+                    "stdout": "944 backend/core/commander.py\n",
+                    "stderr": "",
+                },
+                "elapsed_ms": 42.0,
+            },
+        },
+    ]
+
+    out = cmdr._fallback_reply_from_tool_observations(obs)
+
+    assert "命令输出" in out
+    assert "944 backend/core/commander.py" in out
+    assert '"tool": "shell_exec"' not in out
+    assert "elapsed_ms" not in out
+    assert "returncode" not in out
+
+
 def test_llm_failure_reply_states_blocker_without_customer_support_copy():
     out = format_llm_failure_reply("auth", "Invalid API Key")
 

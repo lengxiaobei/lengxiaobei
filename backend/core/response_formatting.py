@@ -71,7 +71,7 @@ def fallback_reply_from_tool_observations(
     lines = [reason, ""]
     for item in observations[-5:]:
         tool = item.get("tool", "unknown")
-        result = item.get("result")
+        result = unwrap_tool_payload(item.get("result"))
         if isinstance(result, dict):
             if result.get("error"):
                 summary = f"失败：{result.get('error')}"
