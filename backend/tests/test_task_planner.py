@@ -28,41 +28,44 @@ def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
 
     assert plan.intent == "code_engineer_task"
     assert plan.tool == "code_engineer"
-    assert len(plan.args["target_files"]) <= 6
-    assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
-    assert "backend/core/task_run.py" in plan.args["target_files"]
-    assert "backend/core/task_feedback.py" in plan.args["target_files"]
-    assert "backend/core/prompting.py" not in plan.args["target_files"]
-    assert "用户原话" in plan.args["task"]
+    assert plan.args["task"] == "优化聊天 UI，让任务结果更容易看懂"
+    assert plan.args["target_files"] == []
+    assert plan.args["max_iterations"] == 1
 
 
-def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources():
+def test_planner_routes_work_partner_product_change_without_static_target_files():
     cmd = _make_commander()
 
     plan = cmd._plan("把冷小北朝着工作搭子的方向更改，回复不要那么弱智")
 
     assert plan.intent == "code_engineer_task"
-    assert "backend/core/chat_turn.py" in plan.args["target_files"]
-    assert "backend/tests/test_chat_turn.py" in plan.args["target_files"]
-    assert "backend/core/task_interpreter.py" in plan.args["target_files"]
-    assert "backend/core/response_formatting.py" not in plan.args["target_files"]
-    assert "backend/core/prompting.py" not in plan.args["target_files"]
-    assert "backend/core/static_intents.py" not in plan.args["target_files"]
+    assert plan.args["task"] == "把冷小北朝着工作搭子的方向更改，回复不要那么弱智"
+    assert plan.args["target_files"] == []
     assert plan.args["max_iterations"] == 1
-    assert "chat_turn.py" in plan.args["task"]
-    assert "不要塞进正文" in plan.args["task"]
 
 
 def test_planner_routes_static_intent_cleanup_to_source_files():
     cmd = _make_commander()
+    contract = infer_task_contract("所以进行静态意图清理工作")
 
     plan = cmd._plan("所以进行静态意图清理工作")
 
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
     assert plan.intent == "code_engineer_task"
+    assert plan.args["target_files"] == [
+        "backend/core/task_interpreter.py",
+        "backend/core/code_task_planning.py",
+        "backend/tests/test_task_planner.py",
+    ]
     assert "backend/core/static_intents.py" not in plan.args["target_files"]
-    assert "backend/core/intent_router.py" in plan.args["target_files"]
-    assert "backend/core/task_interpreter.py" in plan.args["target_files"]
-    assert "backend/core/deterministic_replies.py" in plan.args["target_files"]
+    assert "backend/core/intent_router.py" not in plan.args["target_files"]
+    assert "backend/core/deterministic_replies.py" not in plan.args["target_files"]
+    assert "backend/core/commander.py" not in plan.args["target_files"]
+    assert plan.args["max_iterations"] == 1
+    assert "不要扩大 intent_router 的 SYSTEM_CONTROL_INTENTS" in plan.args["task"]
+    assert "用户原话：所以进行静态意图清理工作" in plan.args["task"]
 
 
 def test_architecture_opinion_about_static_intents_stays_chat():
@@ -290,13 +293,13 @@ def test_reply_source_location_still_routes_to_work():
     assert plan.intent == "general_task"
 
 
-def test_planner_understands_pronoun_followup_for_current_ui():
+def test_pronoun_followup_does_not_guess_static_ui_targets():
     cmd = _make_commander()
 
     plan = cmd._plan("我让你优化他")
 
-    assert plan.intent == "code_engineer_task"
-    assert "frontend/src/pages/ChatPage.tsx" in plan.args["target_files"]
+    assert plan.intent == "general_task"
+    assert plan.args["objective"] == "我让你优化他"
 
 
 def test_planner_keeps_generic_action_as_general_task_not_chat():

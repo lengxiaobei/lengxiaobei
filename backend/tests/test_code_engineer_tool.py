@@ -430,6 +430,34 @@ def test_code_engineer_task_runs_once_and_reports_changed_files():
     assert "frontend/src/pages/ChatPage.tsx" in result["text"]
 
 
+def test_static_intent_cleanup_uses_narrow_code_engineer_scope():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/task_interpreter.py"])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-static-intent-cleanup-code-engineer"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("所以进行静态意图清理工作", include_debug=True))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["task_contract"]["kind"] == "code_work"
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["target_files"] == [
+        "backend/core/task_interpreter.py",
+        "backend/core/code_task_planning.py",
+        "backend/tests/test_task_planner.py",
+    ]
+    assert dispatcher.calls[0][1]["max_iterations"] == 1
+    assert "不要扩大 intent_router 的 SYSTEM_CONTROL_INTENTS" in dispatcher.calls[0][1]["task"]
+    assert result["task_assessment"]["status"] == "completed"
+    assert result["task_assessment"]["evidence"]["files_changed"] == [
+        "backend/core/task_interpreter.py",
+    ]
+
+
 def test_code_engineer_task_blocks_when_no_real_code_change():
     dispatcher = CodeEngineerDispatcherStub(ok=False, files_changed=[])
     cmd = Commander(

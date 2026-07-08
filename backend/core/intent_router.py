@@ -13,7 +13,6 @@ from typing import Any
 
 from backend.core.code_task_planning import (
     extract_code_engineer_task,
-    extract_foreground_chat_improvement_task,
     extract_split_small_task_request,
     extract_verify_previous_task_request,
 )
@@ -102,18 +101,8 @@ def plan_text(
     # ``TaskContract`` capabilities rather than a pre-LLM intent table.
     if "capability_boundary" in task_contract.capabilities:
         return TaskPlan("chat", None, {}, "能力边界问题交给模型回答")
-
-    foreground_chat_task = extract_foreground_chat_improvement_task(
-        text,
-        session_context,
-    )
-    if foreground_chat_task:
-        return TaskPlan(
-            "code_engineer_task",
-            "code_engineer",
-            foreground_chat_task,
-            "用户请求改进当前聊天/任务执行体验",
-        )
+    if "reference_agent_boundary" in task_contract.capabilities:
+        return TaskPlan("chat", None, {}, "外部 Agent 参考边界交给模型回答")
 
     split_small_task = extract_split_small_task_request(text, task_contract)
     if split_small_task:

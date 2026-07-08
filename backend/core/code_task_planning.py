@@ -10,171 +10,45 @@ from backend.core.task_interpreter import infer_task_contract
 from backend.core.text_parsing import extract_labeled_line, split_labeled_values
 
 
-def extract_foreground_chat_improvement_task(
-    text: str,
-    session_context: str = "",
-) -> dict[str, Any] | None:
-    """Detect requests to improve the current foreground chat loop."""
-    raw = (text or "").strip()
-    if not raw:
-        return None
-    lowered = raw.lower()
-    compact = re.sub(r"\s+", "", lowered)
-    if _is_plan_or_advice_only_request(raw, compact, lowered):
-        return None
-    context_lowered = (session_context or "").lower()
-    context_compact = re.sub(r"\s+", "", context_lowered)
-
-    mutation_hit = any(marker in compact or marker in lowered for marker in (
-        "优化", "改进", "改造", "更改", "修复", "修一下", "改一下", "继续改",
-        "继续优化", "继续改造", "接着改", "调整", "收紧", "砍掉",
-        "fix", "patch", "improve", "optimize", "refactor", "update",
-    ))
-    if not mutation_hit:
-        return None
-
-    if extract_code_target_files(raw):
-        return None
-
-    chat_surface_hit = any(marker in compact or marker in lowered for marker in (
-        "聊天", "对话", "回复", "webui", "web ui", "任务入口", "任务卡",
-        "执行卡", "证据", "闭环", "用户看懂", "看不懂", "chat", "message",
-        "composer", "工作搭子", "工作达子",
-    ))
-    generic_ui_hit = any(marker in compact or marker in lowered for marker in (
-        "前台", "界面", "页面",
-    ))
-    project_specific = any(marker in compact or marker in lowered for marker in (
-        "项目里", "项目里的", "项目中", "源码", "代码库", "仓库",
-        "frontend/src", "backend/", "src/",
-    ))
-    if project_specific and not chat_surface_hit:
-        return None
-
-    context_surface_hit = any(marker in context_compact or marker in context_lowered for marker in (
-        "聊天", "对话", "回复", "前台", "前端", "界面", "页面", "webui",
-        "web ui", "任务入口", "任务卡", "执行卡", "闭环", "用户看懂",
-        "chat", "message", "composer",
-    ))
-    direct_surface_hit = chat_surface_hit or generic_ui_hit
-    if not direct_surface_hit and any(marker in compact for marker in (
-        "没看到效果", "没有看到效果", "看不到效果", "没跑通闭环", "没有跑通闭环",
-    )):
-        direct_surface_hit = context_surface_hit
-    pronoun_followup = any(marker in compact for marker in (
-        "优化他", "优化它", "优化这个", "改进他", "改进它", "改进这个",
-        "改造他", "改造它", "改造这个", "继续改", "继续优化", "继续改造",
-    ))
-    explicit_pronoun_target = any(marker in compact for marker in (
-        "优化他", "优化它", "优化这个", "改进他", "改进它", "改进这个",
-        "改造他", "改造它", "改造这个",
-    ))
-    if not (direct_surface_hit or explicit_pronoun_target or (pronoun_followup and context_surface_hit)):
-        return None
-
-    targets = foreground_chat_target_files(raw, compact, context_compact)
-    task = (
-        "改进冷小北前台聊天/任务执行体验。"
-        "目标：冷小北要像能解决问题的工作搭子；普通聊天不要任务审计化，"
-        "用户表达不满时先接住问题，真正任务默认只展示进度、结果和必要下一步；"
-        "执行细节只能按需折叠到细节里，不要塞进正文；回复避免开发日志式长文和自我解释。"
-        "普通回复优先从 backend/core/chat_turn.py 的直接对话入口修，避免再往 sanitizer 或兜底话术里加补丁。"
-        f"\n用户原话：{raw[:900]}"
-    )
-    return {
-        "task": task,
-        "target_files": targets,
-        "max_iterations": 1,
-    }
-
-
-def foreground_chat_target_files(
-    raw: str,
-    compact: str,
-    context_compact: str = "",
-) -> list[str]:
-    """Return a bounded target set for foreground chat/task UX repairs."""
-    text = f"{raw.lower()}\n{compact}\n{context_compact}"
-    targets: list[str] = []
-
-    if any(marker in text for marker in (
-        "回复", "话术", "文案", "弱智", "不装", "假装", "搭子",
-        "reply", "tone", "wording",
-    )):
-        targets.extend([
-            "backend/core/chat_turn.py",
-            "backend/tests/test_chat_turn.py",
-            "backend/core/task_interpreter.py",
-        ])
-
-    if any(marker in text for marker in (
-        "任务", "闭环", "证据", "结果", "处理记录", "进度",
-        "task", "result", "evidence", "progress",
-    )):
-        targets.extend([
-            "backend/core/task_run.py",
-            "backend/core/task_feedback.py",
-            "frontend/src/components/Chat/TaskResultCards.tsx",
-            "frontend/src/components/Chat/TaskOutcomePanel.tsx",
-        ])
-
-    if any(marker in text for marker in (
-        "前台", "界面", "页面", "看不懂", "看懂", "webui", "web ui",
-        "ui", "message", "chat",
-    )):
-        targets.extend([
-            "frontend/src/components/Chat/MessageList.tsx",
-            "frontend/src/components/Chat/TaskBrief.tsx",
-            "frontend/src/stores/chatStore.ts",
-            "frontend/src/styles.css",
-        ])
-
-    if any(marker in text for marker in ("composer", "输入", "发送", "引用", "选中")):
-        targets.extend([
-            "frontend/src/components/Chat/InputArea.tsx",
-            "frontend/src/stores/chatStore.ts",
-            "frontend/src/styles.css",
-        ])
-
-    if not targets:
-        targets.extend([
-            "frontend/src/pages/ChatPage.tsx",
-            "frontend/src/components/Chat/MessageList.tsx",
-            "frontend/src/stores/chatStore.ts",
-            "backend/core/commander.py",
-        ])
-
-    return _dedupe(targets)[:6]
-
-
 def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
     raw = (text or "").strip()
     if not raw:
         return None
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
+    if _looks_like_thread_coordination_notice(raw):
+        return None
     if _is_plan_or_advice_only_request(raw, compact, lowered):
         return None
     mutation_hit = any(marker in compact or marker in lowered for marker in (
         "修改", "修复", "修一下", "改一下", "改成", "改为", "改造", "重构", "实现",
-        "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
+        "更改", "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
         "补上", "补一个", "清理", "清理代码", "删代码", "改代码",
         "fix", "patch", "edit", "refactor", "implement", "update",
         "add", "remove", "delete", "wire", "integrate",
     ))
     target_files = extract_code_target_files(raw)
-    if any(marker in compact or marker in lowered for marker in (
-        "静态意图", "意图路由", "static intent", "deterministic intent",
-    )):
-        for path in (
-            "backend/core/intent_router.py",
-            "backend/core/task_interpreter.py",
-            "backend/core/deterministic_replies.py",
-            "backend/core/commander.py",
-        ):
-            if path not in target_files:
-                target_files.append(path)
-    code_target_hit = bool(target_files) or any(marker in compact or marker in lowered for marker in (
+    if _is_static_intent_cleanup_request(compact, lowered):
+        return {
+            "task": (
+                "收敛静态意图清理路径，只做一个最小可验证改动："
+                "让“静态意图清理/收敛/删除”这类请求进入 code_work 合同，"
+                "但不要扩大 intent_router 的 SYSTEM_CONTROL_INTENTS 或新增 deterministic reply；"
+                "优先在 task_interpreter/code_task_planning 的能力族判断里处理，并补 test_task_planner 回归。"
+                f"\n用户原话：{raw[:500]}"
+            ),
+            "target_files": [
+                "backend/core/task_interpreter.py",
+                "backend/core/code_task_planning.py",
+                "backend/tests/test_task_planner.py",
+            ],
+            "max_iterations": 1,
+        }
+    product_surface_hit = any(marker in compact or marker in lowered for marker in (
+        "冷小北", "lengxiaobei", "聊天ui", "webui", "web ui",
+        "任务卡", "执行卡", "工作搭子", "工作达子",
+    ))
+    code_target_hit = bool(target_files) or product_surface_hit or any(marker in compact or marker in lowered for marker in (
         "代码", "源码", "代码库", "项目", "前端", "后端", "接口",
         "组件", "页面", "路由", "测试", "单测", "构建", "仓库", "静态意图",
         "backend", "frontend", "api", "component", "route", "test",
@@ -185,8 +59,32 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
     return {
         "task": raw[:1200],
         "target_files": target_files[:6],
-        "max_iterations": 2,
+        "max_iterations": 1 if product_surface_hit and not target_files else 2,
     }
+
+
+def _is_static_intent_cleanup_request(compact: str, lowered: str) -> bool:
+    static_intent = any(marker in compact or marker in lowered for marker in (
+        "静态意图", "意图路由", "static intent", "deterministic intent",
+    ))
+    cleanup = any(marker in compact or marker in lowered for marker in (
+        "清理", "收敛", "删除", "删掉", "减少", "去掉", "移除",
+        "cleanup", "prune", "remove",
+    ))
+    return static_intent and cleanup
+
+
+def _looks_like_thread_coordination_notice(text: str) -> bool:
+    raw = text or ""
+    coordination_surface = any(marker in raw for marker in (
+        "另一个会话", "那个会话", "并行会话", "同时在工作",
+        "会话名称", "线程名称", "codex_delegation",
+    ))
+    coordination_shape = any(marker in raw for marker in (
+        "名称是", "叫", "在做", "正在", "沟通", "不妨沟通",
+        "边界", "冲突", "避开", "负责",
+    ))
+    return coordination_surface and coordination_shape
 
 
 def extract_code_target_files(text: str) -> list[str]:
@@ -227,7 +125,7 @@ def _is_plan_or_advice_only_request(raw: str, compact: str, lowered: str) -> boo
         "what should", "any suggestions",
     ))
     asks_for_implementation = any(marker in compact or marker in lowered for marker in (
-        "直接改", "开始改", "现在改", "执行清理", "执行改造", "动手改",
+        "直接改", "开始改", "现在改", "执行清理", "执行改造", "动手改", "更改",
         "提交", "生成到桌面", "保存到桌面", "写入文件", "保存成",
         "implement now", "apply the change", "make the change",
     ))

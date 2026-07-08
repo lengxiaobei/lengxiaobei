@@ -147,17 +147,14 @@ def test_help_me_capability_question_stays_model_chat():
     assert plan.intent not in DETERMINISTIC_INTENTS
 
 
-def test_ui_optimization_request_resolves_project_files():
+def test_pronoun_optimization_request_does_not_guess_project_files():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
     plan = commander._plan("我让你优化他")
 
-    assert plan.intent == "code_engineer_task"
-    assert plan.tool == "code_engineer"
-    assert len(plan.args["target_files"]) <= 6
-    assert "frontend/src/pages/ChatPage.tsx" in plan.args["target_files"]
-    assert "frontend/src/components/Chat/MessageList.tsx" in plan.args["target_files"]
-    assert "用户原话：我让你优化他" in plan.args["task"]
+    assert plan.intent == "general_task"
+    assert plan.tool is None
+    assert plan.args["objective"] == "我让你优化他"
 
 
 def test_reference_gap_question_stays_model_chat():
