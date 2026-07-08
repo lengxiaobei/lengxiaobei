@@ -198,6 +198,44 @@ def test_task_run_for_failed_code_verification_hides_internal_tool_names():
     assert "verification failed" not in public_text
 
 
+def test_task_run_for_unverified_artifact_includes_failure_next_step():
+    assessment = {
+        "status": "completed_unverified",
+        "productive": True,
+        "reason": "work progressed but no verification command/result was observed",
+        "evidence": {
+            "tools_used": ["filesystem_write"],
+            "files_read": [],
+            "files_changed": ["/tmp/lengxiaobei-note.txt"],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": ["/tmp/lengxiaobei-note.txt"],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    data = task_run_from_assessment(
+        run_id="turn-unverified-file",
+        session_id="session-1",
+        objective="把这个保存成文件",
+        kind="local_work",
+        plan_steps=["产物必须落到真实路径", "必须读回或检查产物可用"],
+        assessment=assessment,
+        user_result="保存好了",
+        plan_intent="general_task",
+    ).to_public_dict()
+
+    assert data["status"] == "completed_unverified"
+    assert data["verification"]["status"] == "missing"
+    assert data["failure"]["layer"] == "verification"
+    assert data["failure"]["category"] == "completed_unverified"
+    assert "还没有完成可确认的检查" in data["failure"]["summary"]
+    assert data["failure"]["next_step"] == "补一次读回或检查，确认产物真的可用。"
+    assert data["presentation"]["primary_action"]["id"] == "verify"
+
+
 def test_answered_chat_run_stays_plain_for_frontend():
     assessment = {
         "status": "answered",

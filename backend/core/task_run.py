@@ -445,6 +445,14 @@ def _task_failure(
     checks: list[str],
 ) -> TaskFailure | None:
     if run_status not in {"blocked", "failed"} and not failures:
+        if run_status == "completed_unverified":
+            return TaskFailure(
+                layer="verification",
+                category="completed_unverified",
+                summary=_user_verification_summary(assessment_reason),
+                next_step="补一次读回或检查，确认产物真的可用。",
+                evidence=[],
+            )
         return None
     if failures:
         return TaskFailure(
@@ -467,7 +475,12 @@ def _task_failure(
 def _user_verification_summary(reason: str) -> str:
     text = str(reason or "").strip()
     lowered = text.lower()
-    if "verification failed" in lowered or "no usable verification" in lowered or "检查没通过" in text:
+    if "no verification command/result" in lowered or "no usable verification" in lowered:
+        return "还没有完成可确认的检查。"
+    if (
+        "verification failed" in lowered
+        or "检查没通过" in text
+    ):
         return "检查没通过，不能确认这件事已经办完。"
     if "no created/changed file" in lowered:
         return "没有看到真实文件产物。"
