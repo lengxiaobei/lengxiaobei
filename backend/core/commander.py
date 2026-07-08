@@ -302,7 +302,7 @@ class Commander:
             return await chat_turn.compose_chat_turn(
                 user_text=text,
                 session_context=session_context,
-                call_llm=self._call_llm,
+                call_llm=self._call_plain_chat_llm,
                 parse_tool_calls=self._parse_tool_calls,
                 strip_tool_tags=self._strip_tool_tags,
             )
@@ -672,6 +672,24 @@ class Commander:
 
     async def _call_llm(self, conversation: list[dict[str, str]], system: str) -> str:
         """Call the configured LLM. Raises LLMCallFailedError on infrastructure failure."""
+        return await self._call_llm_with_options(conversation, system)
+
+    async def _call_plain_chat_llm(self, conversation: list[dict[str, str]], system: str) -> str:
+        """Call the LLM for direct chat with tighter sampling than tool planning."""
+        return await self._call_llm_with_options(
+            conversation,
+            system,
+            temperature=0.2,
+            max_tokens=900,
+        )
+
+    async def _call_llm_with_options(
+        self,
+        conversation: list[dict[str, str]],
+        system: str,
+        **llm_options: Any,
+    ) -> str:
+        """Call the configured LLM. Raises LLMCallFailedError on infrastructure failure."""
         if self.llm_completer is None:
             return reply_formatter.fallback_reply_from_conversation(conversation)
         try:
@@ -683,6 +701,18 @@ class Commander:
                 prompt=conversation[-1]["content"] if conversation else "",
                 system=system,
                 history=conversation,
+                **llm_options,
+            )
+            if inspect.isawaitable(result):
+                result = await result
+            return str(result)
+        except TypeError as exc:
+            if not llm_options or not self._looks_like_unexpected_llm_option(exc):
+                raise
+            result = self.llm_completer(
+                prompt=conversation[-1]["content"] if conversation else "",
+                system=system,
+                history=conversation,
             )
             if inspect.isawaitable(result):
                 result = await result
@@ -690,6 +720,11 @@ class Commander:
         except Exception as exc:
             reason = getattr(exc, "reason", "")
             raise LLMCallFailedError(str(exc), original_error=exc, reason=reason) from exc
+
+    @staticmethod
+    def _looks_like_unexpected_llm_option(exc: TypeError) -> bool:
+        message = str(exc)
+        return "unexpected keyword argument" in message or "got an unexpected keyword" in message
 
     def _format_llm_failure_reply(self, reason: str, message: str) -> str:
         return reply_formatter.format_llm_failure_reply(reason, message)

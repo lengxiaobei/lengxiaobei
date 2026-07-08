@@ -129,6 +129,24 @@ def test_direct_chat_llm_failure_uses_structured_reason():
     assert "LLM router" not in result.reply
 
 
+def test_direct_chat_uses_tighter_llm_sampling_than_tool_loop():
+    seen: dict[str, object] = {}
+
+    async def _plain_llm(**kwargs):
+        seen.update(kwargs)
+        return "我按普通对话收住。"
+
+    commander = Commander(dispatcher=None, memory=None, logger=None, llm_completer=_plain_llm)
+
+    result = asyncio.run(commander._run_chat_turn("我很无语，你知道吗", ""))
+
+    assert result.reply == "我按普通对话收住。"
+    assert seen["temperature"] == 0.2
+    assert seen["max_tokens"] == 900
+    assert seen["history"][0]["role"] == "user"
+    assert "本地优先工作搭子" in seen["system"]
+
+
 def test_self_capability_question_stays_model_chat_not_static_task():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 

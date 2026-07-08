@@ -44,6 +44,14 @@ def test_dev_start_script_has_product_readiness_checks_and_logs():
     assert "make dev-stop" in script
 
 
+def test_frontend_dev_proxy_uses_configured_backend_url():
+    config = _read("frontend/vite.config.ts")
+
+    assert 'process.env.VITE_API_BASE || "http://127.0.0.1:8000"' in config
+    assert '"/api": apiProxyTarget' in config
+    assert '"/api": "http://127.0.0.1:8000"' not in config
+
+
 def test_dev_startup_scripts_are_valid_bash():
     for script in ("scripts/dev_start.sh", "scripts/dev_stop.sh"):
         result = subprocess.run(

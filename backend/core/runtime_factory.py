@@ -60,14 +60,20 @@ def build_runtime(
     # ── LLM Router ─────────────────────────────────────────────────────
     llm_router = get_router()
 
-    async def _llm_complete(prompt: str, system: str = "", history: list | None = None) -> str:
+    async def _llm_complete(
+        prompt: str,
+        system: str = "",
+        history: list | None = None,
+        temperature: float = 0.7,
+        max_tokens: int = 4096,
+    ) -> str:
         messages: list[dict[str, str]] = []
         # Only prepend system if history doesn't already start with a system message
         has_system_in_history = history and history[0].get("role") == "system"
         if system and not has_system_in_history:
             messages.append({"role": "system", "content": system})
         messages.extend(history or [{"role": "user", "content": prompt}])
-        result = await llm_router.chat(messages)
+        result = await llm_router.chat(messages, temperature=temperature, max_tokens=max_tokens)
         if result.get("error"):
             raise LLMCallFailedError(
                 "LLM router call failed",

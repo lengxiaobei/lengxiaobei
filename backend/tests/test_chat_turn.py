@@ -38,7 +38,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "当前怎么处理" in calls[0][0][0]["content"]
     assert "不要写成标准清单或自我校准报告" in calls[0][0][0]["content"]
     assert "本轮自洽闭环" not in calls[0][0][0]["content"]
-    assert "最终句用第一人称收住" in calls[0][0][0]["content"]
+    assert "最终句只写你自己的当前处理" in calls[0][0][0]["content"]
     assert "并行会话只确认边界" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
     assert "不要追加话题选择" in calls[0][0][0]["content"]
@@ -81,8 +81,10 @@ def test_compose_chat_turn_adds_emotion_feedback_boundary():
     assert "本句判断" in calls[0][0]["content"]
     assert "不要写成改进计划" in calls[0][0]["content"]
     assert "标准清单、下一轮/下次/以后承诺" in calls[0][0]["content"]
+    assert "不要询问原因、触发点或是哪一步" in calls[0][0]["content"]
     assert "不要要求用户提供定位信息、方向或下一步" in calls[0][0]["content"]
-    assert "收尾不要把下一句交给用户" in calls[0][0]["content"]
+    assert "收尾停在你的当前处理动作" in calls[0][0]["content"]
+    assert "不写等待用户动作或后续输入" in calls[0][0]["content"]
 
 
 def test_compose_chat_turn_does_not_add_emotion_boundary_to_long_feedback():
@@ -236,10 +238,13 @@ def test_compose_chat_turn_treats_design_self_review_as_tradeoff_question():
 
     assert "评价自身 agent 设计取舍" in calls[0][0]["content"]
     assert "不是能力免责声明" in calls[0][0]["content"]
-    assert "不能说你无法验证本地状态" in calls[0][0]["content"]
+    assert "不要交代本轮有没有进入工具流程" in calls[0][0]["content"]
+    assert "本轮普通聊天没有工具结果" not in calls[0][0]["content"]
+    assert "不要说你无法验证本地状态" in calls[0][0]["content"]
     assert "只能靠用户贴回显" in calls[0][0]["content"]
+    assert "没有工具结果时省略这件事" in calls[0][0]["content"]
     assert "本地工具能力存在" in calls[0][0]["content"]
-    assert "不要求用户补场景或继续校准" in calls[0][0]["content"]
+    assert "不要求用户补场景、放宽规则或继续校准" in calls[0][0]["content"]
 
 
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
@@ -268,7 +273,6 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "无工具结果时不承诺撤回、删除、回滚、提交或改文件" in prompt
     assert "方向、取舍和最小落地形态" in prompt
     assert "事实和判断分开" in prompt
-    assert "取舍用条件句" in prompt
     assert "没有内容不设小标题" in prompt
     assert "并行会话或协作边界" in prompt
     assert "确认分工和冲突处理" in prompt
@@ -278,13 +282,13 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不给下一轮/下次/以后承诺" in prompt
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
-    assert "收尾句用第一人称陈述你当前怎么处理" in prompt
+    assert "收尾句只写你的当前处理" in prompt
     assert "标准清单" in prompt
     assert "执行标准" not in prompt
     assert "自洽闭环" not in prompt
-    assert "最后一段不提供新话题选项" in prompt
-    assert "不邀请继续聊" in prompt
-    assert "不能以用户同意、继续输入、下一步许可、验收或监督为条件" in prompt
+    assert "不写等待、邀约、继续输入" in prompt
+    assert "用户放宽规则、下一步许可、验收或监督" in prompt
+    assert "答完即停" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
