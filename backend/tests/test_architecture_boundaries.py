@@ -936,6 +936,15 @@ def test_sessions_api_does_not_expose_session_manager_name():
     assert "session manager not available" not in source
 
 
+def test_session_titles_do_not_use_generated_ids_as_product_names():
+    source = _read("backend/core/session.py")
+    frontend = _read("frontend/src/pages/ChatPage.tsx")
+
+    assert '_DEFAULT_SESSION_NAME = "新对话"' in source
+    assert 'name or f"session-' not in source
+    assert '{session.name}' in frontend
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

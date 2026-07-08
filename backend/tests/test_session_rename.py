@@ -31,10 +31,10 @@ def test_session_manager_rename_updates_in_memory_and_persists(tmp_path):
     db = SQLiteBackend(tmp_path / "agent.db")
 
     sm1 = SessionManager(sqlite=db)
-    # Empty name → session_manager auto-generates a `session-<hex>` one
+    # Empty name should stay product-facing; generated ids are not titles.
     s = sm1.create_session(name="")
     old_id = s.id
-    assert s.name.startswith("session-"), f"expected auto-name, got {s.name!r}"
+    assert s.name == "新对话"
 
     assert sm1.rename_session(old_id, "调试天气功能") is True
     assert sm1.get_session(old_id).name == "调试天气功能"
@@ -44,7 +44,7 @@ def test_session_manager_rename_updates_in_memory_and_persists(tmp_path):
     reloaded = sm2.get_session(old_id)
     assert reloaded is not None
     assert reloaded.name == "调试天气功能"
-    # The old auto-name should not survive a restart.
+    # A renamed title should survive a restart.
     assert not reloaded.name.startswith("session-")
 
 

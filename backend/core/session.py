@@ -4,12 +4,23 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_SESSION_NAME = "新对话"
+_AUTO_SESSION_NAME_RE = re.compile(r"^session-[0-9a-f]{4,12}$", re.IGNORECASE)
+
+
+def _public_session_name(name: str) -> str:
+    clean = (name or "").strip()
+    if not clean or _AUTO_SESSION_NAME_RE.fullmatch(clean):
+        return _DEFAULT_SESSION_NAME
+    return clean
 
 
 def _safe_json(blob: Any) -> dict[str, Any]:
@@ -211,7 +222,7 @@ class SessionManager:
         session_id = str(uuid.uuid4())[:12]
         session = Session(
             id=session_id,
-            name=name or f"session-{session_id[:6]}",
+            name=_public_session_name(name),
             agent_id=agent_id,
             max_context_tokens=max_context or self.default_max_context,
         )
@@ -256,7 +267,7 @@ class SessionManager:
                 continue
             sessions.append({
                 "id": s.id,
-                "name": s.name,
+                "name": _public_session_name(s.name),
                 "agent_id": s.agent_id,
                 "message_count": s.message_count,
                 "context_tokens": s.context_tokens,

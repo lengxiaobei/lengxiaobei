@@ -1,6 +1,26 @@
 from backend.core.session import SessionManager
 
 
+def test_new_session_uses_product_title_not_generated_id():
+    manager = SessionManager()
+
+    session = manager.create_session("")
+
+    assert session.name == "新对话"
+    assert not session.name.startswith("session-")
+
+
+def test_list_sessions_projects_legacy_generated_names_to_product_title():
+    manager = SessionManager()
+    session = manager.create_session("real work")
+    manager.rename_session(session.id, "session-deadbe")
+
+    rows = manager.list_sessions()
+
+    assert rows[0]["id"] == session.id
+    assert rows[0]["name"] == "新对话"
+
+
 def test_get_or_create_reuses_active_session_when_no_id_is_given():
     manager = SessionManager()
 

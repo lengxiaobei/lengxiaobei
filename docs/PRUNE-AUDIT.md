@@ -224,6 +224,9 @@ in the product tree.
 - Projected `/api/local-actions/open` down to `{ ok, path, error }`. The route
   still performs the trusted local open action, but the product HTTP response no
   longer returns the shell command, raw tool result, stdout, or stderr.
+- Changed empty and legacy generated session names from `session-<hex>` to the
+  product title "新对话" at the session boundary, so the workbench does not use
+  generated ids as visible conversation names.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
