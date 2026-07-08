@@ -9,6 +9,7 @@ FRONTEND_HOST="${FRONTEND_HOST:-127.0.0.1}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 BACKEND_URL="${BACKEND_URL:-http://${HOST}:${PORT}}"
 FRONTEND_URL="${FRONTEND_URL:-http://${FRONTEND_HOST}:${FRONTEND_PORT}}"
+FRONTEND_PROXY_HEALTH_URL="${FRONTEND_PROXY_HEALTH_URL:-${FRONTEND_URL}/api/health}"
 BACKEND_HEALTH_URL="${BACKEND_HEALTH_URL:-${BACKEND_URL}/api/health}"
 VITE_API_BASE="${VITE_API_BASE:-${BACKEND_URL}}"
 VITE_WS_URL="${VITE_WS_URL:-ws://${HOST}:${PORT}/ws}"
@@ -118,17 +119,12 @@ start_frontend() {
     require_pid_alive "frontend" "${STATE_DIR}/frontend.pid" "$FRONTEND_LOG"
   fi
 
-  if ! curl -fsS -m 2 "${FRONTEND_URL}/src/api/client.ts" | grep -Fq "$VITE_API_BASE"; then
-    echo "error: frontend did not receive VITE_API_BASE=${VITE_API_BASE}" >&2
+  if ! is_up "$FRONTEND_PROXY_HEALTH_URL"; then
+    echo "error: frontend cannot reach backend through ${FRONTEND_PROXY_HEALTH_URL}" >&2
     tail -40 "$FRONTEND_LOG" >&2 || true
     return 1
   fi
-  if ! curl -fsS -m 2 "${FRONTEND_URL}/src/api/websocket.ts" | grep -Fq "$VITE_WS_URL"; then
-    echo "error: frontend did not receive VITE_WS_URL=${VITE_WS_URL}" >&2
-    tail -40 "$FRONTEND_LOG" >&2 || true
-    return 1
-  fi
-  echo "ok: frontend is wired to ${VITE_API_BASE} and ${VITE_WS_URL}"
+  echo "ok: frontend can reach backend through ${FRONTEND_PROXY_HEALTH_URL}"
 }
 
 start_backend
