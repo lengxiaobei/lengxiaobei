@@ -129,6 +129,8 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
     evidence = TaskEvidence()
     for obs in tool_observations or []:
         tool = str(obs.get("tool") or "")
+        if tool.startswith("microtask_"):
+            continue
         args = obs.get("args") if isinstance(obs.get("args"), dict) else {}
         result = _unwrap_result(obs.get("result"))
         ok = _result_ok(result)
@@ -154,19 +156,6 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
                 evidence.artifacts.append(item)
             if ok:
                 evidence.verification.append("code_engineer completed")
-        if tool == "microtask_run":
-            action = str(result.get("action") or "") if isinstance(result, dict) else ""
-            test_status = str(result.get("test_status") or "") if isinstance(result, dict) else ""
-            if ok and action == "passed":
-                evidence.verification.append(
-                    f"microtask verified:{test_status or 'passed'}"
-                )
-        if tool == "microtask_preview":
-            if path:
-                evidence.files_changed.append(path)
-                evidence.artifacts.append(path)
-            if ok:
-                evidence.verification.append(f"microtask preview:{path or 'available'}")
         if tool in {"shell_readonly", "shell_exec"} and command:
             evidence.commands_run.append(command)
             if _VERIFY_COMMAND_HINT_RE.search(command):

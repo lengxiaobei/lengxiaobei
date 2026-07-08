@@ -142,7 +142,7 @@ def test_assessment_treats_repeated_tool_loop_reply_as_blocked():
     assert assessment.productive is False
 
 
-def test_microtask_preview_counts_as_artifact_and_verification():
+def test_microtask_tools_do_not_count_as_product_evidence():
     contract = infer_task_contract("帮我做一个番茄钟网页工具")
 
     assessment = assess_task_result(
@@ -171,6 +171,8 @@ def test_microtask_preview_counts_as_artifact_and_verification():
         "我已经做出一版，并放进待审核闭环了。",
     )
 
-    assert assessment.status == "completed"
-    assert "frontend/public/autonomy-demo/pomodoro.html" in assessment.evidence.artifacts
-    assert assessment.evidence.verification
+    assert assessment.status == "stalled"
+    assert assessment.productive is False
+    assert assessment.evidence.tools_used == []
+    assert assessment.evidence.artifacts == []
+    assert assessment.evidence.verification == []

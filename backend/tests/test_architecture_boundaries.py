@@ -576,6 +576,20 @@ def test_microtask_runner_cannot_be_enabled_by_environment_flag():
     assert "scheduler.add_interval_job" not in runner_section
 
 
+def test_product_task_assessment_does_not_special_case_microtasks():
+    source = _read("backend/core/task_assessment.py")
+
+    forbidden = [
+        'tool == "microtask_run"',
+        'tool == "microtask_preview"',
+        "microtask verified",
+        "microtask preview",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
 def test_memory_list_uses_tree_contract_not_root_get_alias():
     source = _read("backend/api/routes/memory.py")
 
