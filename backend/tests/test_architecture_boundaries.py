@@ -574,7 +574,9 @@ def test_product_adapters_request_non_debug_commander_results():
     assert "include_debug=include_debug" in cli_source
     assert "include_debug=args.show_plan" in cli_source
     assert route_source.count("include_debug=False") == 2
-    assert "channel=\"websocket\",\n                    include_debug=False" in gateway_source
+    websocket_call = gateway_source.split("runtime.commander.handle_message(", 1)[1].split(")", 1)[0]
+    assert 'channel="websocket"' in websocket_call
+    assert "include_debug=False" in websocket_call
 
 
 def test_public_turn_result_does_not_infer_inline_answers_from_plan():
@@ -925,6 +927,13 @@ def test_sessions_api_has_no_single_session_detail_endpoint():
     assert '@router.get("/{session_id}")' not in source
     assert "async def get_session" not in source
     assert '@router.get("/{session_id}/history")' in source
+
+
+def test_sessions_api_does_not_expose_session_manager_name():
+    source = _read("backend/api/routes/sessions.py")
+
+    assert "会话服务暂不可用" in source
+    assert "session manager not available" not in source
 
 
 def test_chat_streaming_surface_hides_tool_detail_panel():
