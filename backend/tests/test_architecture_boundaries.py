@@ -852,6 +852,20 @@ def test_generic_task_work_card_uses_task_presentation_summaries():
     assert "browser_actions" not in generic_builder
 
 
+def test_code_change_card_uses_task_run_public_fields_not_raw_evidence_buckets():
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+    code_builder = cards.split("export function buildTaskCodeChange", 1)[1].split("export function TaskResearchCard", 1)[0]
+
+    assert "run.artifacts" in code_builder
+    assert "run.verification?.checks" in code_builder
+    assert "run.failure?.evidence" in code_builder
+    assert "run.evidence" not in code_builder
+    assert "files_changed" not in code_builder
+    assert "evidence.artifacts" not in code_builder
+    assert "evidence.verification" not in code_builder
+    assert "evidence.failures" not in code_builder
+
+
 def test_memory_page_does_not_store_curator_runtime_metrics():
     source = _read("frontend/src/pages/MemoryPage.tsx")
 

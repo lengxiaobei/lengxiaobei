@@ -75,20 +75,11 @@ export function TaskCodeChangeCard({ change }: { change: TaskCodeChange }) {
 export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null {
   const run = message.taskRun;
   if (!run || run.kind !== "code_work") return null;
-  const evidence = run.evidence || {};
 
   const status = normalizeTaskStatus(run.status || "unknown");
-  const files = uniqueStrings([
-    ...(evidence.files_changed ?? []),
-    ...(evidence.artifacts ?? []),
-    ...((run.artifacts ?? []).map((item) => item.path)),
-  ]);
-  const checks = humanTaskEvidenceList([
-    ...(evidence.verification ?? []),
-    ...(run.verification?.checks ?? []),
-  ], "check");
+  const files = uniqueStrings((run.artifacts ?? []).map((item) => item.path));
+  const checks = humanTaskEvidenceList(run.verification?.checks ?? [], "check");
   const failures = humanTaskEvidenceList([
-    ...(evidence.failures ?? []),
     ...(run.failure?.evidence ?? []),
     ...(run.failure?.summary ? [run.failure.summary] : []),
   ]);
