@@ -196,7 +196,7 @@ def first_web_query(observations: list[dict[str, Any]]) -> str:
 
 def fallback_reply_from_conversation(conversation: list[dict[str, str]]) -> str:
     """Generate a basic reply when no LLM is available."""
-    last = conversation[-1]["content"] if conversation else ""
+    last = _strip_direct_reply_guide(conversation[-1]["content"] if conversation else "")
     if "<tool_result" in last:
         return (
             "已经有执行结果，但我还没把它整理成可靠结论。"
@@ -208,6 +208,10 @@ def fallback_reply_from_conversation(conversation: list[dict[str, str]]) -> str:
             f"{last.strip()[:100]}"
         )
     return EMPTY_ASSISTANT_REPLY
+
+
+def _strip_direct_reply_guide(text: str) -> str:
+    return re.split(r"\n+【回应方式】", text or "", maxsplit=1)[0].strip()
 
 
 def summarize_capability_result(result: dict[str, Any]) -> str:

@@ -920,6 +920,19 @@ def test_no_llm_conversation_fallback_is_work_partner_tone():
     assert "我先把请求接住" in reply
 
 
+def test_no_llm_conversation_fallback_hides_direct_reply_guide():
+    reply = fallback_reply_from_conversation([
+        {
+            "role": "user",
+            "content": "我很无语，你知道吗\n\n【回应方式】不问背景，不要例子",
+        },
+    ])
+
+    assert "我很无语" in reply
+    assert "回应方式" not in reply
+    assert "不问背景" not in reply
+
+
 def test_no_llm_tool_result_fallback_does_not_fake_understanding():
     reply = fallback_reply_from_conversation([
         {"role": "user", "content": "查一下"},
