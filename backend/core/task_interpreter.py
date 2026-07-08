@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import re
 
 from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
-from backend.core.local_action_planning import extract_project_check_request
+from backend.core.local_action_planning import extract_git_status_request, extract_project_check_request
 from backend.core.task_contract import TaskContract
 
 
@@ -715,15 +715,7 @@ def looks_like_planning_or_advice_only_request(text: str) -> bool:
 
 
 def _looks_like_git_status_or_commit_advice(text: str) -> bool:
-    return _has_any_marker(text, (
-        "git状态", "gitstatus", "代码状态", "当前代码状态", "现在代码状态",
-        "仓库状态", "工作区状态", "看下git", "看看git", "看一下git",
-        "看下代码状态", "看看代码状态", "看一下代码状态",
-        "是否需要提交", "需不需要提交", "需要提交吗", "要不要提交",
-        "该提交吗", "可以提交吗", "代码是否需要提交",
-        "提交一次", "提交当前改动", "提交当前修改", "提交这些改动",
-        "帮我提交一次", "帮我提交", "做一次提交",
-    ))
+    return extract_git_status_request(text) is not None
 
 
 def _has_project_code_target(text: str) -> bool:

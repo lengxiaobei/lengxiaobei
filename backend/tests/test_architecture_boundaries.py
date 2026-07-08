@@ -1291,6 +1291,19 @@ def test_task_interpreter_reuses_project_check_planner():
     assert "_ACTUAL_USAGE_VALIDATION_MARKERS" not in source
 
 
+def test_task_interpreter_reuses_git_status_planner():
+    source = _read("backend/core/task_interpreter.py")
+    helper = source.split("def _looks_like_git_status_or_commit_advice", 1)[1].split(
+        "def _has_project_code_target",
+        1,
+    )[0]
+
+    assert "extract_git_status_request" in source
+    assert "extract_git_status_request(text) is not None" in helper
+    assert "工作区干净吗" not in helper
+    assert "提交当前改动" not in helper
+
+
 def test_static_intent_cleanup_signal_has_one_owner():
     interpreter = _read("backend/core/task_interpreter.py")
     code_planning = _read("backend/core/code_task_planning.py")

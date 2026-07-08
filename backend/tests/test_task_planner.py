@@ -81,6 +81,19 @@ def test_static_intent_cleanup_request_runs_boundary_check():
     }
 
 
+def test_worktree_clean_question_routes_to_git_status():
+    cmd = _make_commander()
+    contract = infer_task_contract("现在工作区干净吗")
+
+    plan = cmd._plan("现在工作区干净吗")
+
+    assert contract.kind == "local_work"
+    assert contract.requires_tools is True
+    assert "git_status" in contract.capabilities
+    assert plan.intent == "git_status"
+    assert plan.args == {"mode": "status"}
+
+
 def test_architecture_opinion_about_static_intents_stays_chat():
     cmd = _make_commander()
     text = "智能体的设计上我感觉静态意图是最大的问题，模型已经考虑清楚很多东西了"
