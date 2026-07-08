@@ -64,7 +64,7 @@ def _direct_conversation(user_text: str) -> list[dict[str, str]]:
         {
             "role": "user",
             "content": (
-                "只回答上一句。给当前判断或承担，直接收住；"
+                "只回答上一句。给当前判断或承担，收尾只落当前判断；"
                 "要点明一个具体偏差；不要反问、追问、让用户选择、写下次/以后/往后，或给用户下一步动作。"
             ),
         },
