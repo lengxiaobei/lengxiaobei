@@ -100,39 +100,15 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
     ...(run.failure?.summary ? [run.failure.summary] : []),
   ]);
   if (!files.length && !checks.length && !failures.length) return null;
-  const headline = run.presentation?.headline;
-  const detail = run.presentation?.detail;
 
-  if (status === "completed") {
-    return {
-      tone: "ok",
-      headline: headline || "代码任务已处理",
-      detail: detail || (files.length
-        ? `已处理 ${files.length} 个文件，验证结果可查看。`
-        : "代码处理已完成，验证结果可查看。"),
-      files,
-      checks,
-      failures,
-    };
-  }
-
-  if (status === "completed_unverified" || status === "incomplete") {
-    return {
-      tone: "warn",
-      headline: headline || "代码任务待确认",
-      detail: detail || (files.length
-        ? `已看到 ${files.length} 个文件变化，还缺少足够验证。`
-        : "已经有动作，但还没有足够验证证明代码已经改好。"),
-      files,
-      checks,
-      failures,
-    };
-  }
-
+  const tone: TaskCodeChange["tone"] =
+    status === "completed" ? "ok"
+      : status === "completed_unverified" || status === "incomplete" ? "warn"
+      : "error";
   return {
-    tone: "error",
-    headline: headline || "代码任务没跑通",
-    detail: detail || failures[0] || "这轮没有产生可用代码改动。",
+    tone,
+    headline: taskPresentationHeadline(run, "代码任务结果已记录"),
+    detail: taskPresentationDetail(run, failures[0] || "查看文件和检查记录。"),
     files,
     checks,
     failures,
@@ -210,10 +186,8 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const isBrowserWork = browserActions.length > 0;
   return {
     tone: isBrowserWork ? "browser" : "research",
-    headline: run.presentation?.headline || (isBrowserWork ? "浏览器动作已完成" : "结果已整理"),
-    detail: run.presentation?.detail || (sources.length
-      ? `已完成 ${sources.length} 次检索，正文里是整理后的结果。`
-      : "已跑过搜索，正文里是这轮能整理出的结果。"),
+    headline: taskPresentationHeadline(run, "资料结果已记录"),
+    detail: taskPresentationDetail(run, "正文里是这轮整理出的结果。"),
     target,
     sources: sources.length ? sources : webQueries,
     browserActions,
@@ -313,29 +287,11 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     status === "completed" || status === "answered" ? "ok"
       : status === "blocked" || status === "stalled" || status === "failed" ? "error"
       : "warn";
-  const objective = run.objective || "这轮任务";
-  const headline = run.presentation?.headline || taskRunHeadline(run.kind, tone);
-  const summary = run.verification?.status === "not_required"
-    ? ""
-    : (run.verification?.summary || run.failure?.summary || "");
-  const detailParts = [
-    filesChanged.length ? `处理 ${filesChanged.length} 个文件` : "",
-    commands.length ? `运行 ${commands.length} 条命令` : "",
-    webQueries.length ? `检索 ${webQueries.length} 次` : "",
-    browserActions.length ? `完成 ${browserActions.length} 次浏览器动作` : "",
-    checks.length ? `检查 ${checks.length} 项` : "",
-    actionLabels.length && !summary ? actionLabels.slice(0, 2).join("，") : "",
-  ].filter(Boolean);
-  const detail = run.presentation?.detail || [
-    objective,
-    summary,
-    detailParts.join(" · "),
-  ].filter(Boolean).join(" · ");
 
   return {
     tone,
-    headline,
-    detail,
+    headline: taskPresentationHeadline(run, "任务结果已记录"),
+    detail: taskPresentationDetail(run, run.user_result || run.objective || "结果已记录在当前会话。"),
     filesRead,
     filesChanged,
     commands,
@@ -346,23 +302,10 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   };
 }
 
-function taskRunHeadline(kind: string, tone: TaskWork["tone"]): string {
-  if (kind === "code_work") {
-    if (tone === "ok") return "代码任务已处理";
-    if (tone === "warn") return "代码任务待确认";
-    return "代码任务没跑通";
-  }
-  if (kind === "research") {
-    if (tone === "ok") return "结果已整理";
-    if (tone === "warn") return "结果待确认";
-    return "搜索没跑通";
-  }
-  if (kind === "browser_work") {
-    if (tone === "ok") return "浏览器动作已完成";
-    if (tone === "warn") return "浏览器动作待确认";
-    return "浏览器动作没跑通";
-  }
-  if (tone === "ok") return "已完成";
-  if (tone === "warn") return "还差确认";
-  return "没跑通";
+function taskPresentationHeadline(run: NonNullable<ChatMessage["taskRun"]>, fallback: string): string {
+  return run.presentation?.headline || fallback;
+}
+
+function taskPresentationDetail(run: NonNullable<ChatMessage["taskRun"]>, fallback: string): string {
+  return run.presentation?.detail || fallback;
 }

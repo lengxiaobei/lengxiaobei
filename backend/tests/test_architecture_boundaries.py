@@ -713,6 +713,23 @@ def test_frontend_task_evidence_is_humanized_before_rendering():
     assert "const checks = uniqueStrings([" not in cards
 
 
+def test_task_result_cards_do_not_recreate_task_presentation_copy():
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+
+    assert "taskPresentationHeadline(run" in cards
+    assert "taskPresentationDetail(run" in cards
+    assert "function taskRunHeadline" not in cards
+    for text in (
+        "代码任务已处理",
+        "代码任务待确认",
+        "代码任务没跑通",
+        "浏览器动作已完成",
+        "结果待确认",
+        "搜索没跑通",
+    ):
+        assert text not in cards
+
+
 def test_memory_page_does_not_store_curator_runtime_metrics():
     source = _read("frontend/src/pages/MemoryPage.tsx")
 
