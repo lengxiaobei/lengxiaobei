@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from backend.core.agent_types import RunState
 from backend.core.llm_loop_text import handle_text_only_reply
+from backend.core.loop_guardrails import looks_like_deferred_tool_offer
 from backend.core.task_contract import TaskContract
 
 
@@ -138,6 +139,63 @@ def test_text_only_deferred_tool_offer_after_observations_gets_reprompt():
     assert state._deferred_tool_offer_warned is True
     assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
     assert "本轮任务" not in state.conversation[-1]["content"]
+
+
+def test_text_only_direction_choice_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要不要我先按这个框架把 commander.py 当前 9 块职责的代码边界找出来？",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
+
+
+def test_text_only_action_permission_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要我先跑这两组数据吗？跑完就能告诉你真正该合并还是继续拆。",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
+
+
+def test_text_only_direction_listing_question_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response="要不要我先列 commander.py 当前的职责清单，标出哪几块是本不该在那的？",
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
 
 
 def test_text_only_with_observations_becomes_final_reply():
