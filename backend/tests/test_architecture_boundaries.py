@@ -487,6 +487,16 @@ def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
     assert "task-action-link" in frontend_sources
 
 
+def test_model_switcher_only_lists_verified_usable_models():
+    source = _read("frontend/src/components/Chat/ModelSwitcher.tsx")
+
+    assert "if (!cfg.usable) return []" in source
+    assert "activeUsable && activeProvider" in source
+    assert "usableModels.length === 0" in source
+    assert 'title={usableModels.length ? "切换到已实测可用的模型" : "没有已实测可用的模型"}' in source
+    assert "cfg.models || []" in source
+
+
 def test_conversation_route_failure_learning_uses_task_run_not_legacy_assessment():
     source = _read("backend/api/routes/conversations.py")
 

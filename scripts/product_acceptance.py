@@ -179,6 +179,26 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="model_availability",
+        promise="only verified usable models are selectable on the workbench",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_llm_router_select.py::test_select_primary_rejects_unusable_provider",
+                    "backend/tests/test_llm_router_select.py::test_select_primary_accepts_verified_provider",
+                    "backend/tests/test_llm_router_status.py::test_auth_failure_marks_provider_unusable",
+                    "backend/tests/test_api_error_shapes.py::test_llm_status_hides_provider_debug_fields",
+                    "backend/tests/test_api_error_shapes.py::test_llm_health_check_hides_provider_debug_fields",
+                    "backend/tests/test_architecture_boundaries.py::test_model_switcher_only_lists_verified_usable_models",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="frontend_product_boundary",
         promise="the workbench renders TaskRun outcomes without internal tool-loop noise",
         commands=(
