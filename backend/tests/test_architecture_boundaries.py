@@ -117,6 +117,11 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
         "_trim_turn_tail",
         "_looks_like_action_handoff",
         "_split_by_sentence_end",
+        "_needs_conversation_retry",
+        "上一条回复把话又交回了用户",
+        "太短太轻",
+        "不用问题收尾",
+        "不要用追问收尾",
     ]
 
     for marker in forbidden:
