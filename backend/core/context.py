@@ -21,7 +21,6 @@ if False:  # TYPE_CHECKING
     from backend.memory.sqlite_backend import SQLiteBackend
     from backend.memory.tree import MemoryTree
     from backend.memory.vector_store import VectorStore
-    from backend.tools.mcp_client import MCPManager
     from backend.tools.registry import ToolRegistry
     from backend.utils.task_queue import RuntimeScheduler
 
@@ -51,7 +50,6 @@ class RuntimeContext:
     started_at: float
     logger: logging.Logger
     llm_router: ProviderRouter | None = None
-    mcp_manager: MCPManager | None = None
     memory_hooks: MemoryHooks | None = None
     session_manager: SessionManager | None = None
     context_compressor: ContextCompressor | None = None

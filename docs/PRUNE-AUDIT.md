@@ -247,6 +247,9 @@ in the product tree.
 - Removed the `send_message` tool stub. It only returned a queued preview for
   a deleted channel/cron surface and did not deliver, persist, or expose a real
   product result.
+- Removed the MCP wrapper from the product runtime. It was configurable and
+  attempted startup registration, but the discovered tools were not exposed
+  through the Commander execution loop as a verified product capability.
 
 ## Current Size
 
@@ -418,6 +421,8 @@ Delete or isolate code that only exists as:
   architecture documents or test fixtures, not product code.
 - Tool stubs that only return previews or queued placeholders without a
   product-visible delivery path, persistence path, or tests.
+- External connector wrappers that are configurable but not fully wired through
+  discovery, execution, user-visible progress, verification, and tests.
 
 ## Rule For Future Changes
 

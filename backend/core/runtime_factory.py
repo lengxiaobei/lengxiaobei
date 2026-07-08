@@ -21,7 +21,6 @@ from backend.memory.vector_store import VectorStore
 from backend.memory.curator import MemoryCurator
 from backend.tools.registry import ToolRegistry
 from backend.core.llm.router import get_router
-from backend.tools.mcp_client import get_mcp_manager, MCPManager
 from backend.memory.hooks import get_memory_hooks, MemoryHooks
 from backend.core.context_compression import ContextCompressor
 from backend.memory.fact_extractor import FactExtractor
@@ -36,13 +35,6 @@ _logger = get_logger(__name__)
 def _flag_on(name: str, default: str = "0") -> bool:
     """Truthy env-flag check used by the runtime factory.  Off by default."""
     return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _register_mcp_tools(mcp_manager: Any, tools: Any) -> None:
-    """Register discovered MCP tools into ToolRegistry with proper call wrappers."""
-    for tool_name, mcp_tool in mcp_manager.get_tools().items():
-        # Capture tool_name in closure default to avoid late-binding issue
-        tools.register(tool_name, lambda _name=tool_name, **kw: mcp_manager.call_tool(_name, kw))
 
 
 def build_runtime(
@@ -134,11 +126,9 @@ def build_runtime(
     )
     register_dispatcher_tools(commander, dispatcher, tools)
 
-    # ── MCP & Hooks ────────────────────────────────────────────────────
-    mcp_manager = get_mcp_manager()
+    # ── Memory Hooks ─────────────────────────────────────────────────
     memory_hooks = get_memory_hooks(memory_tree=memory_tree, vector_store=vector_store)
     session_manager = get_session_manager(sqlite=sqlite)
-    _register_mcp_tools(mcp_manager, tools)
 
     scheduler = RuntimeScheduler(logger)
     # Reap any agent_runs left stuck in "running" from a previous crash —
@@ -158,7 +148,6 @@ def build_runtime(
         lambda: sqlite.trace_reap_stale_runs(max_age_seconds=300),
     )
     scheduler.add_interval_job("memory-promotion", 30 * 60, lambda: _run_promotion(memory_hooks, settings))
-    scheduler.add_interval_job("mcp-health", 10 * 60, lambda: _check_mcp(mcp_manager))
     # The old SQLite/YAML skill executor has been removed. SKILL.md playbooks
     # are not auto-demoted; failed behavior should become a regression test or
     # a small repair task instead.
@@ -178,7 +167,6 @@ def build_runtime(
         commander=commander,
         scheduler=scheduler,
         llm_router=llm_router,
-        mcp_manager=mcp_manager,
         memory_hooks=memory_hooks,
         session_manager=session_manager,
         context_compressor=context_compressor,
@@ -307,13 +295,3 @@ async def _run_curator(curator: MemoryCurator) -> None:
         )
     except Exception as exc:
         _logger.warning("memory curator cycle failed: %s", exc, exc_info=True)
-
-
-async def _check_mcp(manager: MCPManager) -> None:
-    """Reconnect any disconnected MCP servers."""
-    try:
-        for name in manager._servers:
-            if not manager.is_connected(name):
-                await manager.connect_server(name)
-    except Exception as exc:
-        _logger.warning("MCP health check failed: %s", exc, exc_info=True)

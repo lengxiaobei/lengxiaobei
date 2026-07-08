@@ -50,16 +50,6 @@ def create_app(
     @app.on_event("startup")
     async def _start_scheduler() -> None:
         runtime.scheduler.start()
-        # Initialize MCP connections and register discovered tools
-        if runtime.mcp_manager:
-            try:
-                from backend.tools.mcp_client import init_mcp
-                from backend.core.runtime_factory import _register_mcp_tools
-                await init_mcp()
-                _register_mcp_tools(runtime.mcp_manager, runtime.tools)
-                runtime.logger.info("MCP tools registered: %d", len(runtime.mcp_manager.get_tools()))
-            except Exception as exc:
-                runtime.logger.warning("Failed to initialize MCP connections on startup: %s", exc, exc_info=True)
 
     @app.on_event("shutdown")
     async def _stop_scheduler() -> None:

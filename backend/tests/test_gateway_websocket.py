@@ -46,7 +46,6 @@ class _Runtime:
         self.data_dir = root / "data"
         self.started_at = time.time()
         self.scheduler = _Scheduler()
-        self.mcp_manager = None
         self.llm_router = None
         self.commander = _Commander()
         self.logger = logging.getLogger("test-gateway-websocket")

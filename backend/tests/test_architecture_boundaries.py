@@ -730,6 +730,17 @@ def test_send_message_stub_tool_is_not_registered_or_kept():
     assert "send_message" not in runtime_tools
 
 
+def test_mcp_wrapper_is_not_wired_into_product_runtime():
+    runtime_factory = _read("backend/core/runtime_factory.py")
+    gateway = _read("backend/gateway/server.py")
+    context = _read("backend/core/context.py")
+    config = _read("backend/config.py")
+
+    assert not (ROOT / "backend/tools/mcp_client.py").exists()
+    for source in (runtime_factory, gateway, context, config):
+        assert "mcp" not in source.lower()
+
+
 def test_task_contract_does_not_own_result_assessment():
     source = _read("backend/core/task_contract.py")
 
