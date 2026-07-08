@@ -35,6 +35,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert calls[0][0][1]["role"] == "user"
     assert "只回答上一句" in calls[0][0][1]["content"]
     assert "给当前判断或承担" in calls[0][0][1]["content"]
+    assert "收尾只落当前判断" in calls[0][0][1]["content"]
+    assert "要点明一个具体偏差" in calls[0][0][1]["content"]
     assert "不要反问、追问、让用户选择" in calls[0][0][1]["content"]
     assert "写下次/以后/往后" in calls[0][0][1]["content"]
     assert "回应方式" not in calls[0][0][0]["content"]
