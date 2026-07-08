@@ -36,6 +36,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "不问背景" in calls[0][0][0]["content"]
     assert "产品或架构判断" in calls[0][0][0]["content"]
     assert "不索取场景" in calls[0][0][0]["content"]
+    assert "让你写代码的邀约" in calls[0][0][0]["content"]
     assert "承担下一步判断" in calls[0][0][0]["content"]
     assert "对方指出哪一步错" in calls[0][0][0]["content"]
     assert "监督你" in calls[0][0][0]["content"]
@@ -79,6 +80,8 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "确认需求" in prompt
     assert "听懂的错位" in prompt
     assert "背景索取" in prompt
+    assert "产品/架构判断" in prompt
+    assert "任务邀约收尾" in prompt
     assert "评价本轮互动体验" in prompt
     assert "开放式陪聊收尾" in prompt
     assert "下一次回复的执行方式" in prompt
