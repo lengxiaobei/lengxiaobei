@@ -7,7 +7,11 @@ from typing import Any
 
 from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
 from backend.core.task_contract import TaskContract
-from backend.core.task_interpreter import infer_task_contract
+from backend.core.task_interpreter import (
+    infer_task_contract,
+    looks_like_planning_or_advice_only_request,
+    looks_like_thread_coordination_notice,
+)
 from backend.core.text_parsing import extract_labeled_line, split_labeled_values
 
 
@@ -17,9 +21,9 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
         return None
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
-    if _looks_like_thread_coordination_notice(raw):
+    if looks_like_thread_coordination_notice(raw):
         return None
-    if _is_plan_or_advice_only_request(raw, compact, lowered):
+    if looks_like_planning_or_advice_only_request(raw):
         return None
     mutation_hit = any(marker in compact or marker in lowered for marker in (
         "修改", "修复", "修一下", "改一下", "改成", "改为", "改造", "重构", "实现",
@@ -94,20 +98,6 @@ def _is_reply_surface_repair_request(compact: str, lowered: str) -> bool:
     ))
     return product_subject and reply_surface and mutation
 
-
-def _looks_like_thread_coordination_notice(text: str) -> bool:
-    raw = text or ""
-    coordination_surface = any(marker in raw for marker in (
-        "另一个会话", "那个会话", "并行会话", "同时在工作",
-        "会话名称", "线程名称", "codex_delegation",
-    ))
-    coordination_shape = any(marker in raw for marker in (
-        "名称是", "叫", "在做", "正在", "沟通", "不妨沟通",
-        "边界", "冲突", "避开", "负责",
-    ))
-    return coordination_surface and coordination_shape
-
-
 def extract_code_target_files(text: str) -> list[str]:
     candidates: list[str] = []
     pattern = re.compile(
@@ -128,38 +118,6 @@ def extract_code_target_files(text: str) -> list[str]:
         seen.add(item)
         unique.append(item)
     return unique
-
-
-def _is_plan_or_advice_only_request(raw: str, compact: str, lowered: str) -> bool:
-    explicit_no_code = any(marker in compact or marker in lowered for marker in (
-        "先别写代码", "先不要写代码", "暂时别写代码", "暂时不要写代码",
-        "先不写代码", "不要直接写代码", "别直接写代码",
-        "先定方案", "先定设计", "先设计方案", "确认方案后",
-        "do not write code yet", "don't write code yet",
-    ))
-    planning_surface = any(marker in compact or marker in lowered for marker in (
-        "方案", "建议", "执行建议", "设计方案", "整体设计", "完整设计",
-        "架构方案", "边界审计", "保留/删除/重构清单", "下一步怎么",
-        "下一步到底", "整体分析", "系统架构师", "怎么优化",
-        "如何优化", "有必要吗", "继续的必要", "plan", "proposal",
-        "advice", "design", "architecture plan", "how should",
-        "what should", "any suggestions",
-    ))
-    asks_for_implementation = any(marker in compact or marker in lowered for marker in (
-        "直接改", "开始改", "现在改", "执行清理", "执行改造", "动手改", "更改",
-        "提交", "生成到桌面", "保存到桌面", "写入文件", "保存成",
-        "implement now", "apply the change", "make the change",
-    ))
-    wants_file_artifact = (
-        not explicit_no_code
-        and any(marker in compact or marker in lowered for marker in (
-            "桌面", "保存", "生成", "写入", "导出",
-        ))
-    )
-    if asks_for_implementation or wants_file_artifact:
-        return False
-    return explicit_no_code or planning_surface
-
 
 def _dedupe(items: list[str]) -> list[str]:
     unique: list[str] = []

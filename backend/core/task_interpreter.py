@@ -504,7 +504,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is discussing product architecture, not requesting execution",
         )
 
-    if _looks_like_thread_coordination_notice(raw):
+    if looks_like_thread_coordination_notice(raw):
         return _contract(
             signals,
             kind="chat",
@@ -513,7 +513,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is giving thread coordination context, not requesting execution",
         )
 
-    if _looks_like_planning_or_advice_only(raw) and not signals.wants_project_check:
+    if looks_like_planning_or_advice_only_request(raw) and not signals.wants_project_check:
         return _contract(
             signals,
             kind="chat",
@@ -645,7 +645,7 @@ def _looks_like_product_architecture_opinion(text: str) -> bool:
     return product_surface and opinion_shape
 
 
-def _looks_like_thread_coordination_notice(text: str) -> bool:
+def looks_like_thread_coordination_notice(text: str) -> bool:
     raw = text or ""
     if _LOCAL_FILE_PATH_RE.search(raw):
         return False
@@ -684,7 +684,7 @@ def _looks_like_assistant_feedback(text: str) -> bool:
     return assistant_surface and feedback_shape
 
 
-def _looks_like_planning_or_advice_only(text: str) -> bool:
+def looks_like_planning_or_advice_only_request(text: str) -> bool:
     raw = text or ""
     explicit_no_code = _has_any_marker(raw, (
         "先别写代码", "先不要写代码", "暂时别写代码", "暂时不要写代码",

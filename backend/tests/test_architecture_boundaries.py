@@ -1286,10 +1286,20 @@ def test_static_intent_cleanup_signal_has_one_owner():
 
 def test_task_interpreter_has_thread_coordination_boundary():
     source = _read("backend/core/task_interpreter.py")
+    code_planning = _read("backend/core/code_task_planning.py")
 
-    assert "_looks_like_thread_coordination_notice" in source
+    assert "def looks_like_thread_coordination_notice" in source
     assert "会话名称" in source
     assert "误当成本地任务" in source
+    assert "looks_like_thread_coordination_notice(raw)" in code_planning
+    assert "def _looks_like_thread_coordination_notice" not in code_planning
+
+
+def test_code_task_planning_reuses_interpreter_planning_boundary():
+    source = _read("backend/core/code_task_planning.py")
+
+    assert "looks_like_planning_or_advice_only_request(raw)" in source
+    assert "def _is_plan_or_advice_only_request" not in source
 
 
 def test_task_interpreter_centralizes_task_contract_construction():
