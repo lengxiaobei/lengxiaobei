@@ -84,7 +84,7 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
   if (!run || run.kind !== "code_work") return null;
   const evidence = run.evidence || {};
 
-  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || message.text);
+  const status = normalizeTaskStatus(run.status || "unknown", "");
   const files = uniqueStrings([
     ...(evidence.files_changed ?? []),
     ...(evidence.artifacts ?? []),
@@ -102,9 +102,10 @@ export function buildTaskCodeChange(message: ChatMessage): TaskCodeChange | null
   if (!files.length && !checks.length && !failures.length) return null;
 
   const tone: TaskCodeChange["tone"] =
-    status === "completed" ? "ok"
+    taskPresentationTone(run)
+    || (status === "completed" ? "ok"
       : status === "completed_unverified" || status === "incomplete" ? "warn"
-      : "error";
+      : "error");
   return {
     tone,
     headline: taskPresentationHeadline(run, "代码任务结果已记录"),
@@ -167,7 +168,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const run = message.taskRun;
   if (!run || run.kind !== "research") return null;
 
-  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || message.text);
+  const status = normalizeTaskStatus(run.status || "unknown", "");
   if (!["completed", "completed_unverified"].includes(status)) return null;
 
   const evidence = run.evidence || {};
@@ -282,11 +283,12 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     || actionLabels.length;
   if (!didAnything) return null;
 
-  const status = normalizeTaskStatus(run.status || "unknown", run.user_result || message.text);
+  const status = normalizeTaskStatus(run.status || "unknown", "");
   const tone: TaskWork["tone"] =
-    status === "completed" || status === "answered" ? "ok"
+    taskPresentationTone(run)
+    || (status === "completed" || status === "answered" ? "ok"
       : status === "blocked" || status === "stalled" || status === "failed" ? "error"
-      : "warn";
+      : "warn");
 
   return {
     tone,
@@ -308,4 +310,9 @@ function taskPresentationHeadline(run: NonNullable<ChatMessage["taskRun"]>, fall
 
 function taskPresentationDetail(run: NonNullable<ChatMessage["taskRun"]>, fallback: string): string {
   return run.presentation?.detail || fallback;
+}
+
+function taskPresentationTone(run: NonNullable<ChatMessage["taskRun"]>): TaskCodeChange["tone"] | null {
+  const tone = run.presentation?.tone;
+  return tone === "ok" || tone === "warn" || tone === "error" ? tone : null;
 }
