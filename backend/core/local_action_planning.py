@@ -75,7 +75,7 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "多少行代码", "代码量", "代码行数", "line count", "loc",
     )
     if not any(marker in compact or marker in lowered for marker in check_markers):
-        if any(marker in compact or marker in lowered for marker in size_audit_markers):
+        if _looks_like_size_audit_request(compact, lowered, size_audit_markers):
             return {"mode": "size", "purpose": "size_audit"}
         if any(marker in compact or marker in lowered for marker in startup_check_markers):
             return {"mode": "startup", "purpose": "startup_check"}
@@ -130,6 +130,16 @@ def _looks_like_test_usefulness_check(compact: str, lowered: str) -> bool:
         "still useful", "still valid",
     ))
     return has_test_subject and asks_usefulness
+
+
+def _looks_like_size_audit_request(
+    compact: str,
+    lowered: str,
+    markers: tuple[str, ...],
+) -> bool:
+    if any(marker in compact for marker in ("让你", "结果你", "你越修越大")):
+        return False
+    return any(marker in compact or marker in lowered for marker in markers)
 
 
 def extract_git_status_request(text: str) -> dict[str, str] | None:

@@ -232,6 +232,17 @@ def test_project_size_question_routes_to_size_audit():
     assert plan.args == {"mode": "size", "purpose": "size_audit"}
 
 
+def test_work_style_complaint_about_bloat_stays_chat():
+    cmd = _make_commander()
+    text = "你越修越大了，结果你又把代码量堆上去了"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert plan.intent == "chat"
+
+
 def test_startup_check_quick_action_routes_to_startup_project_check():
     cmd = _make_commander()
     text = "帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对"

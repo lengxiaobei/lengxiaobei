@@ -47,7 +47,7 @@ class TaskAssessment:
 _VERIFY_COMMAND_HINT_RE = re.compile(
     r"\b(?:pytest|npm\s+run|make\s+check|make\s+test|compileall|check_python_syntax|"
     r"tsc|ruff|eslint|vitest|playwright|curl|test\s+-s|wc\s+-c|"
-    r"read_text|path\.stat)\b",
+    r"wc\s+-l|git\s+ls-files|read_text|path\.stat)\b",
     re.IGNORECASE,
 )
 

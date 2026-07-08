@@ -515,6 +515,8 @@ def test_project_size_question_runs_size_audit_not_plain_chat():
     assert "backend/core/commander.py" in result["text"]
     assert "不按泛泛经验猜" in result["text"]
     assert "如果你愿意说一下" not in result["text"]
+    assert result["task_run"]["status"] == "completed"
+    assert result["task_run"]["verification"]["status"] == "passed"
     assert result["task_run"]["kind"] == "local_work"
 
 
