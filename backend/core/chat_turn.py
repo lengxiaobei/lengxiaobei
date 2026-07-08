@@ -85,6 +85,13 @@ def _scenario_turn_guide(user_text: str) -> str:
             "直接承认错位，收在本轮响应边界；不要要求用户点名哪条、"
             "重发问题、补场景或继续验证，结尾不能把下一步交给用户，也不能写用户下一条该怎么输入。"
         )
+    if _looks_like_patch_debt_feedback(text):
+        return (
+            "【本句判断】这是对补丁式修复和项目膨胀的完整反馈，不是让用户选方案。"
+            "直接承认你把问题做成加法；只收在本轮处理边界：停止扩范围、回到源头和可验证事实。"
+            "没有工具结果时不承诺回退、收回、删除已改内容；不要写等用户确认、看 deadline、"
+            "要不要现在动、下一步要做什么、缺具体上下文，或让用户决定先止血还是重构。"
+        )
     if _looks_like_work_partner_expectation_feedback(text):
         return (
             "【本句判断】这是对工作搭子定位的完整反馈，不是让用户补任务。"
@@ -126,6 +133,20 @@ def _looks_like_work_partner_expectation_feedback(text: str) -> bool:
         "需要", "不是", "不要", "不需要", "只能力", "聊天能力", "回复不好",
     ))
     return has_partner_subject and has_expectation_or_rejection
+
+
+def _looks_like_patch_debt_feedback(text: str) -> bool:
+    compact = "".join((text or "").split())
+    if len(compact) > 120:
+        return False
+    has_debt_subject = any(marker in compact for marker in (
+        "项目膨胀", "越修越大", "打小补丁", "小补丁", "补丁", "还债",
+        "程序本身有问题", "找源头",
+    ))
+    has_feedback_shape = any(marker in compact for marker in (
+        "让你", "结果你", "有啥用", "不是", "别", "不要", "一直",
+    ))
+    return has_debt_subject and has_feedback_shape
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:

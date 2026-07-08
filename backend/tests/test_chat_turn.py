@@ -167,6 +167,31 @@ def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback(
     assert "不要写用户后续怎么派活或给活" in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_treats_patch_debt_feedback_as_complete():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这次我不再扩范围，先按源头和事实收住。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "这是对补丁式修复和项目膨胀的完整反馈" in calls[0][0]["content"]
+    assert "不是让用户选方案" in calls[0][0]["content"]
+    assert "停止扩范围、回到源头和可验证事实" in calls[0][0]["content"]
+    assert "不承诺回退、收回、删除已改内容" in calls[0][0]["content"]
+    assert "不要写等用户确认" in calls[0][0]["content"]
+    assert "下一步要做什么" in calls[0][0]["content"]
+    assert "缺具体上下文" in calls[0][0]["content"]
+    assert "让用户决定先止血还是重构" in calls[0][0]["content"]
+
+
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
     prompt = build_chat_turn_system_prompt("上一轮：用户在抱怨回复不可读")
 
