@@ -14,6 +14,9 @@ in the product tree.
 - Default runtime no longer wires the MicroTask runner, and there is no
   environment flag that can re-enable autonomous ticking. It is only constructed
   for explicit internal runtime mode, without scheduled tick jobs.
+- The product FastAPI gateway never passes `include_internal_apis` through to
+  runtime construction. Even when an internal flag is present, hidden MicroTask
+  runners are not wired behind the product API.
 - Product task assessment no longer treats `microtask_*` observations as
   user-visible tools, artifacts, or verification. Internal repair queues cannot
   make a user task look completed; only real product tools such as filesystem,

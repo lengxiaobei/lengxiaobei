@@ -576,6 +576,14 @@ def test_microtask_runner_cannot_be_enabled_by_environment_flag():
     assert "scheduler.add_interval_job" not in runner_section
 
 
+def test_gateway_internal_flag_does_not_wire_internal_runtime():
+    source = _read("backend/gateway/server.py")
+    build_call = source.split("runtime = build_runtime(", 1)[-1].split(")", 1)[0]
+
+    assert "enable_internal_runtime=False" in build_call
+    assert "enable_internal_runtime=internal_apis_enabled" not in source
+
+
 def test_product_task_assessment_does_not_special_case_microtasks():
     source = _read("backend/core/task_assessment.py")
 

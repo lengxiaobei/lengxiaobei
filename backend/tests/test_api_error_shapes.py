@@ -62,8 +62,9 @@ def test_internal_flag_does_not_expand_product_routes(tmp_path):
     )
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
-        assert app.state.runtime.task_runner is not None
+        assert app.state.runtime.task_runner is None
         api_index = c.get("/api").json()
+        assert api_index["internal_apis_enabled"] is True
         assert "/api/autonomy" not in api_index["routes"]
         assert "/api/autonomy/v2" not in api_index["routes"]
         assert c.get("/api/autonomy/status").status_code == 404
