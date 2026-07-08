@@ -40,14 +40,13 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "回应方式" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][0][1]["content"]
     assert "像同事现场接话" in calls[0][1]
-    assert "先接住" in calls[0][1]
     assert "情绪短句" in calls[0][1]
     assert "跑偏" in calls[0][1]
     assert "默认是当前协作反馈" in calls[0][1]
     assert "不泛化成某件事" in calls[0][1]
-    assert "先担偏差" in calls[0][1]
-    assert "源头落到理解、展开或证据" in calls[0][1]
-    assert "不转安慰" in calls[0][1]
+    assert "接住不是确认听见" in calls[0][1]
+    assert "按回复错位或没解决问题处理" in calls[0][1]
+    assert "说清偏差点和源头" in calls[0][1]
     assert "能力期待反馈就是任务" in calls[0][1]
     assert "给当前判断，点明本轮偏差" in calls[0][1]
     assert "上下文少也只判断当前话语" in calls[0][1]
@@ -134,16 +133,15 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "普通对话" in prompt
     assert "只回应当前一句" in prompt
     assert "像同事现场接话" in prompt
-    assert "先接住" in prompt
+    assert "接住不是确认听见" in prompt
+    assert "承认偏差" in prompt
     assert "再给判断" in prompt
-    assert "收在当前能确定处" in prompt
     assert "情绪短句" in prompt
     assert "跑偏" in prompt
     assert "默认是当前协作反馈" in prompt
     assert "不泛化成某件事" in prompt
-    assert "先担偏差" in prompt
-    assert "源头落到理解、展开或证据" in prompt
-    assert "不转安慰" in prompt
+    assert "按回复错位或没解决问题处理" in prompt
+    assert "说清偏差点和源头" in prompt
     assert "能力期待反馈就是任务" in prompt
     assert "给当前判断，点明本轮偏差" in prompt
     assert "上下文少也只判断当前话语" in prompt

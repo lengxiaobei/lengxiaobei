@@ -1630,6 +1630,26 @@ def test_reply_repair_routing_does_not_depend_on_user_complaint_phrases():
         assert marker not in sources
 
 
+def test_assistant_feedback_routing_is_shared_not_inline_phrase_filters():
+    interpreter = _read("backend/core/task_interpreter.py")
+    local_actions = _read("backend/core/local_action_planning.py")
+
+    assert "from backend.core.user_feedback import looks_like_assistant_work_feedback" in interpreter
+    assert "from backend.core.user_feedback import looks_like_assistant_work_feedback" in local_actions
+    assert "return looks_like_assistant_work_feedback(text)" in interpreter
+    assert "looks_like_assistant_work_feedback(lowered)" in local_actions
+
+    forbidden = [
+        "让你处理",
+        "结果你",
+        "你越修",
+        "越修越大",
+    ]
+    for marker in forbidden:
+        assert marker not in interpreter
+        assert marker not in local_actions
+
+
 def test_task_interpreter_has_thread_coordination_boundary():
     source = _read("backend/core/task_interpreter.py")
     code_planning = _read("backend/core/code_task_planning.py")

@@ -13,6 +13,7 @@ import re
 
 from backend.core.local_action_planning import extract_git_status_request, extract_project_check_request
 from backend.core.task_contract import TaskContract
+from backend.core.user_feedback import looks_like_assistant_work_feedback
 
 
 _ACTION_WORDS_CN = (
@@ -669,21 +670,7 @@ def looks_like_thread_coordination_notice(text: str) -> bool:
 
 
 def _looks_like_assistant_feedback(text: str) -> bool:
-    raw = text or ""
-    assistant_surface = _has_any_marker(raw, (
-        "你这回复", "你刚才回复", "你的回复", "你回复", "这回复", "这个回复",
-        "回复全都", "答非所问", "驴唇不对马嘴", "普通聊天", "聊天都",
-        "工作搭子", "工作达子", "你被设计", "你的设计", "你这个设计",
-        "让你处理", "结果你", "你越修",
-        "your reply", "your answer", "your design", "assistant", "agent",
-    ))
-    feedback_shape = _has_any_marker(raw, (
-        "不对", "正常吗", "离谱", "奇怪", "弱智", "不好", "无语", "烦", "问题",
-        "合理吗", "合不合理", "解决问题", "不像", "不是一个", "打补丁",
-        "小补丁", "找源头", "乱改", "项目膨胀", "越修越大", "证据", "原文", "收起来", "wrong",
-        "bad", "weird", "reasonable",
-    ))
-    return assistant_surface and feedback_shape
+    return looks_like_assistant_work_feedback(text)
 
 
 def looks_like_planning_or_advice_only_request(text: str) -> bool:

@@ -144,6 +144,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_bounded_execution_flow.py::test_product_review_quick_action_runs_checks_without_inventing_three_issues",
                     "backend/tests/test_bounded_execution_flow.py::test_model_status_question_runs_local_status_not_research",
                     "backend/tests/test_bounded_execution_flow.py::test_project_size_question_runs_size_audit_not_plain_chat",
+                    "backend/tests/test_task_planner.py::test_direct_size_audit_request_with_you_is_not_misread_as_feedback",
                     "backend/tests/test_bounded_execution_flow.py::test_startup_check_quick_action_runs_startup_gate",
                     "backend/tests/test_bounded_execution_flow.py::test_core_path_quick_action_runs_full_project_check",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_surfaces_failed_test_command_as_evidence",

@@ -250,6 +250,19 @@ def test_project_size_question_routes_to_size_audit():
     assert plan.args == {"mode": "size", "purpose": "size_audit"}
 
 
+def test_direct_size_audit_request_with_you_is_not_misread_as_feedback():
+    cmd = _make_commander()
+    text = "你帮我查一下项目膨胀原因和代码量"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert plan.intent == "project_check"
+    assert plan.args == {"mode": "size", "purpose": "size_audit"}
+
+
 def test_work_style_complaint_about_bloat_stays_chat():
     cmd = _make_commander()
     text = "你越修越大了，结果你又把代码量堆上去了"

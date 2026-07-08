@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from backend.core.user_feedback import looks_like_assistant_work_feedback
+
 
 def extract_fast_research_query(text: str) -> str:
     raw = (text or "").strip()
@@ -70,13 +72,14 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
     )
     size_audit_markers = (
         "项目为什么会这么大", "项目为什么这么大", "项目这么大",
-        "项目膨胀", "代码膨胀", "后端4w", "后端 4w", "后端四万",
+        "项目膨胀", "代码膨胀", "后端为什么这么大", "后端为什么会这么大",
+        "后端这么大", "后端4w", "后端 4w", "后端四万",
         "后端4万", "后端 4 万", "后端四w", "5w多代码", "5万多代码",
         "多少行代码", "代码量", "代码行数", "line count", "loc",
     )
+    if _looks_like_size_audit_request(compact, lowered, size_audit_markers):
+        return {"mode": "size", "purpose": "size_audit"}
     if not any(marker in compact or marker in lowered for marker in check_markers):
-        if _looks_like_size_audit_request(compact, lowered, size_audit_markers):
-            return {"mode": "size", "purpose": "size_audit"}
         if any(marker in compact or marker in lowered for marker in startup_check_markers):
             return {"mode": "startup", "purpose": "startup_check"}
         if any(marker in compact or marker in lowered for marker in core_path_markers):
@@ -137,7 +140,7 @@ def _looks_like_size_audit_request(
     lowered: str,
     markers: tuple[str, ...],
 ) -> bool:
-    if any(marker in compact for marker in ("让你", "结果你", "你越修越大")):
+    if looks_like_assistant_work_feedback(lowered):
         return False
     return any(marker in compact or marker in lowered for marker in markers)
 

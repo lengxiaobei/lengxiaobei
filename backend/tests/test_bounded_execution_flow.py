@@ -578,6 +578,29 @@ def test_project_size_question_runs_size_audit_not_plain_chat():
     assert result["task_run"]["kind"] == "local_work"
 
 
+def test_backend_size_question_runs_size_audit_before_backend_check():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-backend-size-audit"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "帮我看看后端为什么这么大",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"] == {"mode": "size", "purpose": "size_audit"}
+    assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
+    assert "TOTAL_TRACKED_CODE_LINES" in dispatcher.calls[0][1]["command"]
+    assert "后端 Python 约 41,200 行" in result["text"]
+    assert "后端测试" not in result["text"]
+
+
 def test_startup_check_quick_action_runs_startup_gate():
     dispatcher = _ProjectCheckDispatcher()
     cmd = Commander(
