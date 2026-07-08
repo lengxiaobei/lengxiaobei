@@ -26,6 +26,9 @@ in the product tree.
   hidden MicroTask discovery. FailureEvent remains durable evidence; repair
   task generation must be rebuilt as an explicit product-visible loop, not by
   reviving a hidden queue.
+- FailureEvent now lives under `backend/core/failure_event.py`; the misleading
+  `backend/autonomy/` package and startup logging have been removed from the
+  product tree.
 - FailureEvent stalled classification now uses `execution_stalled` and verifies
   the product execution/assessment boundary. It no longer points at the
   detached autonomy runner or nonexistent autonomy loop.

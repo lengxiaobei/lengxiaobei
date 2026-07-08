@@ -171,8 +171,6 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    logger.info("autonomy v2 runner: not wired into core runtime")
-
     return runtime
 
 

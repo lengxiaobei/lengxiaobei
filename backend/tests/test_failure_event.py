@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.autonomy.failure_event import (
+from backend.core.failure_event import (
     FailureEventJournal,
     classify_failure_event,
     classify_failure_source,

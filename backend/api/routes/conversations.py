@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 
 from backend.api.routes import runtime
 from backend.api.schemas import ConversationInput, FailureFeedbackInput
-from backend.autonomy.failure_event import FailureEventJournal
+from backend.core.failure_event import FailureEventJournal
 from backend.core.stream_events import set_event_sink, reset_event_sink
 from backend.core.turn_result import EMPTY_ASSISTANT_REPLY, public_turn_result
 

@@ -431,7 +431,7 @@ def test_conversation_failure_events_do_not_trigger_hidden_microtask_discovery()
 
 
 def test_failure_event_stalled_class_does_not_point_at_autonomy_runner():
-    source = _read("backend/autonomy/failure_event.py")
+    source = _read("backend/core/failure_event.py")
 
     assert "autonomy_stalled" not in source
     assert "backend/autonomy/loop.py" not in source
@@ -599,8 +599,12 @@ def test_microtask_runner_is_not_wired_into_runtime_factory():
 
 
 def test_microtask_autonomy_system_is_removed_from_product_tree():
+    assert not (ROOT / "backend/autonomy").exists()
+
     removed = [
+        "backend/autonomy/__init__.py",
         "backend/autonomy/aci.py",
+        "backend/autonomy/failure_event.py",
         "backend/autonomy/llm_patch.py",
         "backend/autonomy/microtask.py",
         "backend/autonomy/task_runner.py",
@@ -619,7 +623,7 @@ def test_microtask_autonomy_system_is_removed_from_product_tree():
         assert not (ROOT / relative).exists()
 
     sqlite_backend = _read("backend/memory/sqlite_backend.py")
-    failure_event = _read("backend/autonomy/failure_event.py")
+    failure_event = _read("backend/core/failure_event.py")
 
     assert "SQLiteMicroTaskStore" not in sqlite_backend
     assert "FailureTaskOutcome" not in failure_event

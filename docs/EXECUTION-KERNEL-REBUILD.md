@@ -335,7 +335,7 @@ that failures have one obvious owner.
 | `backend/core/local_artifacts.py` | desktop artifact creator | templates and follow-up actions split out; still owns file IO and preview checks | refactor | keep creation evidence and verification explicit |
 | `backend/core/local_artifact_actions.py` | existing artifact actions | new follow-up action boundary | keep guarded | no template generation or artifact creation |
 | `backend/core/local_artifact_templates.py` | built-in artifact templates | intentionally template-only | keep guarded | no tool execution or filesystem writes |
-| `backend/autonomy/*` | failure evidence only | old repair runner was not product-ready and has been deleted | keep narrow | no hidden runner, route, or scheduled tick |
+| `backend/core/failure_event.py` | failure evidence | old repair runner was not product-ready and `backend/autonomy/` has been deleted | keep narrow | no hidden runner, route, or scheduled tick |
 | `backend/skills/*` | current `SKILL.md` playbooks | useful but must not become second planner | keep guarded | tool registration stays explicit and test-covered |
 | `backend/storage/*` | storage boundaries | moving in the right direction | keep/refactor | storage slices own tables, `SQLiteBackend` stays facade |
 | `frontend/src/pages/ChatPage.tsx` | main product UI | still too large | refactor | render `TaskRun`, not internal contracts |
