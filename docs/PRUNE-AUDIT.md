@@ -117,6 +117,9 @@ in the product tree.
   needed by the UI: active provider/model, usable flag, health flag, and model
   list. Provider base URLs, credential state, fail counts, raw last errors, and
   fallback internals stay out of the normal frontend contract.
+- Projected `/api/llm/health-check` probe output to the same product-safe
+  availability shape. The chat page can still refresh usable model state, but
+  provider auth/API errors remain internal diagnostics instead of frontend data.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

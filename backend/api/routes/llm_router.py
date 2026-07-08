@@ -30,6 +30,23 @@ def public_router_status(status: dict) -> dict:
     }
 
 
+def public_health_check_results(results: dict) -> dict:
+    """Project model probe results to product-safe availability fields."""
+
+    public_results = {}
+    if not isinstance(results, dict):
+        return public_results
+    for name, result in results.items():
+        if not isinstance(result, dict):
+            continue
+        public_results[name] = {
+            "healthy": bool(result.get("healthy")),
+            "usable": bool(result.get("usable")),
+            "status": "ok" if result.get("status") == "ok" else "unavailable",
+        }
+    return public_results
+
+
 @router.get("/status")
 async def router_status(rt=Depends(runtime)) -> dict:
     """Get LLM router status including all providers and their health."""
@@ -53,7 +70,7 @@ async def health_check(provider: str | None = None, rt=Depends(runtime)) -> dict
     if not rt.llm_router:
         return {"error": "LLM router not available"}
     results = await rt.llm_router.health_check(provider)
-    return {"results": results}
+    return {"results": public_health_check_results(results)}
 
 
 class LLMTestRequest(BaseModel):

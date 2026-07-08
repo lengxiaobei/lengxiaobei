@@ -366,6 +366,14 @@ def test_frontend_system_status_type_excludes_model_debug_fields():
     assert "last_error" not in chat_source
 
 
+def test_llm_health_check_route_projects_probe_errors():
+    source = _read("backend/api/routes/llm_router.py")
+
+    assert "public_health_check_results" in source
+    assert 'return {"results": results}' not in source
+    assert 'return {"results": public_health_check_results(results)}' in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

@@ -4,10 +4,12 @@ either 2xx with structured body, 4xx with detail, or 404; never 5xx."""
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.api.routes import runtime
 from backend.gateway.server import create_app
 
 
@@ -115,6 +117,37 @@ def test_llm_status_hides_provider_debug_fields(client):
         assert "last_error" not in provider
         assert "last_error_reason" not in provider
         assert "priority" not in provider
+
+
+def test_llm_health_check_hides_provider_debug_fields(client):
+    class FakeRouter:
+        async def health_check(self, provider=None):
+            return {
+                "minimax": {
+                    "healthy": False,
+                    "usable": False,
+                    "status": "failed",
+                    "reason": "auth",
+                    "error": "401 Invalid API Key",
+                }
+            }
+
+    client.app.dependency_overrides[runtime] = lambda: SimpleNamespace(llm_router=FakeRouter())
+    try:
+        response = client.post("/api/llm/health-check")
+    finally:
+        client.app.dependency_overrides.pop(runtime, None)
+
+    assert response.status_code == 200
+    body = response.json()
+    provider = body["results"]["minimax"]
+    assert provider == {"healthy": False, "usable": False, "status": "unavailable"}
+    raw = response.text
+    assert "Invalid API Key" not in raw
+    assert "401" not in raw
+    assert "auth" not in raw
+    assert "reason" not in provider
+    assert "error" not in provider
 
 
 def test_chat_empty_message_returns_422(client):
