@@ -34,6 +34,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert calls[0][0][0]["content"].startswith("随便聊聊")
     assert "回应方式" in calls[0][0][0]["content"]
     assert "不问背景" in calls[0][0][0]["content"]
+    assert "产品或架构判断" in calls[0][0][0]["content"]
+    assert "不索取场景" in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
