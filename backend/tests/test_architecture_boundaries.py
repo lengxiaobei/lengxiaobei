@@ -487,6 +487,15 @@ def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
     assert "task-action-link" in frontend_sources
 
 
+def test_chat_failure_feedback_is_not_rendered_on_every_history_message():
+    source = _read("frontend/src/components/Chat/MessageList.tsx")
+
+    assert "const showFailureFeedback = canRegenerate || feedbackState !== null;" in source
+    feedback_block = source.split("{showFailureFeedback &&", 1)[1]
+    assert 'aria-label="标记没动手"' in feedback_block
+    assert 'aria-label="标记答非所问"' in feedback_block
+
+
 def test_model_switcher_only_lists_verified_usable_models():
     source = _read("frontend/src/components/Chat/ModelSwitcher.tsx")
 

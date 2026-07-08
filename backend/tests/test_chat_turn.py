@@ -38,6 +38,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "当前怎么处理" in calls[0][0][0]["content"]
     assert "不要写成标准清单或自我校准报告" in calls[0][0][0]["content"]
     assert "本轮自洽闭环" not in calls[0][0][0]["content"]
+    assert "只处理本轮" in calls[0][0][0]["content"]
+    assert "不描述用户未来输入或后续轮次" in calls[0][0][0]["content"]
     assert "最终句只写你自己的当前处理" in calls[0][0][0]["content"]
     assert "并行会话只确认边界" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
@@ -126,7 +128,8 @@ def test_compose_chat_turn_adds_reply_quality_feedback_boundary():
     assert "收在本轮响应边界" in calls[0][0]["content"]
     assert "不要要求用户点名哪条" in calls[0][0]["content"]
     assert "重发问题、补场景或继续验证" in calls[0][0]["content"]
-    assert "不能写用户下一条该怎么输入" in calls[0][0]["content"]
+    assert "不能描述用户未来输入" in calls[0][0]["content"]
+    assert "收到后续内容时会怎么处理" in calls[0][0]["content"]
 
 
 def test_compose_chat_turn_treats_colloquial_mismatched_reply_feedback_as_complete():
@@ -172,7 +175,7 @@ def test_compose_chat_turn_treats_evidence_packaging_feedback_as_complete():
         assert "不是让你解释证据流程" in calls[0][0]["content"]
         assert "普通聊天不用证据框架" in calls[0][0]["content"]
         assert "不要说下次、以后、我会记住、你会看到" in calls[0][0]["content"]
-        assert "不要列证据价值或让用户点开核对" in calls[0][0]["content"]
+        assert "不要列证据价值、补例外条件或让用户点开核对" in calls[0][0]["content"]
 
 
 def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback():
@@ -288,6 +291,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "自洽闭环" not in prompt
     assert "不写等待、邀约、继续输入" in prompt
     assert "用户放宽规则、下一步许可、验收或监督" in prompt
+    assert "不描述用户未来输入或后续轮次" in prompt
     assert "答完即停" in prompt
 
 

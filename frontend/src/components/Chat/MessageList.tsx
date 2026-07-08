@@ -144,6 +144,7 @@ function MessageBubble({
   const compactReply = message.role === "assistant" && !plainAnswerRun
     ? buildCompactTaskReply(message, { delivery, codeChange, research, taskWork })
     : null;
+  const showFailureFeedback = canRegenerate || feedbackState !== null;
   const hideTextBehindDeliveryCard = message.role === "assistant" && Boolean(delivery);
   const showOutcomePanel =
     message.role === "assistant"
@@ -242,28 +243,32 @@ function MessageBubble({
                 <RotateCw size={13} />
               </button>
             )}
-            <button
-              className={`copy-btn ${feedbackState?.source === "didnt_act" ? `feedback-${feedbackState.status}` : ""}`}
-              onClick={() => {
-                void reportFailure("didnt_act");
-              }}
-              disabled={feedbackState?.status === "sending"}
-              title={feedbackState?.source === "didnt_act" && feedbackState.status === "sent" ? "已记录" : "标记没动手"}
-              aria-label="标记没动手"
-            >
-              <X size={13} />
-            </button>
-            <button
-              className={`copy-btn ${feedbackState?.source === "bad_answer" ? `feedback-${feedbackState.status}` : ""}`}
-              onClick={() => {
-                void reportFailure("bad_answer");
-              }}
-              disabled={feedbackState?.status === "sending"}
-              title={feedbackState?.source === "bad_answer" && feedbackState.status === "sent" ? "已记录" : "标记答非所问"}
-              aria-label="标记答非所问"
-            >
-              <AlertTriangle size={13} />
-            </button>
+            {showFailureFeedback && (
+              <>
+                <button
+                  className={`copy-btn ${feedbackState?.source === "didnt_act" ? `feedback-${feedbackState.status}` : ""}`}
+                  onClick={() => {
+                    void reportFailure("didnt_act");
+                  }}
+                  disabled={feedbackState?.status === "sending"}
+                  title={feedbackState?.source === "didnt_act" && feedbackState.status === "sent" ? "已记录" : "标记没动手"}
+                  aria-label="标记没动手"
+                >
+                  <X size={13} />
+                </button>
+                <button
+                  className={`copy-btn ${feedbackState?.source === "bad_answer" ? `feedback-${feedbackState.status}` : ""}`}
+                  onClick={() => {
+                    void reportFailure("bad_answer");
+                  }}
+                  disabled={feedbackState?.status === "sending"}
+                  title={feedbackState?.source === "bad_answer" && feedbackState.status === "sent" ? "已记录" : "标记答非所问"}
+                  aria-label="标记答非所问"
+                >
+                  <AlertTriangle size={13} />
+                </button>
+              </>
+            )}
           </>
         )}
         {canEdit && message.role === "user" && !editing && (
