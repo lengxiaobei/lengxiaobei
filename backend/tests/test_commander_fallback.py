@@ -259,7 +259,7 @@ def test_local_file_read_executes_and_closes_loop():
     dispatcher = _ReadDispatcher(content="# Commander\n\nroute details")
     commander = Commander(dispatcher=dispatcher, memory=_Memory(), logger=None)
 
-    result = asyncio.run(commander.handle_message("看下 backend/core/commander.py"))
+    result = asyncio.run(commander.handle_message("看下 backend/core/commander.py", include_debug=True))
 
     assert result["plan"]["intent"] == "local_file_read"
     assert result["iterations"] == 0
@@ -283,7 +283,7 @@ class Commander:
     commander = Commander(dispatcher=dispatcher, memory=_Memory(), logger=None)
 
     result = asyncio.run(
-        commander.handle_message("看下 backend/core/commander.py，告诉我它主要负责什么")
+        commander.handle_message("看下 backend/core/commander.py，告诉我它主要负责什么", include_debug=True)
     )
 
     assert result["plan"]["intent"] == "local_file_read"
@@ -300,7 +300,7 @@ def test_local_file_read_failure_is_blocked_not_fake_success():
     dispatcher = _ReadDispatcher(ok=False)
     commander = Commander(dispatcher=dispatcher, memory=_Memory(), logger=None)
 
-    result = asyncio.run(commander.handle_message("看下 backend/core/missing.py"))
+    result = asyncio.run(commander.handle_message("看下 backend/core/missing.py", include_debug=True))
 
     assert result["plan"]["intent"] == "local_file_read"
     assert result["iterations"] == 0

@@ -451,10 +451,15 @@ def test_cli_debug_plan_counts_task_run_actions_not_raw_tool_calls():
 def test_product_adapters_request_non_debug_commander_results():
     cli_source = _read("backend/cli.py")
     route_source = _read("backend/api/routes/conversations.py")
+    gateway_source = _read("backend/gateway/server.py")
+    commander_source = _read("backend/core/commander.py")
+    handle_message_signature = commander_source.split("async def handle_message(", 1)[1].split(") -> dict", 1)[0]
 
+    assert "include_debug: bool = False" in handle_message_signature
     assert "include_debug=include_debug" in cli_source
     assert "include_debug=args.show_plan" in cli_source
     assert route_source.count("include_debug=False") == 2
+    assert "channel=\"websocket\",\n                    include_debug=False" in gateway_source
 
 
 def test_public_turn_result_does_not_infer_inline_answers_from_plan():

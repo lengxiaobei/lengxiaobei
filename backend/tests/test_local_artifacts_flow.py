@@ -124,7 +124,7 @@ def test_verify_explicit_artifact_runs_file_check_not_project_check():
 - 必须实际运行检查命令或文件存在性检查。
 - 只汇报检查结果，不要写长报告。"""
 
-    result = asyncio.run(cmd.handle_message(prompt))
+    result = asyncio.run(cmd.handle_message(prompt, include_debug=True))
 
     assert result["plan"]["intent"] == "verify_previous_task"
     assert result["plan"]["args"]["artifact_check"] is True
@@ -170,7 +170,7 @@ def test_local_html_artifact_writes_verifies_and_closes_loop():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面"))
+    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面", include_debug=True))
 
     assert result["plan"]["intent"] == "local_html_artifact"
     assert result["iterations"] == 0
@@ -220,7 +220,7 @@ def test_local_html_artifact_generates_todo_app_not_generic_shell():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我做一个待办清单，保存到桌面"))
+    result = asyncio.run(cmd.handle_message("帮我做一个待办清单，保存到桌面", include_debug=True))
 
     assert result["plan"]["intent"] == "local_html_artifact"
     assert result["plan"]["args"]["kind"] == "todo"
@@ -243,7 +243,7 @@ def test_local_html_artifact_generates_calculator_app_not_generic_shell():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我做一个计算器，保存到桌面"))
+    result = asyncio.run(cmd.handle_message("帮我做一个计算器，保存到桌面", include_debug=True))
 
     assert result["plan"]["intent"] == "local_html_artifact"
     assert result["plan"]["args"]["kind"] == "calculator"
@@ -265,7 +265,7 @@ def test_local_markdown_artifact_writes_verifies_and_closes_loop():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我写一份冷小北优化计划文档，保存到桌面"))
+    result = asyncio.run(cmd.handle_message("帮我写一份冷小北优化计划文档，保存到桌面", include_debug=True))
 
     assert result["plan"]["intent"] == "local_markdown_artifact"
     assert result["iterations"] == 0
@@ -306,7 +306,7 @@ def test_local_html_artifact_opens_when_user_asks_to_play():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("给我做一个贪吃蛇小游戏，做好之后打开，我要玩"))
+    result = asyncio.run(cmd.handle_message("给我做一个贪吃蛇小游戏，做好之后打开，我要玩", include_debug=True))
 
     assert result["plan"]["intent"] == "local_html_artifact"
     assert result["plan"]["args"]["open_after_create"] is True
@@ -331,7 +331,7 @@ def test_local_html_artifact_installs_desktop_launcher_when_requested():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("给我做一个贪吃蛇小游戏，做好之后帮我装桌面，我要玩"))
+    result = asyncio.run(cmd.handle_message("给我做一个贪吃蛇小游戏，做好之后帮我装桌面，我要玩", include_debug=True))
 
     assert result["plan"]["intent"] == "local_html_artifact"
     assert result["plan"]["args"]["open_after_create"] is True
@@ -475,7 +475,7 @@ def test_recent_artifact_install_writes_launcher_and_chmods():
         '"open_after_create":true}'
     )
 
-    result = asyncio.run(cmd.handle_message("把刚才那个装到桌面", session_context=context))
+    result = asyncio.run(cmd.handle_message("把刚才那个装到桌面", session_context=context, include_debug=True))
 
     assert result["plan"]["intent"] == "install_recent_artifact"
     assert result["task_assessment"]["status"] == "completed"
@@ -522,7 +522,7 @@ def test_recent_artifact_open_runs_shell_open():
         '"open_after_create":true}'
     )
 
-    result = asyncio.run(cmd.handle_message("打开刚才那个", session_context=context))
+    result = asyncio.run(cmd.handle_message("打开刚才那个", session_context=context, include_debug=True))
 
     assert result["plan"]["intent"] == "open_recent_artifact"
     assert result["task_assessment"]["status"] == "completed"
@@ -552,7 +552,7 @@ def test_recent_markdown_artifact_opens_from_context():
         '"open_after_create":false}'
     )
 
-    result = asyncio.run(cmd.handle_message("打开刚才那份文档", session_context=context))
+    result = asyncio.run(cmd.handle_message("打开刚才那份文档", session_context=context, include_debug=True))
 
     assert result["plan"]["intent"] == "open_recent_artifact"
     assert result["plan"]["args"]["target_path"] == "/tmp/lxb/docs/冷小北优化计划文档.md"
@@ -616,7 +616,7 @@ def test_recent_artifact_remove_deletes_targets():
         '"open_after_create":true}'
     )
 
-    result = asyncio.run(cmd.handle_message("删掉刚才那个工具", session_context=context))
+    result = asyncio.run(cmd.handle_message("删掉刚才那个工具", session_context=context, include_debug=True))
 
     assert result["plan"]["intent"] == "remove_recent_artifact"
     assert result["task_assessment"]["status"] == "completed"
@@ -681,7 +681,7 @@ def test_recent_html_artifact_revision_writes_visible_update_and_reopens():
     )
 
     result = asyncio.run(
-        cmd.handle_message("把刚才那个改快点，换成蓝色，再加难度选择", session_context=context)
+        cmd.handle_message("把刚才那个改快点，换成蓝色，再加难度选择", session_context=context, include_debug=True)
     )
 
     assert result["plan"]["intent"] == "local_html_artifact"
@@ -717,7 +717,7 @@ def test_natural_feedback_slows_and_polishes_recent_snake_artifact():
     )
 
     result = asyncio.run(
-        cmd.handle_message("蛇太快了，还有点丑，弄好看点", session_context=context)
+        cmd.handle_message("蛇太快了，还有点丑，弄好看点", session_context=context, include_debug=True)
     )
 
     assert result["plan"]["intent"] == "local_html_artifact"
@@ -739,7 +739,7 @@ def test_local_html_artifact_degrades_when_browser_screenshot_fails():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面"))
+    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面", include_debug=True))
 
     assert result["task_assessment"]["status"] == "completed"
     assert [name for name, _args in dispatcher.calls] == [

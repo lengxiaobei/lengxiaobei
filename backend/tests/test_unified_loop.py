@@ -161,7 +161,7 @@ def test_handle_message_returns_reflection_key():
         return "在。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("你好"))
+    result = asyncio.run(cmd.handle_message("你好", include_debug=True))
     assert "reflection" in result
 
 
@@ -172,7 +172,7 @@ def test_handle_message_greeting_enters_llm_loop():
         return "在，我听着。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("你好"))
+    result = asyncio.run(cmd.handle_message("你好", include_debug=True))
     assert result["plan"]["intent"] == "chat"
     assert result["iterations"] >= 1
     assert "我听着" in result["text"]
@@ -183,7 +183,7 @@ def test_handle_message_ping_enters_llm_loop():
         return "pong"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("ping"))
+    result = asyncio.run(cmd.handle_message("ping", include_debug=True))
     assert result["plan"]["intent"] == "chat"
     assert result["iterations"] >= 1
     assert result["text"] == "pong"
@@ -194,7 +194,7 @@ def test_handle_message_empty_llm_reply_is_actionable():
         return ""
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("你好"))
+    result = asyncio.run(cmd.handle_message("你好", include_debug=True))
 
     assert result["plan"]["intent"] == "chat"
     assert result["text"] == EMPTY_ASSISTANT_REPLY
@@ -213,7 +213,7 @@ def test_handle_message_chat_uses_direct_text_turn():
         return "好的，我来聊聊技术。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("随便聊点技术"))
+    result = asyncio.run(cmd.handle_message("随便聊点技术", include_debug=True))
     assert result["plan"]["intent"] == "chat"
     assert result["iterations"] == 1
     assert "工具调用格式" not in seen["systems"][0]
@@ -229,7 +229,7 @@ def test_handle_message_greeting_does_not_surface_task_metadata():
         return "在。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("你好"))
+    result = asyncio.run(cmd.handle_message("你好", include_debug=True))
 
     assert result["plan"]["intent"] == "chat"
     assert result["task_contract"] is None
@@ -258,7 +258,7 @@ def test_handle_message_reply_quality_feedback_stays_plain():
         return "你说得对，这个回复是答偏了。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("回复全都驴唇不对马嘴"))
+    result = asyncio.run(cmd.handle_message("回复全都驴唇不对马嘴", include_debug=True))
 
     assert result["plan"]["intent"] == "chat"
     assert "答偏" in result["text"]
@@ -280,7 +280,7 @@ def test_plain_reply_quality_feedback_blocks_tool_calls_even_if_model_tries():
         return "刚才的问题是：我把你对回复质量的反馈误当成了外部查询。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("看看你这回复哪里不对"))
+    result = asyncio.run(cmd.handle_message("看看你这回复哪里不对", include_debug=True))
 
     assert calls["count"] == 2
     assert result["plan"]["intent"] == "chat"
@@ -297,7 +297,7 @@ def test_handle_message_memory_search_enters_llm_loop():
         return "搜索结果：找到了相关记忆。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("搜索记忆：联网能力"))
+    result = asyncio.run(cmd.handle_message("搜索记忆：联网能力", include_debug=True))
     assert result["plan"]["intent"] == "general_task"
     assert result["iterations"] >= 1
 
@@ -321,7 +321,7 @@ def test_handle_message_code_modification_routes_to_code_engineer():
             }
 
     cmd = _make_commander(dispatcher=_CodeDispatcher(), llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("帮我修一下 backend/core/commander.py 的导入"))
+    result = asyncio.run(cmd.handle_message("帮我修一下 backend/core/commander.py 的导入", include_debug=True))
 
     assert result["plan"]["intent"] == "code_engineer_task"
     assert result["iterations"] == 0
@@ -334,7 +334,7 @@ def test_handle_message_reflect_is_not_a_special_internal_tool_route():
         return "反思完成。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("反思最近一次失败"))
+    result = asyncio.run(cmd.handle_message("反思最近一次失败", include_debug=True))
     assert result["plan"]["intent"] == "general_task"
     assert result["iterations"] >= 1
 
@@ -345,22 +345,22 @@ def test_handle_message_skill_list_is_not_a_special_internal_tool_route():
         return "当前有以下技能可用。"
 
     cmd = _make_commander(llm_completer=_mock_llm)
-    result = asyncio.run(cmd.handle_message("看看现在有什么技能"))
+    result = asyncio.run(cmd.handle_message("看看现在有什么技能", include_debug=True))
     assert result["plan"]["intent"] == "general_task"
     assert result["iterations"] >= 1
 
 
 def test_handle_message_returns_all_expected_keys():
     cmd = _make_commander()
-    result = asyncio.run(cmd.handle_message("你好"))
+    result = asyncio.run(cmd.handle_message("你好", include_debug=True))
     expected_keys = {"text", "plan", "observation", "recall", "tool_calls",
                      "iterations", "elapsed_ms", "run_id", "reflection"}
     assert expected_keys.issubset(set(result.keys()))
 
 
-def test_handle_message_non_debug_result_hides_run_id():
+def test_handle_message_default_result_hides_debug_fields():
     cmd = _make_commander()
-    result = asyncio.run(cmd.handle_message("你好", include_debug=False))
+    result = asyncio.run(cmd.handle_message("你好"))
 
     assert "run_id" not in result
     assert "plan" not in result

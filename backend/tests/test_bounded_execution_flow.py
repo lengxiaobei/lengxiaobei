@@ -178,7 +178,7 @@ def test_verify_previous_code_task_runs_project_check_and_compacts_reply():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message(_verify_prompt()))
+    result = asyncio.run(cmd.handle_message(_verify_prompt(), include_debug=True))
 
     assert result["plan"]["intent"] == "verify_previous_task"
     assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
@@ -203,7 +203,7 @@ def test_direct_shell_command_runs_tool_and_closes_loop():
         config=AgentConfig(max_tool_rounds=4),
     )
 
-    result = asyncio.run(cmd.handle_message("运行 python3 --version"))
+    result = asyncio.run(cmd.handle_message("运行 python3 --version", include_debug=True))
 
     assert result["plan"]["intent"] == "direct_shell"
     assert result["tool_calls"][0]["name"] == "shell_readonly"
@@ -277,7 +277,7 @@ def test_git_status_runs_readonly_and_hides_task_bookkeeping():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("代码是否需要提交一次"))
+    result = asyncio.run(cmd.handle_message("代码是否需要提交一次", include_debug=True))
 
     assert result["plan"]["intent"] == "git_status"
     assert result["iterations"] == 0
@@ -321,7 +321,7 @@ def test_explicit_browser_search_runs_tool_and_closes_loop():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
+    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频", include_debug=True))
 
     assert result["plan"]["intent"] == "browser_action"
     assert result["iterations"] == 0
@@ -349,7 +349,7 @@ def test_direct_task_emits_user_visible_progress_events():
     events = []
     token = set_event_sink(lambda event_type, payload: events.append((event_type, payload)))
     try:
-        result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
+        result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频", include_debug=True))
     finally:
         reset_event_sink(token)
 
@@ -372,7 +372,7 @@ def test_explicit_browser_failure_is_marked_blocked_with_human_reply():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频"))
+    result = asyncio.run(cmd.handle_message("打开浏览器搜索 Otoman 的视频", include_debug=True))
 
     assert result["plan"]["intent"] == "browser_action"
     assert result["task_assessment"]["status"] == "blocked"
@@ -391,7 +391,7 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("检查项目"))
+    result = asyncio.run(cmd.handle_message("检查项目", include_debug=True))
 
     assert result["plan"]["intent"] == "project_check"
     assert result["iterations"] == 0
@@ -424,7 +424,7 @@ def test_project_check_surfaces_failed_test_command_as_evidence():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("跑全量测试"))
+    result = asyncio.run(cmd.handle_message("跑全量测试", include_debug=True))
 
     assert result["plan"]["intent"] == "project_check"
     assert result["task_assessment"]["status"] == "completed"

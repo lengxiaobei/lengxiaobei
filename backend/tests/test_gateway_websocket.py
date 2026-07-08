@@ -19,6 +19,9 @@ class _Scheduler:
 
 
 class _Commander:
+    def __init__(self) -> None:
+        self.include_debug_seen: bool | None = None
+
     async def handle_message(
         self,
         text: str,
@@ -28,6 +31,7 @@ class _Commander:
         session_id: str | None = None,
         include_debug: bool = False,
     ) -> dict[str, Any]:
+        self.include_debug_seen = include_debug
         return {
             "text": f"收到：{text}",
             "plan": {"intent": "chat", "tool": None},
@@ -83,3 +87,4 @@ def test_websocket_response_uses_public_turn_result(monkeypatch, tmp_path):
     assert "run_id" not in payload
     assert "skill_hits" not in payload
     assert runtime.touches == ["websocket"]
+    assert runtime.commander.include_debug_seen is False

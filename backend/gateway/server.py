@@ -140,7 +140,11 @@ def create_app(
                 await ws.send_json({"type": "agent.thinking", "payload": {"text": "planning"}})
                 # Route through Commander for proper intent detection
                 # (was bypassing Commander → agent_loop directly, causing mismatched replies)
-                result = await runtime.commander.handle_message(text, channel="websocket")
+                result = await runtime.commander.handle_message(
+                    text,
+                    channel="websocket",
+                    include_debug=False,
+                )
                 await ws.send_json(
                     {
                         "type": "chat.response",

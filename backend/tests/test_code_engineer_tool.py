@@ -315,7 +315,7 @@ def test_split_small_task_reply_is_compacted_with_recovery_wording():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message(_split_small_prompt()))
+    result = asyncio.run(cmd.handle_message(_split_small_prompt(), include_debug=True))
 
     assert result["plan"]["intent"] == "split_small_task"
     assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
@@ -343,7 +343,7 @@ def test_code_engineer_task_runs_once_and_reports_changed_files():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("帮我修改 frontend/src/pages/ChatPage.tsx，修复按钮文案"))
+    result = asyncio.run(cmd.handle_message("帮我修改 frontend/src/pages/ChatPage.tsx，修复按钮文案", include_debug=True))
 
     assert result["plan"]["intent"] == "code_engineer_task"
     assert result["iterations"] == 0
@@ -366,7 +366,7 @@ def test_code_engineer_task_blocks_when_no_real_code_change():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("修复 backend/core/commander.py 里的工具调用问题"))
+    result = asyncio.run(cmd.handle_message("修复 backend/core/commander.py 里的工具调用问题", include_debug=True))
 
     assert result["plan"]["intent"] == "code_engineer_task"
     assert result["iterations"] == 0

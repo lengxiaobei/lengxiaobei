@@ -90,7 +90,7 @@ def test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("查一下今天最新 AI 资讯"))
+    result = asyncio.run(cmd.handle_message("查一下今天最新 AI 资讯", include_debug=True))
 
     assert result["plan"]["intent"] == "fast_research"
     assert result["iterations"] == 0
@@ -566,7 +566,7 @@ def test_fast_research_non_ai_news_falls_back_to_single_web_search():
         config=AgentConfig(max_tool_rounds=5),
     )
 
-    result = asyncio.run(cmd.handle_message("查一下今天科技新闻"))
+    result = asyncio.run(cmd.handle_message("查一下今天科技新闻", include_debug=True))
 
     assert result["plan"]["intent"] == "fast_research"
     assert result["iterations"] == 0

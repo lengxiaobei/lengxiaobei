@@ -109,7 +109,7 @@ class Commander:
         channel: str = "web",
         session_context: str = "",
         session_id: str | None = None,
-        include_debug: bool = True,
+        include_debug: bool = False,
     ) -> dict[str, Any]:
         """处理单轮消息 — 唯一入口。
 

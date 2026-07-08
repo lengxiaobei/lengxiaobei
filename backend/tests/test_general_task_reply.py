@@ -39,7 +39,7 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("继续改造吧"))
+    result = asyncio.run(cmd.handle_message("继续改造吧", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
@@ -65,7 +65,7 @@ def test_general_task_reply_keeps_raw_commands_only_when_record_requested():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("继续改造吧，带上执行记录"))
+    result = asyncio.run(cmd.handle_message("继续改造吧，带上执行记录", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert "执行细节：" in result["text"]
@@ -83,7 +83,7 @@ def test_general_task_preserves_substantive_answer_after_tools():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件"))
+    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] in {"completed", "completed_unverified"}
@@ -105,7 +105,7 @@ def test_general_task_includes_processing_record_only_when_requested():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件，带上处理记录"))
+    result = asyncio.run(cmd.handle_message("找一个导致回复僵硬的源头文件，带上处理记录", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert "backend/core/prompting.py" in result["text"]
@@ -128,7 +128,7 @@ def test_general_task_source_file_request_summarizes_from_evidence_when_model_st
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("找一下冷小北回复僵硬最可能的源码入口，只要给一个文件名和一句理由。"))
+    result = asyncio.run(cmd.handle_message("找一下冷小北回复僵硬最可能的源码入口，只要给一个文件名和一句理由。", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert "最可能的源头文件是 `backend/core/prompting.py`" in result["text"]
