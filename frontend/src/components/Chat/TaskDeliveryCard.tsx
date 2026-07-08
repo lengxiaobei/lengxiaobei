@@ -26,6 +26,7 @@ export type TaskDelivery = {
   artifactPath?: string;
   launcherPath?: string;
   changedPaths: string[];
+  actionPrompts: Partial<Record<TaskDeliveryAction, string>>;
   verified: boolean;
   canOpen: boolean;
   canInstall: boolean;
@@ -132,34 +133,8 @@ export function buildTaskDelivery(message: ChatMessage): TaskDelivery | null {
   return buildTaskDeliveryFromRun(message);
 }
 
-export function buildDeliveryActionPrompt(delivery: TaskDelivery, action: TaskDeliveryAction): string {
-  const artifactPath = delivery.artifactPath || delivery.primaryPath || "";
-  const launcherPath = delivery.launcherPath || "";
-  const lines = [
-    deliveryActionObjective(delivery, action),
-    "",
-    `标题：${delivery.title}`,
-    `类型：${delivery.kind || deliveryKindLabel("", artifactPath || launcherPath)}`,
-  ];
-  if (artifactPath) {
-    lines.push(`产物路径：${artifactPath}`);
-  }
-  if (launcherPath) {
-    lines.push(`桌面入口：${launcherPath}`);
-  }
-  if (action === "open" && delivery.tone === "installed" && launcherPath) {
-    lines.push("打开目标：桌面入口");
-  }
-  lines.push("");
-  lines.push("要求：");
-  if (action === "verify") {
-    lines.push("- 必须实际运行检查命令或文件存在性检查。");
-    lines.push("- 只汇报检查结果，不要写长报告。");
-  } else {
-    lines.push("- 直接执行这个动作。");
-    lines.push("- 成功或失败都要给出明确结果。");
-  }
-  return lines.join("\n");
+export function deliveryActionPayloadText(delivery: TaskDelivery, action: TaskDeliveryAction): string {
+  return delivery.actionPrompts[action] || deliveryActionLabel(action);
 }
 
 export function buildDeliveryActionDisplayText(delivery: TaskDelivery, action: TaskDeliveryAction): string {
@@ -254,6 +229,7 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
   const kind = deliveryKindFromTaskRunArtifact(primary.kind, primary.path);
   const title = titleFromPath(primary.path);
   const actionIds = taskRunActionIds(run.next_actions);
+  const actionPrompts = taskRunActionPrompts(run.next_actions);
   const tone = taskDeliveryTone(run.presentation?.delivery_tone);
 
   return {
@@ -267,6 +243,7 @@ function buildTaskDeliveryFromRun(message: ChatMessage): TaskDelivery | null {
     artifactPath: primary.path,
     launcherPath: launcher?.path || "",
     changedPaths: [],
+    actionPrompts,
     verified,
     canOpen: actionIds.has("open"),
     canInstall: actionIds.has("install"),
@@ -281,6 +258,21 @@ function taskDeliveryTone(value: string | undefined): TaskDelivery["tone"] {
 
 function taskRunActionIds(actions: Array<Record<string, string>> | undefined): Set<string> {
   return new Set((actions ?? []).map((action) => String(action.id || "").trim()).filter(Boolean));
+}
+
+function taskRunActionPrompts(actions: Array<Record<string, string>> | undefined): Partial<Record<TaskDeliveryAction, string>> {
+  const prompts: Partial<Record<TaskDeliveryAction, string>> = {};
+  for (const action of actions ?? []) {
+    const id = String(action.id || "").trim();
+    if (!isTaskDeliveryAction(id)) continue;
+    const prompt = String(action.prompt || "").trim();
+    if (prompt) prompts[id] = prompt;
+  }
+  return prompts;
+}
+
+function isTaskDeliveryAction(value: string): value is TaskDeliveryAction {
+  return value === "open" || value === "install" || value === "remove" || value === "verify";
 }
 
 function taskDeliveryHeadline(run: NonNullable<ChatMessage["taskRun"]>): string {
@@ -338,12 +330,4 @@ function titleFromPath(path: string): string {
 function shortDeliveryTarget(value: string): string {
   const text = String(value || "本地产物").trim() || "本地产物";
   return text.length > 42 ? `${text.slice(0, 41)}...` : text;
-}
-
-function deliveryActionObjective(delivery: TaskDelivery, action: TaskDeliveryAction): string {
-  if (action === "install") return "把这个本地产物装到桌面。";
-  if (action === "remove") return "删除这个本地产物和相关桌面入口。";
-  if (action === "verify") return "补一次检查，确认这个本地产物真的可用。";
-  if (delivery.tone === "installed" && delivery.launcherPath) return "打开这个桌面入口。";
-  return "打开这个本地产物。";
 }

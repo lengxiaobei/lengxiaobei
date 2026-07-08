@@ -727,10 +727,15 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "buildDeliveryActionDisplayText" in delivery
     assert "buildWorkbenchFollowupDisplayText" in workbench
     assert "displayText: buildDeliveryActionDisplayText(item, action)" in message_list
+    assert "deliveryActionPayloadText(item, action)" in message_list
     assert "displayText: buildVerifyDisplayText(message)" in message_list
     assert "displayText: buildSplitSmallDisplayText(message)" in message_list
     assert "displayText: buildWorkbenchFollowupDisplayText(label, path)" in workbench
     assert "action.prompt || label" in workbench
+    assert "buildDeliveryActionPrompt" not in delivery
+    assert "buildDeliveryActionPrompt" not in message_list
+    assert "直接执行这个动作" not in delivery
+    assert "必须实际运行检查命令或文件存在性检查" not in delivery
     assert "function buildFollowupPrompt" not in workbench
     assert "继续处理上一次任务" not in workbench
     assert "直接执行，不要写长解释" not in workbench

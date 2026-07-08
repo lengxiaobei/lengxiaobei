@@ -10,8 +10,8 @@ import { TaskBrief, presentationTone, type CompactTaskReply } from "./TaskBrief"
 import {
   TaskDeliveryCard,
   buildDeliveryActionDisplayText,
-  buildDeliveryActionPrompt,
   buildTaskDelivery,
+  deliveryActionPayloadText,
   deliveryActionRunningText,
   type TaskDelivery,
   type TaskDeliveryAction,
@@ -195,7 +195,7 @@ function MessageBubble({
       message: deliveryActionRunningText(action),
     });
     try {
-      await sendFollowup(buildDeliveryActionPrompt(item, action), {
+      await sendFollowup(deliveryActionPayloadText(item, action), {
         displayText: buildDeliveryActionDisplayText(item, action),
       });
       setDeliveryActionState({
