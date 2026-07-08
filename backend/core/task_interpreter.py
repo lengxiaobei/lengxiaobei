@@ -543,7 +543,7 @@ def infer_task_contract(text: str) -> TaskContract:
         and not signals.wants_browser
         and not signals.wants_memory_search
         and not signals.wants_system_status
-        and not signals.wants_code_mutation
+        and not signals.wants_code
         and not signals.wants_explicit_local_read
         and not signals.wants_project_check
         and not _LOCAL_FILE_PATH_RE.search(raw)
@@ -767,6 +767,7 @@ def _looks_like_chat_surface_code_target(text: str) -> bool:
         "清理", "删掉", "删除", "收紧", "代码", "源码", "项目", "前端",
         "后端", "界面", "页面", "ui", "webui", "web ui", "源头", "定位",
         "文件名", "哪个文件", "导致", "僵硬", "生硬", "答非所问",
+        "解决问题", "聊天只能力", "聊天智能力", "回复都回复不好",
     ))
     return mutation_or_project_hit
 

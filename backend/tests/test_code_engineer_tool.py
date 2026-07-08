@@ -487,6 +487,33 @@ def test_reply_surface_repair_uses_reply_source_scope():
     assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/chat_turn.py"]
 
 
+def test_work_partner_expectation_feedback_uses_code_engineer():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/task_interpreter.py"])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-work-partner-expectation-code-engineer"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["task_contract"]["kind"] == "code_work"
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["target_files"] == [
+        "backend/core/chat_turn.py",
+        "backend/tests/test_chat_turn.py",
+        "backend/core/task_interpreter.py",
+        "backend/tests/test_task_planner.py",
+    ]
+    assert "用户明确要求改冷小北的回复/聊天表现" in dispatcher.calls[0][1]["task"]
+
+
 def test_code_engineer_task_blocks_when_no_real_code_change():
     dispatcher = CodeEngineerDispatcherStub(ok=False, files_changed=[])
     cmd = Commander(

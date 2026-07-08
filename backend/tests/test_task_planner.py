@@ -177,7 +177,6 @@ def test_explicit_desktop_program_change_still_routes_to_code_task():
 def test_agent_feedback_stays_plain_conversation():
     cmd = _make_commander()
     samples = (
-        "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
         "让你处理项目膨胀，结果你越修越大",
         "别打补丁了有问题找源头",
         "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
@@ -190,6 +189,27 @@ def test_agent_feedback_stays_plain_conversation():
         assert contract.requires_tools is False, text
         assert contract.capabilities == ["conversation"], text
         assert plan.intent == "chat", text
+
+
+def test_work_partner_expectation_feedback_routes_to_reply_source_repair():
+    cmd = _make_commander()
+    text = "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert plan.intent == "code_engineer_task"
+    assert plan.tool == "code_engineer"
+    assert plan.args["target_files"] == [
+        "backend/core/chat_turn.py",
+        "backend/tests/test_chat_turn.py",
+        "backend/core/task_interpreter.py",
+        "backend/tests/test_task_planner.py",
+    ]
+    assert "不要新增 response_formatting sanitizer" in plan.args["task"]
 
 
 def test_actual_usage_feedback_routes_to_project_check():
