@@ -205,6 +205,42 @@ def test_code_engineer_reports_real_changed_files_for_assessment(tmp_path) -> No
     assert assessment.evidence.verification == ["code_engineer completed"]
 
 
+def test_code_engineer_assessment_blocks_when_reported_ok_but_verification_failed() -> None:
+    assessment = assess_task_result(
+        infer_task_contract("帮我修改项目代码"),
+        [
+            {
+                "tool": "code_engineer",
+                "args": {"task": "change code"},
+                "result": {
+                    "ok": True,
+                    "files_changed": ["app.py"],
+                    "verification": {
+                        "ok": False,
+                        "checks": [
+                            {
+                                "name": "backend_tests",
+                                "result": {
+                                    "ok": False,
+                                    "returncode": 1,
+                                    "stdout": "",
+                                    "stderr": "1 failed",
+                                },
+                            }
+                        ],
+                    },
+                },
+            }
+        ],
+        "改动已写入，但检查没通过。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.evidence.files_changed == ["app.py"]
+    assert assessment.evidence.verification == []
+    assert assessment.evidence.failures == ["代码任务改动后检查没通过"]
+
+
 def test_code_engineer_verify_runs_project_level_checks(tmp_path) -> None:
     engineer = CodeEngineer(tmp_path, lambda prompt: "[]")
     commands = []
@@ -266,6 +302,31 @@ def test_code_engineer_reply_does_not_push_processing_record_by_default():
     assert "backend/core/prompting.py" in reply
     assert "检查：" in reply
     assert "处理记录" not in reply
+
+
+def test_code_engineer_reply_does_not_claim_done_when_verification_failed():
+    reply = format_code_engineer_reply({
+        "ok": True,
+        "files_changed": ["backend/core/prompting.py"],
+        "verification": {
+            "ok": False,
+            "checks": [
+                {
+                    "name": "backend_tests",
+                    "result": {
+                        "ok": False,
+                        "returncode": 1,
+                        "stdout": "",
+                        "stderr": "1 failed",
+                    },
+                }
+            ],
+        },
+    })
+
+    assert reply.startswith("没改成：代码已改动，但检查没通过。")
+    assert "改好了" not in reply
+    assert "检查结果：backend_tests 未通过" in reply
 
 
 def test_code_engineer_reply_explains_skipped_verification_for_no_changes():
@@ -390,3 +451,53 @@ def test_code_engineer_task_blocks_when_no_real_code_change():
     assert "没有产生真实源码改动" in result["text"]
     assert "code_engineer produced" not in result["text"]
     assert "no edit/write" not in result["text"]
+
+
+def test_code_engineer_task_blocks_when_verification_fails_after_changes():
+    class VerificationFailedDispatcher(CodeEngineerDispatcherStub):
+        async def dispatch(self, name, args):
+            self.calls.append((name, args))
+            assert name == "code_engineer"
+            return {
+                "ok": True,
+                "tool": name,
+                "result": {
+                    "ok": True,
+                    "files_changed": ["backend/core/commander.py"],
+                    "verification": {
+                        "ok": False,
+                        "checks": [
+                            {
+                                "name": "backend_tests",
+                                "result": {
+                                    "ok": False,
+                                    "returncode": 1,
+                                    "stdout": "",
+                                    "stderr": "1 failed",
+                                },
+                            }
+                        ],
+                    },
+                },
+            }
+
+    dispatcher = VerificationFailedDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-code-engineer-verification-failed"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("修复 backend/core/commander.py 里的工具调用问题", include_debug=True))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/commander.py"]
+    assert result["task_assessment"]["evidence"]["verification"] == []
+    assert result["task_assessment"]["evidence"]["failures"] == ["代码任务改动后检查没通过"]
+    assert result["task_run"]["status"] == "blocked"
+    assert result["task_run"]["verification"]["status"] == "failed"
+    assert "没改成：代码已改动，但检查没通过。" in result["text"]
+    assert "改好了" not in result["text"]
