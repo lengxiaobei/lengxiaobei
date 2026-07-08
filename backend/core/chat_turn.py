@@ -115,77 +115,90 @@ def _scenario_turn_guide(user_text: str) -> str:
 
 
 def _looks_like_emotion_feedback(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 18:
+    compact = _compact_under(text, 18)
+    if not compact:
         return False
-    return any(marker in compact for marker in (
+    return _has_any(compact, (
         "无语", "很烦", "烦死", "服了", "崩溃", "累了",
     ))
 
 
 def _looks_like_reply_quality_feedback(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 60:
+    compact = _compact_under(text, 60)
+    if not compact:
         return False
     return (
-        any(subject in compact for subject in ("回复", "回答", "答复", "聊天"))
-        and any(issue in compact for issue in (
+        _has_any(compact, ("回复", "回答", "答复", "聊天"))
+        and _has_any(compact, (
             "不对马嘴", "答非所问", "没对上", "不对位", "弱智", "离谱",
         ))
     )
 
 
 def _looks_like_work_partner_expectation_feedback(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 90:
+    compact = _compact_under(text, 90)
+    if not compact:
         return False
-    has_partner_subject = any(marker in compact for marker in (
+    has_partner_subject = _has_any(compact, (
         "工作搭子", "工作达子", "解决问题",
     ))
-    has_expectation_or_rejection = any(marker in compact for marker in (
+    has_expectation_or_rejection = _has_any(compact, (
         "需要", "不是", "不要", "不需要", "只能力", "聊天能力", "回复不好",
     ))
     return has_partner_subject and has_expectation_or_rejection
 
 
 def _looks_like_patch_debt_feedback(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 120:
+    compact = _compact_under(text, 120)
+    if not compact:
         return False
-    has_debt_subject = any(marker in compact for marker in (
+    has_debt_subject = _has_any(compact, (
         "项目膨胀", "越修越大", "打小补丁", "小补丁", "补丁", "还债",
         "程序本身有问题", "找源头",
     ))
-    has_feedback_shape = any(marker in compact for marker in (
+    has_feedback_shape = _has_any(compact, (
         "让你", "结果你", "有啥用", "不是", "别", "不要", "一直",
     ))
     return has_debt_subject and has_feedback_shape
 
 
 def _looks_like_evidence_packaging_feedback(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 90:
+    compact = _compact_under(text, 90)
+    if not compact:
         return False
-    evidence_surface = any(marker in compact for marker in (
+    evidence_surface = _has_any(compact, (
         "证据", "原文", "资料", "收起来",
     ))
-    complaint_shape = any(marker in compact for marker in (
+    complaint_shape = _has_any(compact, (
         "普通聊天", "聊天", "要证据", "都要", "离谱", "奇怪", "做什么",
     ))
     return evidence_surface and complaint_shape
 
 
 def _looks_like_design_self_review(text: str) -> bool:
-    compact = "".join((text or "").split())
-    if len(compact) > 80:
+    compact = _compact_under(text, 80)
+    if not compact:
         return False
-    has_self_subject = any(marker in compact for marker in (
+    has_self_subject = _has_any(compact, (
         "你被设计", "你的设计", "你这个设计", "你设计",
     ))
-    asks_judgment = any(marker in compact for marker in (
+    asks_judgment = _has_any(compact, (
         "合理吗", "合不合理", "合理不合理", "感觉", "评价", "怎么看",
     ))
     return has_self_subject and asks_judgment
+
+
+def _compact_text(text: str) -> str:
+    return "".join((text or "").split())
+
+
+def _compact_under(text: str, limit: int) -> str:
+    compact = _compact_text(text)
+    return compact if len(compact) <= limit else ""
+
+
+def _has_any(compact: str, markers: tuple[str, ...]) -> bool:
+    return any(marker in compact for marker in markers)
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:
