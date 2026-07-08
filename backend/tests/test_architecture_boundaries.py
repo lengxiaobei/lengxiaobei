@@ -192,6 +192,27 @@ def test_skill_library_does_not_regrow_agent_owned_mutation_paths():
     assert not (ROOT / "backend/skills/audit.py").exists()
 
 
+def test_skill_matching_does_not_write_usage_sidecars():
+    commander = _read("backend/core/commander.py")
+    loader = _read("backend/skills/loader.py")
+
+    forbidden = [
+        "backend.skills import usage",
+        "bump_use",
+        ".usage.json",
+        "usage sidecar",
+        "write_text_atomic",
+        "append_atomic",
+    ]
+
+    for marker in forbidden:
+        assert marker not in commander
+        assert marker not in loader
+
+    assert not (ROOT / "backend/skills/usage.py").exists()
+    assert not (ROOT / "backend/skills/atomic.py").exists()
+
+
 def test_reply_sanitizer_does_not_own_system_control_intents():
     source = _read("backend/core/response_formatting.py")
 

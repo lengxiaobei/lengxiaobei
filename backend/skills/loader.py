@@ -42,9 +42,10 @@ SKILL_FILENAME = "SKILL.md"
 MAX_BODY_BYTES = 64 * 1024  # 64 KB hard cap, prevents abuse
 MAX_FRONTMATTER_BYTES = 4 * 1024
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_\-]{0,63}$")
-# Directories under data/skills/ that should never be treated as skill
-# folders (backups, hidden cache, scratch).
-_RESERVED_NAMES = frozenset({".backups", ".usage", ".audit", "node_modules"})
+# Directories under data/skills/ that should never be treated as skill folders.
+# Hidden directories are skipped generically so old sidecars and backups do not
+# become prompt playbooks.
+_RESERVED_NAMES = frozenset({"node_modules"})
 # When the matcher scores zero for every skill, fall back to this
 # one — its playbook teaches the model to PAUSE and ask the user
 # for clarification instead of fishing for answers with tools.
@@ -298,12 +299,12 @@ def _load_root(root: Path) -> tuple[list[Skill], list[tuple[str, str]]]:
     if not root.exists():
         return skills, errors
     for path in sorted(root.rglob(SKILL_FILENAME)):
-        # Skip anything under reserved hidden dirs (backups, usage, audit).
+        # Skip anything under reserved or hidden dirs.
         try:
             rel = path.relative_to(root)
         except ValueError:
             continue
-        if any(part in _RESERVED_NAMES for part in rel.parts):
+        if any(part in _RESERVED_NAMES or part.startswith(".") for part in rel.parts):
             continue
         try:
             skill = _parse_skill_file(path)

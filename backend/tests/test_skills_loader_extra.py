@@ -23,13 +23,18 @@ def _write(root: Path, name: str, body: str = "# body", **fm) -> Path:
 
 
 def test_library_ignores_reserved_directories(tmp_path):
-    """``.backups`` / ``.usage`` etc. must never load as skills."""
+    """Hidden and reserved directories must never load as skills."""
     _write(tmp_path, "real")
-    # Look like a skill but live under a reserved dir.
-    (tmp_path / ".backups").mkdir()
-    (tmp_path / ".backups" / "fake").mkdir()
-    (tmp_path / ".backups" / "fake" / "SKILL.md").write_text(
+    # Looks like a skill but lives under a hidden dir.
+    (tmp_path / ".old_sidecar").mkdir()
+    (tmp_path / ".old_sidecar" / "fake").mkdir()
+    (tmp_path / ".old_sidecar" / "fake" / "SKILL.md").write_text(
         "---\nname: fake\ndescription: should be ignored\n---\nbody\n"
+    )
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "fake2").mkdir()
+    (tmp_path / "node_modules" / "fake2" / "SKILL.md").write_text(
+        "---\nname: fake2\ndescription: should also be ignored\n---\nbody\n"
     )
     lib = SkillLibrary(tmp_path)
     names = [s.name for s in lib.all()]

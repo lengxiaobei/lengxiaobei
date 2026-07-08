@@ -165,6 +165,9 @@ in the product tree.
   implementation and its audit log writer. `SkillLibrary` is now read/reload/
   match only; skill changes must happen as ordinary reviewed file changes, not
   as hidden agent-owned runtime mutation.
+- Removed SKILL.md usage sidecar writes. Skill matching now injects playbooks
+  without updating `.usage.json`, because no product loop reads that telemetry
+  and each chat turn should not create self-referential runtime churn.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

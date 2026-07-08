@@ -128,16 +128,6 @@ class Commander:
                 self._matched_skills = self.skill_library.match(text, top_k=2) or []
             except Exception as exc:  # noqa: BLE001 — never let skill matching kill a turn
                 self.logger.warning("skill match failed: %s", exc)
-            # bump_use on every match — match()-driven injection IS usage
-            # (the agent is about to act on the playbook).  Best-effort:
-            # a telemetry failure must not break the chat turn.
-            if self._matched_skills:
-                try:
-                    from backend.skills import usage as _skill_usage
-                    for _sk in self._matched_skills:
-                        _skill_usage.bump_use(self.skill_library.root, _sk.name)
-                except Exception:  # noqa: BLE001
-                    pass
 
         # 1. Write user message to memory
         self.memory.add_node(
