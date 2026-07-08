@@ -20,6 +20,8 @@ def extract_foreground_chat_improvement_task(
         return None
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
+    if _is_plan_or_advice_only_request(raw, compact, lowered):
+        return None
     context_lowered = (session_context or "").lower()
     context_compact = re.sub(r"\s+", "", context_lowered)
 
@@ -29,16 +31,6 @@ def extract_foreground_chat_improvement_task(
         "fix", "patch", "improve", "optimize", "refactor", "update",
     ))
     if not mutation_hit:
-        return None
-
-    asks_for_advice_only = any(marker in compact for marker in (
-        "怎么优化", "如何优化", "有什么建议", "有哪些建议", "哪里需要优化",
-    )) or any(marker in lowered for marker in (
-        "how should", "what should", "any suggestions",
-    ))
-    if asks_for_advice_only and not any(marker in compact for marker in (
-        "帮我", "直接改", "你来", "开始改", "继续",
-    )):
         return None
 
     if extract_code_target_files(raw):
@@ -161,6 +153,8 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
         return None
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
+    if _is_plan_or_advice_only_request(raw, compact, lowered):
+        return None
     mutation_hit = any(marker in compact or marker in lowered for marker in (
         "修改", "修复", "修一下", "改一下", "改成", "改为", "改造", "重构", "实现",
         "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
@@ -215,6 +209,37 @@ def extract_code_target_files(text: str) -> list[str]:
         seen.add(item)
         unique.append(item)
     return unique
+
+
+def _is_plan_or_advice_only_request(raw: str, compact: str, lowered: str) -> bool:
+    explicit_no_code = any(marker in compact or marker in lowered for marker in (
+        "先别写代码", "先不要写代码", "暂时别写代码", "暂时不要写代码",
+        "先不写代码", "不要直接写代码", "别直接写代码",
+        "先定方案", "先定设计", "先设计方案", "确认方案后",
+        "do not write code yet", "don't write code yet",
+    ))
+    planning_surface = any(marker in compact or marker in lowered for marker in (
+        "方案", "建议", "执行建议", "设计方案", "整体设计", "完整设计",
+        "架构方案", "边界审计", "保留/删除/重构清单", "下一步怎么",
+        "下一步到底", "整体分析", "系统架构师", "怎么优化",
+        "如何优化", "有必要吗", "继续的必要", "plan", "proposal",
+        "advice", "design", "architecture plan", "how should",
+        "what should", "any suggestions",
+    ))
+    asks_for_implementation = any(marker in compact or marker in lowered for marker in (
+        "直接改", "开始改", "现在改", "执行清理", "执行改造", "动手改",
+        "提交", "生成到桌面", "保存到桌面", "写入文件", "保存成",
+        "implement now", "apply the change", "make the change",
+    ))
+    wants_file_artifact = (
+        not explicit_no_code
+        and any(marker in compact or marker in lowered for marker in (
+            "桌面", "保存", "生成", "写入", "导出",
+        ))
+    )
+    if asks_for_implementation or wants_file_artifact:
+        return False
+    return explicit_no_code or planning_surface
 
 
 def _dedupe(items: list[str]) -> list[str]:

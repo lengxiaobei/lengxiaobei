@@ -508,6 +508,15 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is giving thread coordination context, not requesting execution",
         )
 
+    if _looks_like_planning_or_advice_only(raw):
+        return _contract(
+            signals,
+            kind="chat",
+            capabilities=["conversation"],
+            acceptance_checks=["先给方案、边界或判断，不进入代码执行"],
+            reason="user is asking for a plan/advice/design stage before implementation",
+        )
+
     if _looks_like_git_status_or_commit_advice(raw):
         return _contract(
             signals,
@@ -667,6 +676,36 @@ def _looks_like_assistant_feedback(text: str) -> bool:
         "bad", "weird", "reasonable",
     ))
     return assistant_surface and feedback_shape
+
+
+def _looks_like_planning_or_advice_only(text: str) -> bool:
+    raw = text or ""
+    explicit_no_code = _has_any_marker(raw, (
+        "先别写代码", "先不要写代码", "暂时别写代码", "暂时不要写代码",
+        "先不写代码", "不要直接写代码", "别直接写代码",
+        "先定方案", "先定设计", "先设计方案", "确认方案后",
+        "do not write code yet", "don't write code yet",
+    ))
+    planning_surface = _has_any_marker(raw, (
+        "方案", "建议", "执行建议", "设计方案", "整体设计", "完整设计",
+        "架构方案", "边界审计", "保留/删除/重构清单", "下一步怎么",
+        "下一步到底", "整体分析", "系统架构师", "怎么优化",
+        "如何优化", "有必要吗", "继续的必要", "plan", "proposal",
+        "advice", "design", "architecture plan",
+    ))
+    asks_for_implementation = _has_any_marker(raw, (
+        "直接改", "开始改", "现在改", "执行清理", "执行改造", "动手改",
+        "提交", "生成到桌面", "保存到桌面", "写入文件", "保存成",
+        "implement now", "apply the change", "make the change",
+    ))
+    wants_file_artifact = (
+        not explicit_no_code
+        and (_has_any_marker(raw, ("桌面", "保存", "生成", "写入", "导出"))
+             or bool(_LOCAL_FILE_PATH_RE.search(raw)))
+    )
+    if asks_for_implementation or wants_file_artifact:
+        return False
+    return explicit_no_code or planning_surface
 
 
 def _looks_like_git_status_or_commit_advice(text: str) -> bool:

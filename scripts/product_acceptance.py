@@ -78,6 +78,8 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "pytest",
                     "backend/tests/test_chat_turn.py",
                     "backend/tests/test_task_run.py::test_answered_chat_run_stays_plain_for_frontend",
+                    "backend/tests/test_task_planner.py::test_plan_first_request_does_not_enter_code_engineer",
+                    "backend/tests/test_task_planner.py::test_plan_artifact_request_still_executes_local_delivery",
                     "-q",
                 )
             ),

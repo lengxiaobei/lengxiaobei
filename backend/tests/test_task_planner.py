@@ -102,6 +102,36 @@ def test_product_architecture_opinion_stays_chat():
     assert plan.intent == "chat"
 
 
+def test_plan_first_request_does_not_enter_code_engineer():
+    cmd = _make_commander()
+    samples = (
+        "先别写代码，整体分析下下一步怎么优化lengxiaobei",
+        "给我完整的执行建议方案",
+        "把你带入系统架构师的角色，来完整的设计这个方案",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "chat", text
+        assert contract.requires_tools is False, text
+        assert contract.capabilities == ["conversation"], text
+        assert plan.intent == "chat", text
+
+
+def test_plan_artifact_request_still_executes_local_delivery():
+    cmd = _make_commander()
+    text = "在桌面生成一个可供参考的设计方案"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "local_work"
+    assert contract.requires_tools is True
+    assert contract.artifact_expected is True
+    assert plan.intent == "general_task"
+
+
 def test_explicit_desktop_program_change_still_routes_to_code_task():
     cmd = _make_commander()
     text = "把前端改成桌面程序"
