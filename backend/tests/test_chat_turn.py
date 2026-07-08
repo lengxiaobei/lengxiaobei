@@ -75,3 +75,11 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "换一种说法" in prompt
     assert "该解决问题却在走流程" in prompt
     assert "认真干活的人" in prompt
+
+
+def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
+    prompt = build_chat_turn_system_prompt("")
+
+    assert "不等于你没有本地工作能力" in prompt
+    assert "不能读写文件" in prompt
+    assert "跑测试" in prompt
