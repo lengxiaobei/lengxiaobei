@@ -23,11 +23,20 @@ def test_dev_start_script_has_product_readiness_checks_and_logs():
     script = _read("scripts/dev_start.sh")
 
     assert "/api/health" in script
-    assert "http://127.0.0.1:5173" in script
+    assert 'FRONTEND_HOST="${FRONTEND_HOST:-127.0.0.1}"' in script
+    assert 'FRONTEND_PORT="${FRONTEND_PORT:-5173}"' in script
+    assert 'FRONTEND_URL="${FRONTEND_URL:-http://${FRONTEND_HOST}:${FRONTEND_PORT}}"' in script
+    assert "BACKEND_CORS_ORIGINS" in script
+    assert '\\"${FRONTEND_URL}\\"' in script
+    assert "http://localhost:${FRONTEND_PORT}" in script
     assert "data/logs" in script
     assert "data/dev" in script
     assert "wait_for \"backend\"" in script
     assert "wait_for \"frontend\"" in script
+    assert "BACKEND_STARTED=0" in script
+    assert "FRONTEND_STARTED=0" in script
+    assert 'if [ "$BACKEND_STARTED" -eq 1 ]' in script
+    assert 'if [ "$FRONTEND_STARTED" -eq 1 ]' in script
     assert "make dev-stop" in script
 
 

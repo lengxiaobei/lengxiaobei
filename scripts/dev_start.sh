@@ -12,10 +12,14 @@ FRONTEND_URL="${FRONTEND_URL:-http://${FRONTEND_HOST}:${FRONTEND_PORT}}"
 BACKEND_HEALTH_URL="${BACKEND_HEALTH_URL:-${BACKEND_URL}/api/health}"
 VITE_API_BASE="${VITE_API_BASE:-${BACKEND_URL}}"
 VITE_WS_URL="${VITE_WS_URL:-ws://${HOST}:${PORT}/ws}"
+BACKEND_CORS_ORIGINS="${BACKEND_CORS_ORIGINS:-[\"${FRONTEND_URL}\",\"http://localhost:${FRONTEND_PORT}\"]}"
+PYTHON_BIN="${PYTHON_BIN:-.venv/bin/python3}"
 STATE_DIR="data/dev"
 LOG_DIR="data/logs"
 BACKEND_LOG="${LOG_DIR}/dev-backend.log"
 FRONTEND_LOG="${LOG_DIR}/dev-frontend.log"
+BACKEND_STARTED=0
+FRONTEND_STARTED=0
 
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 
@@ -43,6 +47,22 @@ wait_for() {
   return 1
 }
 
+require_pid_alive() {
+  local name="$1"
+  local pid_file="$2"
+  local log="$3"
+  local pid
+  pid="$(cat "$pid_file" 2>/dev/null || true)"
+  if [ -z "$pid" ] || ! kill -0 "$pid" >/dev/null 2>&1; then
+    echo "error: ${name} exited after reporting ready" >&2
+    if [ -f "$log" ]; then
+      echo "--- ${name} log tail (${log}) ---" >&2
+      tail -60 "$log" >&2 || true
+    fi
+    return 1
+  fi
+}
+
 require_port_free() {
   local name="$1"
   local host="$2"
@@ -67,9 +87,18 @@ start_backend() {
   fi
   require_port_free "backend" "$HOST" "$PORT" "$BACKEND_HEALTH_URL" "BACKEND_PORT"
   echo "starting backend -> ${BACKEND_LOG}"
-  nohup ./scripts/start_backend.sh >"$BACKEND_LOG" 2>&1 < /dev/null &
+  if [ ! -x "$PYTHON_BIN" ]; then
+    PYTHON_BIN="python3"
+  fi
+  PYTHONDONTWRITEBYTECODE=1 BACKEND_HOST="$HOST" BACKEND_PORT="$PORT" BACKEND_CORS_ORIGINS="$BACKEND_CORS_ORIGINS" \
+    nohup "$PYTHON_BIN" -m uvicorn backend.main:app \
+      --host "$HOST" \
+      --port "$PORT" \
+      >"$BACKEND_LOG" 2>&1 < /dev/null &
   echo "$!" >"${STATE_DIR}/backend.pid"
+  BACKEND_STARTED=1
   wait_for "backend" "$BACKEND_HEALTH_URL" "$BACKEND_LOG"
+  require_pid_alive "backend" "${STATE_DIR}/backend.pid" "$BACKEND_LOG"
 }
 
 start_frontend() {
@@ -84,7 +113,9 @@ start_frontend() {
       VITE_WS_URL="$VITE_WS_URL" \
       nohup ./scripts/start_frontend.sh >"$FRONTEND_LOG" 2>&1 < /dev/null &
     echo "$!" >"${STATE_DIR}/frontend.pid"
+    FRONTEND_STARTED=1
     wait_for "frontend" "$FRONTEND_URL" "$FRONTEND_LOG"
+    require_pid_alive "frontend" "${STATE_DIR}/frontend.pid" "$FRONTEND_LOG"
   fi
 
   if ! curl -fsS -m 2 "${FRONTEND_URL}/src/api/client.ts" | grep -Fq "$VITE_API_BASE"; then
@@ -102,6 +133,13 @@ start_frontend() {
 
 start_backend
 start_frontend
+sleep 0.5
+if [ "$BACKEND_STARTED" -eq 1 ]; then
+  require_pid_alive "backend" "${STATE_DIR}/backend.pid" "$BACKEND_LOG"
+fi
+if [ "$FRONTEND_STARTED" -eq 1 ]; then
+  require_pid_alive "frontend" "${STATE_DIR}/frontend.pid" "$FRONTEND_LOG"
+fi
 
 echo
 echo "LengXiaobei is ready:"
