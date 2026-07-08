@@ -665,6 +665,10 @@ def test_conversation_route_auto_failure_event_emits_classification_and_verifier
     assert payload["suspected_owner"] == "backend/core/task_assessment.py"
     assert "test_task_assessment.py" in payload["verification_command"]
     assert "test_conversations_route.py" in payload["verification_command"]
+    assert payload["repair_task"]["target"] == "backend/core/task_assessment.py"
+    assert "补上失败任务的最小验证闭环" == payload["repair_task"]["title"]
+    assert "帮我做一个桌面小游戏" in payload["repair_task"]["instruction"]
+    assert "test_task_assessment.py" in payload["repair_task"]["verification_command"]
     assert payload["actionable"] is True
     assert "discovered_tasks" not in payload
 

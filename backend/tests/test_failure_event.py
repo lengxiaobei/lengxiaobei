@@ -7,6 +7,7 @@ from backend.core.failure_event import (
     classify_failure_event,
     classify_failure_source,
     make_failure_event,
+    repair_task_for_failure,
     verification_for_failure_class,
 )
 
@@ -129,6 +130,34 @@ def test_failed_verification_tool_error_points_to_task_assessment():
     assert classification.suspected_owner == "backend/core/task_assessment.py"
     assert classification.confidence >= 0.8
     assert "test_task_assessment.py" in command
+
+
+def test_repair_task_for_failure_turns_classification_into_small_fix_task():
+    event = make_failure_event(
+        source="tool_error",
+        user_signal=(
+            "auto_task_failure status=blocked; objective=帮我做一个番茄钟网页工具; "
+            "reason=检查没通过，不能确认任务已经完成"
+        ),
+        assistant_text="文件已经写入，但读回验证没有通过。",
+    )
+    classification = classify_failure_event(event)
+
+    task = repair_task_for_failure(event, classification)
+
+    assert task["target"] == "backend/core/task_assessment.py"
+    assert task["title"] == "补上失败任务的最小验证闭环"
+    assert "帮我做一个番茄钟网页工具" in task["instruction"]
+    assert "补对应回归测试" in task["instruction"]
+    assert "test_task_assessment.py" in task["verification_command"]
+    assert "task_runner" not in str(task)
+
+
+def test_repair_task_for_user_cancel_is_empty():
+    event = make_failure_event(source="user_cancel", user_signal="cancel_button")
+    classification = classify_failure_event(event)
+
+    assert repair_task_for_failure(event, classification) == {}
 
 
 def test_make_failure_event_trims_large_assistant_text():

@@ -21,6 +21,7 @@ from backend.core.failure_event import (
     FailureEvent,
     FailureEventJournal,
     classify_failure_event,
+    repair_task_for_failure,
     verification_for_failure_class,
 )
 from backend.core.stream_events import set_event_sink, reset_event_sink
@@ -145,6 +146,7 @@ def _auto_failure_source(result: dict[str, Any]) -> str:
 def _failure_event_payload(event: FailureEvent, *, auto: bool) -> dict[str, Any]:
     """Build the internal learning payload for a persisted FailureEvent."""
     classification = classify_failure_event(event)
+    repair_task = repair_task_for_failure(event, classification)
     return {
         "id": event.id,
         "source": event.source,
@@ -155,6 +157,7 @@ def _failure_event_payload(event: FailureEvent, *, auto: bool) -> dict[str, Any]
         "failure_class": classification.failure_class,
         "suspected_owner": classification.suspected_owner,
         "verification_command": verification_for_failure_class(classification.failure_class),
+        "repair_task": repair_task,
         "actionable": classification.actionable,
         "auto": auto,
     }

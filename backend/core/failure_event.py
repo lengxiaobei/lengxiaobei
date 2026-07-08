@@ -233,6 +233,30 @@ def verification_for_failure_class(failure_class: str) -> str:
     return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_commander_fallback.py -q"
 
 
+def repair_task_for_failure(event: FailureEvent, classification: FailureClassification) -> dict[str, str]:
+    """Return the smallest explicit repair task for a classified failure.
+
+    This is only a handoff artifact.  It does not schedule hidden work; callers
+    can show it, store it, or pass it into the normal execution kernel when a
+    user explicitly chooses to fix the failure.
+    """
+    if not classification.actionable:
+        return {}
+    objective = _extract_user_goal(event.user_signal) or _trim(event.user_signal, 120)
+    verifier = verification_for_failure_class(classification.failure_class)
+    return {
+        "title": _repair_title(classification.failure_class),
+        "target": classification.suspected_owner,
+        "instruction": _repair_instruction(
+            classification.failure_class,
+            objective=objective,
+            owner=classification.suspected_owner,
+            reason=classification.reason,
+        ),
+        "verification_command": verifier,
+    }
+
+
 def make_failure_event(
     *,
     source: str,
@@ -308,6 +332,60 @@ def _looks_verification_failed(text: str) -> bool:
         "no usable verification",
     )
     return any(marker in text for marker in markers)
+
+
+def _extract_user_goal(signal: str) -> str:
+    text = str(signal or "")
+    for marker in ("user_goal=", "objective="):
+        if marker not in text:
+            continue
+        value = text.split(marker, 1)[1].split(";", 1)[0].strip()
+        if value:
+            return _trim(value, 160)
+    return ""
+
+
+def _repair_title(failure_class: str) -> str:
+    labels = {
+        "no_tool_call": "补上应该执行却没执行的工具闭环",
+        "execution_stalled": "补上失败任务的最小验证闭环",
+        "stream_broken": "补上流式回复中断回归",
+        "model_unavailable": "补上模型不可用的降级路径",
+        "tool_denied": "补上工具权限失败边界",
+        "tool_error": "补上工具失败回归",
+        "memory_miss": "补上记忆召回回归",
+        "ui_misleading": "移除或接通误导性前台动作",
+        "wrong_doc": "补上本地文档选择回归",
+        "wrong_answer": "补上答非所问回归",
+    }
+    return labels.get(failure_class, "补上失败回归")
+
+
+def _repair_instruction(
+    failure_class: str,
+    *,
+    objective: str,
+    owner: str,
+    reason: str,
+) -> str:
+    context = f"失败目标：{objective or '未记录'}。定位文件：{owner}。原因：{reason}"
+    if failure_class == "no_tool_call":
+        return f"{context}。修复要求：让该类请求必须调用能推进结果的工具，或明确阻塞原因；补一个回归测试防止只承诺不执行。"
+    if failure_class == "execution_stalled":
+        return f"{context}。修复要求：让失败任务进入 blocked 或 completed_unverified，并保留文件/命令/验证证据；补对应回归测试。"
+    if failure_class == "stream_broken":
+        return f"{context}。修复要求：流中断必须结束前台等待并记录 FailureEvent；补 SSE 断流回归测试。"
+    if failure_class == "model_unavailable":
+        return f"{context}。修复要求：模型不可用时隐藏 provider 噪声，给出可重试/切换路径；补路由状态回归测试。"
+    if failure_class in {"tool_denied", "tool_error"}:
+        return f"{context}。修复要求：工具失败要给用户可理解原因和下一步，不暴露内部噪声；补工具边界回归测试。"
+    if failure_class == "memory_miss":
+        return f"{context}。修复要求：补记忆写入或召回路径，并用检索回归证明同类信息能找回。"
+    if failure_class == "ui_misleading":
+        return f"{context}。修复要求：前台动作必须接通真实后端能力，否则隐藏入口；补前端构建或组件回归。"
+    if failure_class == "wrong_doc":
+        return f"{context}。修复要求：本地文档选择必须命中用户要的文件，并补路径/标题匹配回归。"
+    return f"{context}。修复要求：先写一个复现该失败的回归测试，再做最小源码修复。"
 
 
 class FailureEventJournal:
