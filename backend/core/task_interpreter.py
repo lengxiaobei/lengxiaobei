@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
+from backend.core.local_action_planning import extract_project_check_request
 from backend.core.task_contract import TaskContract
 
 
@@ -106,19 +107,6 @@ _CODE_MUTATION_MARKERS_EN_RE = re.compile(
     r"\b(?:fix|patch|edit|modify|change|refactor|implement|add|remove|"
     r"delete|wire|configure|upgrade|optimize)\b",
     re.IGNORECASE,
-)
-_NON_MUTATING_CHECK_MARKERS = (
-    "检查项目", "项目检查", "跑测试", "运行测试", "执行测试", "全量测试",
-    "跑检查", "运行检查", "测试状态", "看下测试", "看看测试",
-    "前端验证", "跑前端验证", "运行前端验证", "执行前端验证",
-    "前端检查", "跑前端检查", "运行前端检查", "执行前端检查",
-    "检查前端", "验证前端", "看看前端", "看下前端", "看一下前端",
-    "前端构建", "跑前端构建", "运行前端构建", "执行前端构建",
-    "后端验证", "跑后端验证", "运行后端验证", "执行后端验证",
-    "后端检查", "跑后端检查", "运行后端检查", "执行后端检查",
-    "检查后端", "验证后端", "看看后端", "看下后端", "看一下后端",
-    "看看后端有没有问题", "看看后端现在有没有问题",
-    "run tests", "run check", "run checks",
 )
 _DELETE_ARTIFACT_MARKERS = (
     "删除", "删掉", "删了", "移除", "卸载", "清理掉", "不要了",
@@ -436,7 +424,7 @@ def _collect_task_signals(text: str) -> TaskSignals:
     wants_project_check = _asks_for_project_check(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     has_action = _has_action(raw)
-    wants_code = code_target_hit and (
+    wants_code = (code_target_hit or wants_project_check) and (
         has_action
         or _asks_to_mutate_code(raw)
         or wants_explicit_local_read
@@ -527,6 +515,7 @@ def infer_task_contract(text: str) -> TaskContract:
         and not signals.wants_memory_search
         and not signals.wants_system_status
         and not signals.wants_explicit_local_read
+        and not signals.wants_project_check
         and not _LOCAL_FILE_PATH_RE.search(raw)
     ):
         return _contract(
@@ -728,7 +717,7 @@ def _asks_to_mutate_or_open(text: str) -> bool:
 
 
 def _asks_to_mutate_code(text: str) -> bool:
-    if _has_any_marker(text, _NON_MUTATING_CHECK_MARKERS):
+    if _asks_for_project_check(text):
         # Pure verification/check requests should not require a source diff.
         return False
     if _has_compact_marker(text, _CODE_MUTATION_MARKERS_CN):
@@ -737,16 +726,7 @@ def _asks_to_mutate_code(text: str) -> bool:
 
 
 def _asks_for_project_check(text: str) -> bool:
-    return _has_any_marker(text, (
-        "检查项目", "项目检查", "跑测试", "运行测试", "执行测试",
-        "全量测试", "跑检查", "运行检查", "测试状态",
-        "前端验证", "前端检查", "检查前端", "验证前端",
-        "看看前端", "看下前端", "看一下前端", "前端构建",
-        "后端验证", "后端检查", "检查后端", "验证后端",
-        "看看后端", "看下后端", "看一下后端",
-        "看看后端有没有问题", "看看后端现在有没有问题",
-        "run tests", "run checks",
-    ))
+    return extract_project_check_request(text) is not None
 
 
 def _asks_to_locate_reply_source(text: str) -> bool:

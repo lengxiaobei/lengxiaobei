@@ -50,7 +50,14 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "跑构建", "运行构建", "构建检查", "build", "test suite",
         "run tests", "run check", "run checks",
     )
+    actual_usage_validation_markers = (
+        "实际去使用", "实际使用", "去使用下", "真用一遍", "实际用一遍",
+        "跑起来看", "实际跑起来", "实际跑过", "跑过用过",
+        "真实路径走一遍", "真实用一遍", "先用一遍",
+    )
     if not any(marker in compact or marker in lowered for marker in check_markers):
+        if any(marker in compact or marker in lowered for marker in actual_usage_validation_markers):
+            return {"mode": "full", "purpose": "usage_validation"}
         if _looks_like_test_usefulness_check(compact, lowered):
             return {"mode": "backend", "purpose": "test_usefulness"}
         return None

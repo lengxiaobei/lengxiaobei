@@ -1211,6 +1211,14 @@ def test_task_interpreter_centralizes_simple_signal_markers():
         assert marker not in collect_source
 
 
+def test_task_interpreter_reuses_project_check_planner():
+    source = _read("backend/core/task_interpreter.py")
+
+    assert "extract_project_check_request" in source
+    assert "_NON_MUTATING_CHECK_MARKERS" not in source
+    assert "_ACTUAL_USAGE_VALIDATION_MARKERS" not in source
+
+
 def test_task_interpreter_centralizes_task_contract_construction():
     source = _read("backend/core/task_interpreter.py")
 

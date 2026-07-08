@@ -117,7 +117,6 @@ def test_agent_feedback_stays_plain_conversation():
         "让你处理项目膨胀，结果你越修越大",
         "别打补丁了有问题找源头",
         "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
-        "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证",
     )
     for text in samples:
         contract = infer_task_contract(text)
@@ -127,6 +126,22 @@ def test_agent_feedback_stays_plain_conversation():
         assert contract.requires_tools is False, text
         assert contract.capabilities == ["conversation"], text
         assert plan.intent == "chat", text
+
+
+def test_actual_usage_feedback_routes_to_project_check():
+    cmd = _make_commander()
+    text = "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert "运行匹配的项目检查或测试" in contract.acceptance_checks
+    assert plan.intent == "project_check"
+    assert plan.args["mode"] == "full"
+    assert plan.args["purpose"] == "usage_validation"
 
 
 def test_user_frustration_stays_plain_conversation():
