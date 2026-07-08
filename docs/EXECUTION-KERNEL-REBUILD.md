@@ -498,6 +498,43 @@ The project is still too large. Biggest pressure points:
   verification, and rollback tests.
 - Long docs should stay concise and current.
 
+## Immediate Execution Order
+
+The next work must follow this order.  Do not skip ahead to feature polish.
+
+1. Stabilize the editing boundary.
+   - Only one coding agent may modify the repository at a time.
+   - Before changing source, `git status --short` must show either a clean
+     tree or explicitly named unrelated files.
+   - If another agent keeps rewriting a file, stop and disable that agent
+     before continuing; do not fight it with repeated patches.
+
+2. Enforce anti-patch guardrails.
+   - Reply-quality fixes must not add phrase-specific retry functions,
+     backup replies, or LLM self-edit passes.
+   - The architecture-boundary test owns the red lines.  When a patch family is
+     rejected, add the forbidden symbol there instead of carrying another
+     runtime branch.
+
+3. Finish one complete execution path.
+   - Pick one user-visible local-work path.
+   - Require `TaskRun` fields for objective, actions, evidence, artifacts,
+     verification, failure, and next actions.
+   - Remove the matching frontend inference/fallback after the path is complete.
+
+4. Prune the owner that was touched.
+   - Every implementation batch should delete or simplify a larger stale path
+     in the same ownership area.
+   - Do not count generated reports, cache files, or self-audits as progress.
+
+Current first target after the editing boundary is stable:
+
+| Target | Reason | Completion Gate |
+| --- | --- | --- |
+| `backend/core/chat_turn.py` | active external patch source keeps adding static chat repair logic | clean diff, guard test rejects known repair symbols, no phrase-specific second LLM pass |
+| `backend/core/task_interpreter.py` | concentrated static wording debt | new examples go through capability-family fixtures, not new local `wants_*` branches |
+| `frontend/src/ChatPage.tsx` and `chatStore.ts` | main surface still mixes transport, queue, and rendering | work results render from `TaskRun`; raw/debug state stays out of product UI |
+
 ## Verification Floor
 
 Before claiming a kernel change works:
