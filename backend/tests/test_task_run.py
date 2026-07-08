@@ -38,6 +38,46 @@ def test_public_dict_hides_internal_debug_fields():
     assert "developer_task_id" not in str(data)
 
 
+def test_public_dict_projects_actions_to_user_fields_only():
+    run = TaskRun(
+        id="run-actions-1",
+        objective="打开浏览器搜索资料",
+        kind="browser_work",
+        status="completed",
+        actions=[
+            {},
+            "",
+            {
+                "label": "完成 1 次浏览器操作",
+                "status": "done",
+                "tool_call": {"name": "browser_open", "args": {"url": "https://example.com"}},
+                "raw_tool_payload": {"debug": True},
+                "elapsed_ms": 42,
+            }
+        ],
+        next_actions=[
+            {},
+            {
+                "id": "open",
+                "label": "打开",
+                "path": "/tmp/result.html",
+                "trace_id": "trace-1",
+                "raw_args": "{}",
+            }
+        ],
+        internal={"trace_id": "trace-1"},
+    )
+
+    data = run.to_public_dict()
+
+    assert data["actions"] == [{"label": "完成 1 次浏览器操作", "status": "done"}]
+    assert data["next_actions"] == [{"id": "open", "label": "打开", "path": "/tmp/result.html"}]
+    assert "tool_call" not in str(data)
+    assert "raw_tool_payload" not in str(data)
+    assert "elapsed_ms" not in str(data)
+    assert "trace_id" not in str(data)
+
+
 def test_debug_dict_includes_internal_fields_for_developer_surfaces():
     run = TaskRun(
         id="run-1",

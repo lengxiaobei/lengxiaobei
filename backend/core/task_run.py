@@ -106,12 +106,12 @@ class TaskRun:
             "kind": self.kind,
             "status": self.status,
             "plan": list(self.plan),
-            "actions": [_serialize(item) for item in self.actions],
+            "actions": _public_actions(self.actions),
             "evidence": {key: list(values) for key, values in self.evidence.items()},
             "artifacts": [_serialize(item) for item in self.artifacts],
             "verification": _serialize(self.verification),
             "failure": _serialize(self.failure),
-            "next_actions": [_serialize(item) for item in self.next_actions],
+            "next_actions": _public_next_actions(self.next_actions),
             "user_result": self.user_result,
             "presentation": _serialize(task_presentation(self)),
         }
@@ -232,6 +232,48 @@ def _serialize(value: Any) -> Any:
     if isinstance(value, list):
         return [_serialize(item) for item in value]
     return value
+
+
+def _public_actions(actions: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return [
+        projected
+        for item in actions
+        if (projected := _public_action(item)).get("label")
+    ]
+
+
+def _public_action(action: Any) -> dict[str, str]:
+    """Project action rows to the product contract.
+
+    Actions may be assembled near tool execution, where callers can accidentally
+    attach raw payloads.  The public UI only needs what happened and whether it
+    completed.
+    """
+    if not isinstance(action, dict):
+        return {"label": str(action or "").strip(), "status": ""}
+    return {
+        "label": str(action.get("label") or "").strip(),
+        "status": str(action.get("status") or "").strip(),
+    }
+
+
+def _public_next_action(action: Any) -> dict[str, str]:
+    if not isinstance(action, dict):
+        return {"id": "", "label": str(action or "").strip(), "path": ""}
+    allowed = ("id", "label", "path")
+    return {
+        key: str(action.get(key) or "").strip()
+        for key in allowed
+        if str(action.get(key) or "").strip()
+    }
+
+
+def _public_next_actions(actions: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [
+        projected
+        for item in actions
+        if (projected := _public_next_action(item)).get("id") or projected.get("label")
+    ]
 
 
 def _field(value: Any, key: str, default: Any = None) -> Any:

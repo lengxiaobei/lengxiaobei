@@ -701,8 +701,7 @@ textarea:focus {
 .composer button,
 .search-bar button,
 .stack button,
-.secondary,
-.actions button {
+.secondary {
   background: linear-gradient(135deg, #00eaff, #ff4fd8);
   border-color: transparent;
   border-radius: 8px;
@@ -1861,7 +1860,7 @@ section h2 {
   }
 }
 
-/* Phase 4: Skill stats badges */
+/* ── Memory utility badges ─────────────────────────────────────── */
 .badge {
   display: inline-block;
   padding: 2px 8px;
