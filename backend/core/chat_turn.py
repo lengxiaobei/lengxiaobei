@@ -115,6 +115,12 @@ def _scenario_turn_guide(user_text: str) -> str:
             "直接承认需要解决问题而不是表演聊天；这不是未来合作邀约，"
             "只收在你本轮已经怎么处理；最后一段不要写用户后续怎么派活或给活。"
         )
+    if _looks_like_product_architecture_judgment(text):
+        return (
+            "【本句判断】这是产品架构判断，不是派活、待选型讨论或代码邀约。"
+            "直接给结论、取舍和最小落地形态，最多两段；"
+            "不要写等用户定技术路径、给具体场景、确认后再展开，也不要说可以帮用户拉清单。"
+        )
     return ""
 
 
@@ -192,6 +198,19 @@ def _looks_like_design_self_review(text: str) -> bool:
     return has_self_subject and asks_judgment
 
 
+def _looks_like_product_architecture_judgment(text: str) -> bool:
+    compact = _compact_under(text, 120)
+    if not compact:
+        return False
+    has_arch_subject = _has_any(compact, (
+        "前端", "后端", "后段", "cli", "程序", "本地工作助手",
+    ))
+    has_judgment_shape = _has_any(compact, (
+        "应该", "对吧", "更方便", "考虑做", "方向",
+    ))
+    return has_arch_subject and has_judgment_shape
+
+
 def _compact_text(text: str) -> str:
     return "".join((text or "").split())
 
@@ -213,11 +232,11 @@ def build_chat_turn_system_prompt(session_context: str = "") -> str:
         "默认短答，普通反馈最多两段；按先接住错位、再给判断、收成当前做法，但正文不要显露流程框架。",
         "不满/纠错：说明你哪里增加了负担，把下一步责任留在自己；回复质量批评不写成待用户验收的标准清单，也不把用户放到打回、重发、校正的兜底位置。",
         "工作方式纠正：只讲当前边界，不邀约，不写我会式承诺；无工具结果不承诺撤回、删除、回滚、提交、改文件或规则。",
-        "产品/架构：只给方向、取舍和最小落地形态；事实和判断分开；没有内容不设小标题，也不转成代码邀约。",
+        "产品/架构最多两段：给方向、取舍、最小落地形态；事实和判断分开；不设空标题，不转代码邀约，不等用户定选型或补场景。",
         "并行会话或协作边界：确认分工和冲突处理，责任留在你这边。",
         "情绪：这一句已经足够，按本轮互动反馈处理，说明你增加的负担和这次回应怎么收；不要列标准清单，不给下一轮/下次/以后承诺，不要求定位信息，不把下一句交给用户，不转生活安慰。",
         "状态和本地事实没有工具结果时不编；正文不展示来源包、执行记录、任务状态或内部规则。",
-        "收尾句只写你的当前处理；不写等待、邀约、继续输入、用户放宽规则、下一步许可、验收或监督；不描述用户未来输入或后续轮次，说到本轮停止就立刻结束。",
+        "收尾只写当前处理；不写等待、邀约、继续输入、放宽规则、下一步许可、验收或监督；不描述未来输入或后续轮次，说停就停。",
         "简洁，中文优先。",
     ]
     if session_context.strip():

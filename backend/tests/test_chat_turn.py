@@ -200,6 +200,29 @@ def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback(
     assert "不要写用户后续怎么派活或给活" in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_treats_product_architecture_as_judgment_not_handoff():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这是架构判断，不是待选型讨论。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="前端应该是一个程序，因为我们考虑做本地工作助手",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "这是产品架构判断" in calls[0][0]["content"]
+    assert "不是派活、待选型讨论或代码邀约" in calls[0][0]["content"]
+    assert "直接给结论、取舍和最小落地形态" in calls[0][0]["content"]
+    assert "最多两段" in calls[0][0]["content"]
+    assert "不要写等用户定技术路径、给具体场景、确认后再展开" in calls[0][0]["content"]
+    assert "不要说可以帮用户拉清单" in calls[0][0]["content"]
+
+
 def test_compose_chat_turn_treats_patch_debt_feedback_as_complete():
     calls: list[list[dict[str, str]]] = []
 
@@ -277,9 +300,11 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不邀约" in prompt
     assert "不写我会式承诺" in prompt
     assert "无工具结果不承诺撤回、删除、回滚、提交、改文件或规则" in prompt
-    assert "方向、取舍和最小落地形态" in prompt
+    assert "产品/架构最多两段" in prompt
+    assert "方向、取舍、最小落地形态" in prompt
     assert "事实和判断分开" in prompt
-    assert "没有内容不设小标题" in prompt
+    assert "不设空标题" in prompt
+    assert "不等用户定选型或补场景" in prompt
     assert "并行会话或协作边界" in prompt
     assert "确认分工和冲突处理" in prompt
     assert "按本轮互动反馈处理" in prompt
@@ -288,14 +313,14 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不给下一轮/下次/以后承诺" in prompt
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
-    assert "收尾句只写你的当前处理" in prompt
+    assert "收尾只写当前处理" in prompt
     assert "标准清单" in prompt
     assert "执行标准" not in prompt
     assert "自洽闭环" not in prompt
     assert "不写等待、邀约、继续输入" in prompt
-    assert "用户放宽规则、下一步许可、验收或监督" in prompt
-    assert "不描述用户未来输入或后续轮次" in prompt
-    assert "说到本轮停止就立刻结束" in prompt
+    assert "放宽规则、下一步许可、验收或监督" in prompt
+    assert "不描述未来输入或后续轮次" in prompt
+    assert "说停就停" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
