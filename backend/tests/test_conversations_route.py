@@ -670,11 +670,14 @@ def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
     assert event["suspected_owner"] == "backend/core/commander.py"
     assert "test_unfulfilled_intent_guard.py" in event["verification_command"]
     assert event["repair_task"]["target"] == "backend/core/commander.py"
+    assert event["regression_test"]["target"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in event["regression_test"]["command"]
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is True
     assert rt.events[-1]["payload"]["failure_class"] == "no_tool_call"
     assert rt.events[-1]["payload"]["suspected_owner"] == "backend/core/commander.py"
     assert "test_unfulfilled_intent_guard.py" in rt.events[-1]["payload"]["verification_command"]
+    assert "test_unfulfilled_intent_guard.py" in rt.events[-1]["payload"]["regression_test"]["command"]
     assert "discovered_tasks" not in rt.events[-1]["payload"]
 
 

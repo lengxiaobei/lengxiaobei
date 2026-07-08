@@ -10,6 +10,7 @@ from backend.core.failure_event import (
     classify_failure_source,
     make_failure_event,
     repair_task_for_failure,
+    regression_test_for_failure,
     verification_for_failure_class,
 )
 
@@ -175,6 +176,7 @@ def test_repair_task_for_user_cancel_is_empty():
     classification = classify_failure_event(event)
 
     assert repair_task_for_failure(event, classification) == {}
+    assert regression_test_for_failure(classification) == {}
 
 
 def test_make_failure_event_trims_large_assistant_text():
@@ -214,6 +216,10 @@ def test_make_failure_event_persists_repair_evidence():
     assert "test_unfulfilled_intent_guard.py" in payload["verification_command"]
     assert payload["repair_task"]["target"] == "backend/core/commander.py"
     assert "帮我打开桌面方案文档" in payload["repair_task"]["instruction"]
+    assert payload["regression_test"]["target"] == "backend/core/commander.py"
+    assert payload["regression_test"]["failure_class"] == "no_tool_call"
+    assert "test_unfulfilled_intent_guard.py" in payload["regression_test"]["command"]
+    assert "不能只承诺不动手" in payload["regression_test"]["assertion"]
     assert payload["actionable"] is True
 
 
@@ -241,10 +247,13 @@ def test_failure_event_journal_appends_jsonl_and_reads_recent(tmp_path):
     assert payload["failure_class"] == "no_tool_call"
     assert payload["repair_task"]["target"] == "backend/core/commander.py"
     assert "test_unfulfilled_intent_guard.py" in payload["verification_command"]
+    assert payload["regression_test"]["target"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in payload["regression_test"]["command"]
 
     recent = journal.recent(limit=1)
     assert [item.id for item in recent] == [second.id]
     assert recent[0].source == "didnt_act"
     assert recent[0].failure_class == "no_tool_call"
     assert recent[0].repair_task["target"] == "backend/core/commander.py"
+    assert recent[0].regression_test["failure_class"] == "no_tool_call"
     assert first.id != second.id

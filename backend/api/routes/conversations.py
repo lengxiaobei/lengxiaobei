@@ -22,6 +22,7 @@ from backend.core.failure_event import (
     FailureEventJournal,
     classify_failure_event,
     repair_task_for_failure,
+    regression_test_for_failure,
     verification_for_failure_class,
 )
 from backend.core.stream_events import set_event_sink, reset_event_sink
@@ -166,6 +167,7 @@ def _failure_event_payload(event: FailureEvent, *, auto: bool) -> dict[str, Any]
         "suspected_owner": classification.suspected_owner,
         "verification_command": verification_for_failure_class(classification.failure_class),
         "repair_task": repair_task,
+        "regression_test": regression_test_for_failure(classification),
         "actionable": classification.actionable,
         "auto": auto,
     }

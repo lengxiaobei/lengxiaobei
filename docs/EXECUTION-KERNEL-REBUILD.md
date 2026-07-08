@@ -231,6 +231,9 @@ FailureEvent {
 }
 ```
 
+`repair_task` says what to change; `regression_test` says which runnable gate
+proves the same failure class is not back.  Both are persisted with the event.
+
 Sources:
 
 - explicit user feedback such as retry, cancel, edit-and-resend, or "答非所问";

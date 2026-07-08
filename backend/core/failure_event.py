@@ -74,6 +74,7 @@ class FailureEvent:
     suspected_owner: str = ""
     verification_command: str = ""
     repair_task: dict[str, str] = field(default_factory=dict)
+    regression_test: dict[str, str] = field(default_factory=dict)
     actionable: bool = True
     resolved_at: float | None = None
 
@@ -262,6 +263,19 @@ def repair_task_for_failure(event: FailureEvent, classification: FailureClassifi
     }
 
 
+def regression_test_for_failure(classification: FailureClassification) -> dict[str, str]:
+    """Return the regression gate that proves the failure class stays fixed."""
+    if not classification.actionable:
+        return {}
+    command = verification_for_failure_class(classification.failure_class)
+    return {
+        "failure_class": classification.failure_class,
+        "target": classification.suspected_owner,
+        "command": command,
+        "assertion": _regression_assertion(classification.failure_class),
+    }
+
+
 def make_failure_event(
     *,
     source: str,
@@ -291,6 +305,7 @@ def make_failure_event(
         suspected_owner=classification.suspected_owner,
         verification_command=verification_for_failure_class(classification.failure_class),
         repair_task=repair_task_for_failure(event, classification),
+        regression_test=regression_test_for_failure(classification),
         actionable=classification.actionable,
     )
 
@@ -373,6 +388,22 @@ def _repair_title(failure_class: str) -> str:
         "wrong_answer": "补上答非所问回归",
     }
     return labels.get(failure_class, "补上失败回归")
+
+
+def _regression_assertion(failure_class: str) -> str:
+    labels = {
+        "no_tool_call": "同类执行请求不能只承诺不动手；必须执行工具或明确阻塞。",
+        "execution_stalled": "同类任务必须留下完成、阻塞或未验证的可读证据。",
+        "stream_broken": "流式中断必须结束前台等待并记录失败事件。",
+        "model_unavailable": "模型不可用不能冒充完成，且不能暴露 provider 噪声。",
+        "tool_denied": "工具权限失败必须给出用户可理解原因和下一步。",
+        "tool_error": "工具失败必须归因到可验证边界，并保留回归证据。",
+        "memory_miss": "同类记忆信息必须能写入或召回。",
+        "ui_misleading": "前台动作必须接通真实能力，否则不能展示。",
+        "wrong_doc": "本地文档选择必须命中用户要的文件。",
+        "wrong_answer": "同类反馈必须有复现测试，再做最小修复。",
+    }
+    return labels.get(failure_class, "同类失败必须有可运行回归证明。")
 
 
 def _repair_instruction(
