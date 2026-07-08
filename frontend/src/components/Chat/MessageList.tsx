@@ -203,7 +203,7 @@ function MessageBubble({
       setDeliveryActionState({
         action,
         status: "failed",
-        message: err instanceof Error ? err.message : "动作没有发出。",
+        message: "动作没有发出。本地执行服务没有稳定返回，可以稍后重试。",
       });
     }
   }, [deliveryActionState?.status, sendFollowup, sending]);

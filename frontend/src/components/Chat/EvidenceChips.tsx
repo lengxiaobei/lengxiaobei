@@ -166,7 +166,7 @@ export function EvidencePath({ path, mode = "open" }: { path: string; mode?: "op
       setTimeout(() => setOpenState("idle"), 1600);
     } catch (err) {
       setOpenState("failed");
-      setOpenError(err instanceof Error ? err.message : String(err));
+      setOpenError("系统没能打开这个文件");
     }
   }, [apiBase, isRemote, openState, path]);
 

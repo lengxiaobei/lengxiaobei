@@ -156,6 +156,8 @@ in the product tree.
 - Changed the Memory page to reuse the same product-facing error formatter
   instead of truncating and displaying raw API/HTTP error messages from page
   handlers.
+- Changed chat delivery/open-action failures to show fixed product wording
+  instead of surfacing raw JavaScript/API error messages in button status text.
 - Projected `/api/system/status` and `/api/llm/status` down to product fields
   needed by the UI: active provider/model, usable flag, health flag, and model
   list. Provider base URLs, credential state, fail counts, raw last errors,

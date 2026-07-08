@@ -306,6 +306,7 @@ def test_text_loop_does_not_grow_static_feedback_fallbacks():
 
 def test_plain_chat_does_not_regrow_static_conversation_contracts():
     sources = "\n".join([
+        _read("backend/core/commander.py"),
         _read("backend/core/chat_turn.py"),
         _read("backend/core/task_contract.py"),
         _read("backend/core/prompting.py"),
@@ -346,6 +347,15 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
         "为什么让人不舒服",
         "判断点明错位",
         "理由说明为什么让人不舒服",
+        "_plain_chat_context",
+        "_repair_direct_chat_reply",
+        "_direct_chat_reply_needs_repair",
+        "_direct_chat_fallback",
+        "本轮普通对话回复要求",
+        "客服式开场",
+        "开放式追问",
+        "复述前情",
+        "上一条仍在索取上下文",
     ]
 
     for marker in forbidden:
@@ -558,6 +568,16 @@ def test_frontend_message_state_does_not_store_internal_turn_metrics():
     assert "elapsedMs?: number" not in source
     assert "meta.iterations" not in source
     assert "meta.elapsed_ms" not in source
+
+
+def test_chat_action_components_do_not_surface_raw_error_messages():
+    message_list = _read("frontend/src/components/Chat/MessageList.tsx")
+    evidence_chips = _read("frontend/src/components/Chat/EvidenceChips.tsx")
+
+    assert "err.message" not in message_list
+    assert "String(err)" not in message_list
+    assert "err.message" not in evidence_chips
+    assert "String(err)" not in evidence_chips
 
 
 def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_buckets():
