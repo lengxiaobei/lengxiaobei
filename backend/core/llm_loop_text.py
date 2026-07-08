@@ -147,7 +147,7 @@ def _looks_like_permission_handoff(text: str) -> bool:
         "是否需要我", "我可以继续", "我可以接着", "你想往哪边走",
     )):
         return False
-    return "?" in compact or "？" in compact or "吗" in compact
+    return "?" in compact or "？" in compact or "吗" in compact or "还是" in compact
 
 
 def _format_action_hint(task_contract: TaskContract) -> str:
