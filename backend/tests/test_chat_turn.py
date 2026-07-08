@@ -42,10 +42,10 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "先担偏差" in calls[0][1]
     assert "源头落到理解、展开或证据" in calls[0][1]
     assert "不转安慰" in calls[0][1]
-    assert "能力期待反馈本身就是任务" in calls[0][1]
+    assert "能力期待反馈就是任务" in calls[0][1]
     assert "给当前判断，点明本轮偏差" in calls[0][1]
-    assert "上下文/原文不足仍给当前判断" in calls[0][1]
-    assert "不提缺材料，也不索取" in calls[0][1]
+    assert "上下文/原文不足，只判断当前话语" in calls[0][1]
+    assert "不补背景、不编人事细节" in calls[0][1]
     assert "单一立场" in calls[0][1]
     assert "不写两种可能、条件分叉、用户动作建议" in calls[0][1]
     assert "来源包、记录、本提示或内部规则" in calls[0][1]
@@ -133,13 +133,13 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "先担偏差" in prompt
     assert "源头落到理解、展开或证据" in prompt
     assert "不转安慰" in prompt
-    assert "能力期待反馈本身就是任务" in prompt
+    assert "能力期待反馈就是任务" in prompt
     assert "给当前判断，点明本轮偏差" in prompt
-    assert "上下文/原文不足仍给当前判断" in prompt
-    assert "不提缺材料，也不索取" in prompt
+    assert "上下文/原文不足，只判断当前话语" in prompt
+    assert "不补背景、不编人事细节" in prompt
     assert "单一立场" in prompt
     assert "不写两种可能、条件分叉、用户动作建议" in prompt
-    assert "不写标题、清单、流程框架" in prompt
+    assert "不写标题、清单、流程" in prompt
     assert "本提示或内部规则" in prompt
     assert "每句用陈述句" in prompt
     assert "不疑问、不祈使、不索要" in prompt
