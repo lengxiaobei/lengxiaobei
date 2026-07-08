@@ -53,7 +53,7 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
-    assert "已完成一次定位：继续改造吧" in result["text"]
+    assert "只拿到了执行摘要，还没有形成可用结论：继续改造吧" in result["text"]
     assert "实际动作：" in result["text"]
     assert "执行细节：" not in result["text"]
     assert "运行了 1 项本地命令" in result["text"]

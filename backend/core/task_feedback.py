@@ -186,7 +186,7 @@ def compact_general_task_reply(
         }.get(status, "检查已处理")
     else:
         title = {
-            "completed": "已完成一次定位",
+            "completed": "只拿到了执行摘要，还没有形成可用结论",
             "completed_unverified": "已执行，待检查",
             "incomplete": "这轮没做完整",
             "blocked": "这轮卡住了",
