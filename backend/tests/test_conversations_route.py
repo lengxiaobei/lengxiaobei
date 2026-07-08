@@ -229,6 +229,56 @@ class _VerificationFailedCommander:
         }
 
 
+class _MissingVerificationCommander:
+    async def handle_message(
+        self,
+        text: str,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+        include_debug: bool = False,
+    ):
+        return {
+            "text": "保存好了",
+            "task_run": {
+                "id": "run-unverified",
+                "session_id": session_id or "",
+                "objective": text,
+                "kind": "local_work",
+                "status": "completed_unverified",
+                "plan": ["产物必须落到真实路径", "必须读回或检查产物可用"],
+                "actions": [{"label": "处理 1 个文件", "status": "done"}],
+                "evidence": {
+                    "tools_used": ["filesystem_write"],
+                    "files_changed": ["/tmp/lengxiaobei-note.txt"],
+                    "artifacts": ["/tmp/lengxiaobei-note.txt"],
+                    "verification": [],
+                    "failures": [],
+                },
+                "artifacts": [{"path": "/tmp/lengxiaobei-note.txt", "kind": "file"}],
+                "verification": {
+                    "status": "missing",
+                    "summary": "还没有完成可确认的检查。",
+                    "checks": [],
+                },
+                "failure": {
+                    "layer": "verification",
+                    "category": "completed_unverified",
+                    "summary": "还没有完成可确认的检查。",
+                    "next_step": "补一次读回或检查，确认产物真的可用。",
+                    "evidence": [],
+                },
+                "next_actions": [{"id": "verify", "label": "补检查"}],
+                "user_result": "保存好了",
+            },
+            "tool_calls": [],
+            "iterations": 0,
+            "elapsed_ms": 3.0,
+            "run_id": "run-unverified",
+            "skill_hits": [],
+        }
+
+
 def test_auto_failure_source_uses_task_run_as_authoritative_contract():
     result = {
         "text": "我需要重新拆一下再做。",
@@ -275,6 +325,38 @@ def test_auto_failure_source_keeps_failed_verification_as_internal_tool_error():
     }
 
     assert _auto_failure_source(result) == "tool_error"
+
+
+def test_auto_failure_source_keeps_missing_verification_distinct_from_no_tool_call():
+    result = {
+        "text": "保存好了",
+        "task_run": {
+            "id": "run-unverified",
+            "kind": "local_work",
+            "status": "completed_unverified",
+            "evidence": {
+                "tools_used": ["filesystem_write"],
+                "files_changed": ["/tmp/lengxiaobei-note.txt"],
+                "artifacts": ["/tmp/lengxiaobei-note.txt"],
+                "verification": [],
+                "failures": [],
+            },
+            "verification": {
+                "status": "missing",
+                "summary": "已经有进展，但还没有完成可确认的检查。",
+                "checks": [],
+            },
+            "failure": {
+                "layer": "verification",
+                "category": "completed_unverified",
+                "summary": "还没有完成可确认的检查。",
+                "next_step": "补一次读回或检查，确认产物真的可用。",
+                "evidence": [],
+            },
+        },
+    }
+
+    assert _auto_failure_source(result) == "verification_missing"
 
 
 def test_auto_failure_source_ignores_legacy_assessment_without_task_run():
@@ -548,6 +630,30 @@ def test_conversation_route_auto_failure_event_emits_classification_and_verifier
     assert "discovered_tasks" not in payload
 
 
+def test_conversation_route_auto_journals_missing_verification_as_execution_stalled(tmp_path):
+    rt = _Runtime(data_dir=tmp_path)
+    rt.session_manager = _SessionManager()
+    rt.commander = _MissingVerificationCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="把这个保存成文件", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["task_run"]["status"] == "completed_unverified"
+    lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "verification_missing"
+    assert event["message_id"] == "run-unverified"
+    assert "auto_task_failure status=completed_unverified" in event["user_signal"]
+    payload = rt.events[-1]["payload"]
+    assert payload["auto"] is True
+    assert payload["source"] == "verification_missing"
+    assert payload["failure_class"] == "execution_stalled"
+    assert payload["suspected_owner"] == "backend/core/task_assessment.py"
+    assert "test_task_assessment.py" in payload["verification_command"]
+    assert "discovered_tasks" not in payload
+
+
 def test_conversation_route_uses_task_run_artifacts_for_recent_local_context():
     rt = _Runtime()
     rt.session_manager = _SessionManager()
@@ -666,3 +772,5 @@ def test_public_failure_feedback_rejects_internal_failure_sources():
         FailureFeedbackInput(source="tool_error")
     with pytest.raises(ValidationError):
         FailureFeedbackInput(source="no_tool_call")
+    with pytest.raises(ValidationError):
+        FailureFeedbackInput(source="verification_missing")

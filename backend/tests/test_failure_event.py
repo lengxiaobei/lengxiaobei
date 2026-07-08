@@ -37,6 +37,25 @@ def test_classify_failure_event_maps_no_tool_call():
     assert classification.confidence >= 0.8
 
 
+def test_classify_failure_event_maps_missing_verification_to_task_assessment():
+    event = make_failure_event(
+        source="verification_missing",
+        user_signal=(
+            "auto_task_failure status=completed_unverified; objective=把这个保存成文件; "
+            "reason=还没有完成可确认的检查。"
+        ),
+        assistant_text="保存好了",
+    )
+
+    classification = classify_failure_event(event)
+    command = verification_for_failure_class(classification.failure_class)
+
+    assert classification.failure_class == "execution_stalled"
+    assert classification.suspected_owner == "backend/core/task_assessment.py"
+    assert classification.confidence >= 0.8
+    assert "test_task_assessment.py" in command
+
+
 def test_classify_failure_event_keeps_cancel_non_actionable():
     event = make_failure_event(source="user_cancel", user_signal="cancel_button")
 

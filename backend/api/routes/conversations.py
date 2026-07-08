@@ -136,6 +136,8 @@ def _auto_failure_source(result: dict[str, Any]) -> str:
 
     if status not in {"blocked", "failed", "completed_unverified", "stalled", "incomplete"}:
         return ""
+    if status == "completed_unverified" or failure_category == "completed_unverified":
+        return "verification_missing"
     if failure_category == "stalled" or "no tool" in reason or "no tool was executed" in reason:
         return "no_tool_call"
     if _turn_list(evidence.get("failures")) or ("tool" in reason and "fail" in reason):

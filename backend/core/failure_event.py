@@ -21,6 +21,7 @@ FailureSource = Literal[
     "edit_resend",
     "bad_answer",
     "didnt_act",
+    "verification_missing",
     "tool_error",
     "no_tool_call",
     "stream_error",
@@ -49,6 +50,7 @@ _SOURCE_DEFAULTS: dict[str, tuple[FailureArea, FailureSeverity]] = {
     "edit_resend": ("commander", "medium"),
     "bad_answer": ("commander", "medium"),
     "didnt_act": ("commander", "high"),
+    "verification_missing": ("commander", "medium"),
     "tool_error": ("tool", "medium"),
     "no_tool_call": ("commander", "high"),
     "stream_error": ("frontend", "medium"),
@@ -104,6 +106,14 @@ def classify_failure_event(event: FailureEvent) -> FailureClassification:
             0.99,
             "user cancelled or interrupted the turn; record signal but do not create repair work",
             actionable=False,
+        )
+    if event.source == "verification_missing":
+        return _classification(
+            event,
+            "execution_stalled",
+            "backend/core/task_assessment.py",
+            0.86,
+            "work produced output but did not leave verification evidence",
         )
     if event.source in {"didnt_act", "no_tool_call"}:
         return _classification(
