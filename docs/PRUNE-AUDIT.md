@@ -326,21 +326,22 @@ in the product tree.
 ## Current Size
 
 Measured from tracked source files, excluding dependencies, virtualenvs,
-`node_modules`, and build output:
+`node_modules`, build output, and package lockfiles:
 
-- Total tracked source/docs/scripts: about 49.5k lines.
-- Production backend code: about 24.9k lines.
-- `backend/tests`: about 15.1k lines.
-- `frontend/src`: about 8.4k lines.
-- `docs` and `scripts`: about 0.9k lines after keeping only current boundary
+- Total tracked source/docs/scripts: about 45.8k lines.
+- Production backend code: about 21.3k lines.
+- `backend/tests`: about 15.5k lines.
+- `frontend/src`: about 7.7k lines.
+- `docs` and `scripts`: about 1.3k lines after keeping only current boundary
   docs.
 
 Largest current files:
 
-- `frontend/src/styles.css`: about 2.6k lines after removing the obsolete
+- `frontend/src/styles.css`: about 2.1k lines after removing the obsolete
   streaming tool-detail styles.
-- `frontend/src/stores/chatStore.ts`: about 1.0k lines.
-- `frontend/src/pages/ChatPage.tsx`: about 1.0k lines.
+- `frontend/src/stores/chatStore.ts`: about 0.9k lines.
+- `frontend/src/pages/ChatPage.tsx`: about 0.8k lines after extracting the
+  model switcher and streaming draft components.
 - `backend/memory/sqlite_backend.py`: about 0.47k lines after splitting
   memory-node storage and deleting the obsolete flat-memory adapter.
 - `backend/storage/memory_node_store.py`: about 0.5k lines.
@@ -389,6 +390,19 @@ Delete or isolate code that only exists as:
 - status panels without real data,
 - tests for deleted routes,
 - generated artifacts accidentally committed as source.
+
+## Current Coordination Boundary
+
+The worktree may be edited by more than one Codex session.  Do not treat a
+dirty file as disposable until its owner is known.
+
+- Ordinary chat final-exit behavior is currently owned by the chat-reply
+  session.  This session should not rewrite `backend/core/chat_turn.py` or
+  `backend/tests/test_chat_turn.py` while that diff is active.
+- Execution-kernel cleanup, `TaskRun` boundaries, frontend product-surface
+  simplification, and prune audits remain in this session.
+- If a conflict appears, prefer deleting the duplicate implementation after
+  tests prove the source owner, not adding a compatibility branch.
 
 ## Current High-Value Prune Targets
 

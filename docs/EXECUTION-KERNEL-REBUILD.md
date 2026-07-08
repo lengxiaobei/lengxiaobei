@@ -318,13 +318,14 @@ Delete or hide:
 
 ## Boundary Audit
 
-Measured on 2026-07-08, excluding `.venv`, `node_modules`, and build output:
+Measured on 2026-07-08 from tracked source/docs/scripts, excluding `.venv`,
+`node_modules`, build output, and package lockfiles:
 
-- backend production code: about 24.9k lines;
-- backend tests: about 15.1k lines;
-- frontend source: about 8.4k lines;
-- docs and scripts: about 0.9k lines;
-- total project source surface: about 49.5k lines.
+- backend production code: about 21.3k lines;
+- backend tests: about 15.5k lines;
+- frontend source: about 7.7k lines;
+- docs and scripts: about 1.3k lines;
+- total source/docs/scripts surface: about 45.8k lines.
 
 This is still too large for the current product value.  The reduction target is
 not a vanity line-count target; it is to make the execution kernel small enough
@@ -503,11 +504,15 @@ The project is still too large. Biggest pressure points:
 The next work must follow this order.  Do not skip ahead to feature polish.
 
 1. Stabilize the editing boundary.
-   - Only one coding agent may modify the repository at a time.
+   - Only one coding agent may modify a source owner at a time.
    - Before changing source, `git status --short` must show either a clean
      tree or explicitly named unrelated files.
-   - If another agent keeps rewriting a file, stop and disable that agent
-     before continuing; do not fight it with repeated patches.
+   - If another agent is actively changing the same source owner, do not fight
+     it with repeated patches. Either hand the owner off or work on a different
+     owner and leave the dirty files untouched.
+   - Current split: ordinary chat final-exit work belongs to the chat-reply
+     session; execution kernel, TaskRun, frontend boundary, and pruning belong
+     to this session unless explicitly reassigned.
 
 2. Enforce anti-patch guardrails.
    - Reply-quality fixes must not add phrase-specific retry functions,

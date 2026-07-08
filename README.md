@@ -33,7 +33,7 @@ python -m backend.cli "检查项目状态，告诉我最需要先修什么"
 -> frontend/src/pages/ChatPage.tsx
 -> backend/gateway/server.py
 -> backend/core/commander.py
--> backend/core/task_contract.py
+-> backend/core/task_interpreter.py / backend/core/task_run.py
 -> backend/core/bounded_execution.py 或 LLM tool loop
 -> backend/tools/registry.py
 -> backend/memory/sqlite_backend.py
@@ -89,7 +89,7 @@ python -m backend.cli "检查项目状态，告诉我最需要先修什么"
 
 谨慎处理：
 
-- `backend/autonomy/*` 只保留为内部失败事件和 MicroTask 底层库，不默认初始化 runner。
+- `FailureEvent` 是当前失败沉淀边界；不要恢复已删除的 `backend/autonomy/*`、MicroTask runner 或隐藏 tick。
 - `data/` 是运行态数据，不属于代码瘦身对象；数据库不要为了降行数删除。
 - `frontend/src/components/Chat/MessageList.tsx` 和 `frontend/src/stores/chatStore.ts` 这类高频文件要小步改、先读上下文再动。
 

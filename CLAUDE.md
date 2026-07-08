@@ -90,15 +90,15 @@ LengXiaobei is a local-first execution agent inspired by OpenClaw, Hermes, and O
 
 The canonical backend entrypoint is `backend/main.py`, which exposes `backend.gateway.server:create_app()`. `backend/gateway/server.py` creates the FastAPI app, installs CORS from settings, mounts all `/api/*` routers, starts/stops the runtime scheduler, and exposes `/ws` for realtime gateway messages.
 
-Runtime composition happens in `backend/core/runtime_factory.py`. It constructs the SQLite-backed memory tree, vector store, SKILL.md playbook library, tool registry, dispatcher, scheduler, model router, and commander, then packages them into a `RuntimeContext`. Internal MicroTask/autonomy runtime is only wired when internal APIs or the explicit autonomy tick flag are enabled.
+Runtime composition happens in `backend/core/runtime_factory.py`. It constructs the SQLite-backed memory tree, vector store, SKILL.md playbook library, tool registry, dispatcher, scheduler, model router, and commander, then packages them into a `RuntimeContext`. The old MicroTask/autonomy runner is not wired into the product runtime; do not reintroduce it through flags or hidden APIs.
 
 The main conversation flow is: frontend chat store posts a message to `/api/conversations`; `backend/api/routes/conversations.py` calls `RuntimeContext.commander.handle_message`; `backend/core/commander.py` records the user message into memory, recalls related memory, builds a lightweight rule-based plan, optionally dispatches a tool through `backend/core/dispatcher.py`, or falls back to the configured LLM adapter; then it writes the assistant response back to memory and returns it to the frontend.
 
-The tool layer is centered on `backend/tools/registry.py` and `backend/core/dispatcher.py`. Built-in tools live under `backend/tools/builtin/` for filesystem, shell, web, browser, code engineering, todo, and local message delivery. Skills are SKILL.md playbooks stored under `data/skills`; they are instructions injected into the model context, not executable YAML or generated code.
+The tool layer is centered on `backend/tools/registry.py` and `backend/core/dispatcher.py`. Built-in tools live under `backend/tools/builtin/` for filesystem, shell, web, browser, and code engineering. Deleted tool stubs such as private todo JSON and local message delivery must not come back unless they have a foreground result, verification path, and tests. Skills are SKILL.md playbooks stored under `data/skills`; they are instructions injected into the model context, not executable YAML or generated code.
 
 The memory layer uses `backend/memory/sqlite_backend.py` as primary persistence under `data/sqlite/agent.db`. `backend/memory/tree.py` provides structured long-term memory, `backend/memory/vector_store.py` provides semantic-ish retrieval with local fallback behavior, and `backend/memory/curator.py` handles local memory cleanup.
 
-Internal-only repair/autonomy code lives under `backend/autonomy/` and is not part of the normal foreground product path. The default scheduler runs maintenance such as memory reindexing and memory curation; user crons and MicroTask ticks require explicit flags/internal APIs.
+Failure evidence lives in the foreground core as `FailureEvent`; hidden autonomy, user crons, and MicroTask ticks are not default product capabilities. The default scheduler runs maintenance such as memory reindexing, trace reaping, and memory curation only.
 
 The frontend is a React 18 + TypeScript + Zustand app under `frontend/src`. `frontend/src/App.tsx` currently exposes Chat and Memory tabs only. Internal pages for skills, autonomy, trace, and crons were removed from the product surface until each has a complete user-facing loop.
 
