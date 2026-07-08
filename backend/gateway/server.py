@@ -127,11 +127,24 @@ def create_app(
                 await ws.send_json({"type": "agent.thinking", "payload": {"text": "planning"}})
                 # Route through Commander for proper intent detection
                 # (was bypassing Commander → agent_loop directly, causing mismatched replies)
-                result = await runtime.commander.handle_message(
-                    text,
-                    channel="websocket",
-                    include_debug=False,
-                )
+                try:
+                    result = await runtime.commander.handle_message(
+                        text,
+                        channel="websocket",
+                        include_debug=False,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    runtime.logger.exception("websocket turn failed: %s", exc)
+                    conversations._record_turn_exception_event(
+                        runtime,
+                        exc=exc,
+                        user_text=text,
+                        session_id="",
+                    )
+                    result = {
+                        "text": conversations._turn_exception_reply(),
+                        "inline_answer": True,
+                    }
                 await ws.send_json(
                     {
                         "type": "chat.response",

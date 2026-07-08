@@ -616,6 +616,16 @@ def test_stream_error_event_does_not_expose_raw_exception_text():
     assert 'json.dumps({"error": str(exc)}' not in source
 
 
+def test_websocket_turn_failures_use_safe_product_response():
+    source = _read("backend/gateway/server.py")
+
+    assert "conversations._record_turn_exception_event" in source
+    assert "conversations._turn_exception_reply()" in source
+    assert "public_turn_result(result" in source
+    assert '"payload": {"message": str(exc)}' not in source
+    assert '"payload": {"error": str(exc)}' not in source
+
+
 def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_buckets():
     source = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
 

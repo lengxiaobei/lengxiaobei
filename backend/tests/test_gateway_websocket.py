@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+import json
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,19 @@ class _Commander:
             "run_id": "run-ws",
             "skill_hits": ["debug"],
         }
+
+
+class _BoomCommander:
+    async def handle_message(
+        self,
+        text: str,
+        *,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+        include_debug: bool = False,
+    ) -> dict[str, Any]:
+        raise RuntimeError("provider stack exploded")
 
 
 class _Runtime:
@@ -88,3 +102,31 @@ def test_websocket_response_uses_public_turn_result(monkeypatch, tmp_path):
     assert "skill_hits" not in payload
     assert runtime.touches == ["websocket"]
     assert runtime.commander.include_debug_seen is False
+
+
+def test_websocket_turn_exception_returns_safe_response_and_failure_event(monkeypatch, tmp_path):
+    runtime = _Runtime(tmp_path)
+    runtime.commander = _BoomCommander()
+    monkeypatch.setattr(server, "build_runtime", lambda **_kwargs: runtime)
+    app = server.create_app(project_root=tmp_path, data_dir=tmp_path / "data")
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            assert ws.receive_json()["type"] == "system.connected"
+            assert ws.receive_json()["type"] == "system.status"
+
+            ws.send_json({"type": "chat.message", "payload": {"text": "跑一下检查"}})
+            assert ws.receive_json()["type"] == "agent.thinking"
+            response = ws.receive_json()
+
+    assert response["type"] == "chat.response"
+    payload = response["payload"]
+    assert "执行中断" in payload["text"]
+    assert "provider stack exploded" not in payload["text"]
+
+    lines = (tmp_path / "data" / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "turn_exception"
+    assert "跑一下检查" in event["user_signal"]
+    assert "provider stack exploded" in event["assistant_text"]
+    assert runtime.events[-1][0] == "failure_event.recorded"
