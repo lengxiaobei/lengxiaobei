@@ -229,7 +229,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         name="frontend_product_boundary",
-        promise="the workbench renders TaskRun outcomes without internal tool-loop noise",
+        promise="the workbench renders product state without internal implementation noise",
         commands=(
             Command(
                 (
@@ -242,6 +242,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_architecture_boundaries.py::test_chat_action_components_do_not_surface_raw_error_messages",
                     "backend/tests/test_architecture_boundaries.py::test_task_outcome_followup_rows_use_display_text_not_prompt_parsing",
                     "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_name_reference_agents",
+                    "backend/tests/test_architecture_boundaries.py::test_session_titles_do_not_use_generated_ids_as_product_names",
                     "-q",
                 )
             ),

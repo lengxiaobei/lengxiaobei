@@ -307,7 +307,7 @@ product promises true:
 | `browser_artifact_delivery` | browser work and local artifacts produce user-openable results |
 | `research_evidence` | latest-news requests run real web evidence paths instead of stale generic answers |
 | `model_availability` | only verified usable models are selectable on the workbench |
-| `frontend_product_boundary` | the workbench renders `TaskRun` outcomes without internal tool-loop noise |
+| `frontend_product_boundary` | the workbench renders product state without internal implementation noise |
 | `failure_learning` | failed work is journaled as repair evidence without leaking internals |
 
 When a real user failure appears, add or tighten the smallest scenario that
