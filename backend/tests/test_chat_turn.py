@@ -35,7 +35,9 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "回应方式" in calls[0][0][0]["content"]
     assert "工作搭子口径" in calls[0][0][0]["content"]
     assert "先接住错位或问题" in calls[0][0][0]["content"]
-    assert "最小闭环" in calls[0][0][0]["content"]
+    assert "本轮自洽闭环" in calls[0][0][0]["content"]
+    assert "闭环不是命令用户继续输入" in calls[0][0][0]["content"]
+    assert "最终句用第一人称收住" in calls[0][0][0]["content"]
     assert "并行会话只确认边界" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
     assert "不要追加话题选择" in calls[0][0][0]["content"]
@@ -97,6 +99,28 @@ def test_compose_chat_turn_does_not_add_emotion_boundary_to_long_feedback():
     assert "本句判断" not in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_adds_reply_quality_feedback_boundary():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这轮回复没对上，我下一轮先按你的原话判断。"
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="回复全都驴唇不对马嘴",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert result.calls == 1
+    assert "这是对助手回复质量的完整反馈" in calls[0][0]["content"]
+    assert "不是让用户补案例" in calls[0][0]["content"]
+    assert "不要要求用户点名哪条" in calls[0][0]["content"]
+    assert "重发问题、补场景或继续验证" in calls[0][0]["content"]
+
+
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
     prompt = build_chat_turn_system_prompt("上一轮：用户在抱怨回复不可读")
 
@@ -110,11 +134,13 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     prompt = build_chat_turn_system_prompt("")
 
     assert len(prompt) < 520
-    assert "回复工作流" in prompt
-    assert "先接住用户当前话里的错位" in prompt
-    assert "再给清楚判断" in prompt
-    assert "执行标准、最小闭环或当前结论" in prompt
-    assert "不让用户提醒、监督、打断或重述需求" in prompt
+    assert "默认短答" in prompt
+    assert "先接住错位" in prompt
+    assert "再给判断" in prompt
+    assert "正文不要显露流程框架" in prompt
+    assert "把下一步责任留在自己" in prompt
+    assert "不写成待用户验收的标准清单" in prompt
+    assert "不把用户放到打回、重发、校正的兜底位置" in prompt
     assert "方向、取舍和最小落地形态" in prompt
     assert "没有内容不设小标题" in prompt
     assert "并行会话或协作边界" in prompt
@@ -125,9 +151,10 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
     assert "收尾句必须落在你的执行标准" in prompt
+    assert "用第一人称陈述你的动作" in prompt
     assert "最后一段不提供新话题选项" in prompt
     assert "不邀请继续聊" in prompt
-    assert "不能以用户同意、继续输入、下一步许可或监督为条件" in prompt
+    assert "不能以用户同意、继续输入、下一步许可、验收或监督为条件" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
