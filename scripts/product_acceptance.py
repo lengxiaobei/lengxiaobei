@@ -115,6 +115,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_bounded_execution_flow.py::test_direct_shell_command_runs_tool_and_closes_loop",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_runs_bounded_verification_without_llm_loop",
                     "backend/tests/test_bounded_execution_flow.py::test_product_review_quick_action_runs_checks_without_inventing_three_issues",
+                    "backend/tests/test_bounded_execution_flow.py::test_project_size_question_runs_size_audit_not_plain_chat",
                     "backend/tests/test_bounded_execution_flow.py::test_startup_check_quick_action_runs_startup_gate",
                     "backend/tests/test_bounded_execution_flow.py::test_core_path_quick_action_runs_full_project_check",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_surfaces_failed_test_command_as_evidence",

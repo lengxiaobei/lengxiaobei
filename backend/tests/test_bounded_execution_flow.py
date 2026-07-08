@@ -48,6 +48,25 @@ class _ProjectCheckDispatcher:
         self.calls.append((name, args))
         assert name == "shell_exec"
         command = args["command"]
+        if "TOTAL_TRACKED_CODE_LINES" in command:
+            return {
+                "ok": True,
+                "tool": name,
+                "result": {
+                    "returncode": 0,
+                    "stdout": (
+                        "TOTAL_TRACKED_CODE_LINES\t53210\n"
+                        "BACKEND_PY_LINES\t41200\n"
+                        "BACKEND_TEST_PY_LINES\t21400\n"
+                        "BACKEND_APP_PY_LINES\t19800\n"
+                        "FRONTEND_CODE_LINES\t8200\n"
+                        "LARGEST_BACKEND_FILES\n"
+                        "1360\tbackend/core/commander.py\n"
+                        "980\tbackend/core/task_runner.py\n"
+                    ),
+                    "stderr": "",
+                },
+            }
         if "pytest" in command and self.fail_backend:
             return {
                 "ok": True,
@@ -468,6 +487,34 @@ def test_product_review_quick_action_runs_checks_without_inventing_three_issues(
     assert "不能硬编 3 个问题" in result["text"]
     assert "问题 1" not in result["text"]
     assert "第一优先级" not in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
+
+
+def test_project_size_question_runs_size_audit_not_plain_chat():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-project-size-audit"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "项目为什么会这么大5w多代码，后端4w多行这正常吗",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"] == {"mode": "size", "purpose": "size_audit"}
+    assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
+    assert "TOTAL_TRACKED_CODE_LINES" in dispatcher.calls[0][1]["command"]
+    assert "我直接看了当前仓库的体量" in result["text"]
+    assert "后端 Python 约 41,200 行" in result["text"]
+    assert "测试占比约 52%" in result["text"]
+    assert "backend/core/commander.py" in result["text"]
+    assert "不按泛泛经验猜" in result["text"]
+    assert "如果你愿意说一下" not in result["text"]
     assert result["task_run"]["kind"] == "local_work"
 
 

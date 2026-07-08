@@ -57,6 +57,43 @@ def project_check_mode_for_files(files: list[str]) -> str:
 
 
 def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
+    if mode == "size":
+        return [(
+            "项目体量统计",
+            "\n".join([
+                "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 - <<'PY'",
+                "from pathlib import Path",
+                "import subprocess",
+                "files = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()",
+                "code_suffixes = {'.py', '.ts', '.tsx', '.js', '.jsx', '.css', '.html', '.md'}",
+                "skip_parts = {'.venv', 'node_modules', 'dist', 'build', '__pycache__'}",
+                "def usable(path):",
+                "    p = Path(path)",
+                "    return p.suffix in code_suffixes and not (set(p.parts) & skip_parts) and p.exists()",
+                "def count(path):",
+                "    try:",
+                "        return len(Path(path).read_text(encoding='utf-8', errors='ignore').splitlines())",
+                "    except OSError:",
+                "        return 0",
+                "rows = [(path, count(path)) for path in files if usable(path)]",
+                "def total(predicate):",
+                "    return sum(lines for path, lines in rows if predicate(path))",
+                "print(f'TOTAL_TRACKED_CODE_LINES\\t{sum(lines for _, lines in rows)}')",
+                "print(f'BACKEND_PY_LINES\\t{total(lambda p: p.startswith(\"backend/\") and p.endswith(\".py\"))}')",
+                "print(f'BACKEND_TEST_PY_LINES\\t{total(lambda p: p.startswith(\"backend/tests/\") and p.endswith(\".py\"))}')",
+                "print(f'BACKEND_APP_PY_LINES\\t{total(lambda p: p.startswith(\"backend/\") and not p.startswith(\"backend/tests/\") and p.endswith(\".py\"))}')",
+                "print(f'FRONTEND_CODE_LINES\\t{total(lambda p: p.startswith(\"frontend/src/\"))}')",
+                "print('LARGEST_BACKEND_FILES')",
+                "for path, lines in sorted(",
+                "    ((path, lines) for path, lines in rows if path.startswith('backend/') and path.endswith('.py')),",
+                "    key=lambda item: item[1],",
+                "    reverse=True,",
+                ")[:8]:",
+                "    print(f'{lines}\\t{path}')",
+                "PY",
+            ]),
+            60,
+        )]
     if mode == "startup":
         return [
             (
@@ -89,6 +126,9 @@ def format_project_check_reply(
     *,
     purpose: str = "",
 ) -> str:
+    if purpose == "size_audit":
+        return format_size_audit_reply(observations)
+
     lines = ["项目检查完成："]
     failed = False
     passed = 0
@@ -166,6 +206,87 @@ def format_project_check_reply(
     else:
         lines.append(f"\n结论：{passed} 项检查都通过。")
     return "\n".join(lines)
+
+
+def format_size_audit_reply(observations: list[dict[str, Any]]) -> str:
+    if not observations:
+        return "项目体量检查没拿到结果；不能判断代码为什么大。"
+
+    payload = _unwrap_tool_payload(observations[0].get("result"))
+    if not isinstance(payload, dict):
+        return "项目体量检查返回结果异常；不能判断代码为什么大。"
+    returncode = payload.get("returncode")
+    stdout = str(payload.get("stdout") or "")
+    stderr = str(payload.get("stderr") or "")
+    if returncode != 0:
+        summary = summarize_check_output(stdout, stderr)
+        return f"项目体量检查没跑通，退出码 {returncode}。{summary}"
+
+    metrics, largest = _parse_size_audit_output(stdout)
+    if not metrics:
+        return "项目体量检查完成，但输出里没有可用行数统计。"
+
+    total = metrics.get("TOTAL_TRACKED_CODE_LINES", 0)
+    backend = metrics.get("BACKEND_PY_LINES", 0)
+    backend_app = metrics.get("BACKEND_APP_PY_LINES", 0)
+    backend_tests = metrics.get("BACKEND_TEST_PY_LINES", 0)
+    frontend = metrics.get("FRONTEND_CODE_LINES", 0)
+    test_ratio = (backend_tests / backend * 100) if backend else 0.0
+    app_ratio = (backend_app / backend * 100) if backend else 0.0
+
+    lines = [
+        "我直接看了当前仓库的体量，不按泛泛经验猜：",
+        f"- tracked 代码/文档行数约 {total:,} 行。",
+        f"- 后端 Python 约 {backend:,} 行，其中业务/运行时代码约 {backend_app:,} 行，测试约 {backend_tests:,} 行。",
+        f"- 后端里测试占比约 {test_ratio:.0f}%，非测试占比约 {app_ratio:.0f}%；前端 src 约 {frontend:,} 行。",
+    ]
+    if largest:
+        lines.append("- 后端最大文件集中在：")
+        for path, count in largest[:5]:
+            lines.append(f"  {count:,} 行  {path}")
+    lines.append("")
+    if backend_tests and backend_tests >= backend_app * 0.8:
+        lines.append(
+            "判断：后端 4 万多行不一定异常，因为测试吃掉了很大一块；"
+            "真正要审的是非测试大文件和重复测试，而不是直接按总行数砍。"
+        )
+    elif backend_app > 30000:
+        lines.append(
+            "判断：后端业务代码本身已经偏大，应该优先查大文件职责、重复路由和长期不用的执行分支。"
+        )
+    else:
+        lines.append(
+            "判断：当前更像是测试和运行时代码一起把总量抬高；先按最大文件和产品路径审，别按文件大小盲拆。"
+        )
+    return "\n".join(lines)
+
+
+def _parse_size_audit_output(stdout: str) -> tuple[dict[str, int], list[tuple[str, int]]]:
+    metrics: dict[str, int] = {}
+    largest: list[tuple[str, int]] = []
+    in_largest = False
+    for line in stdout.splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        if raw == "LARGEST_BACKEND_FILES":
+            in_largest = True
+            continue
+        parts = raw.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        key, value = parts
+        if in_largest:
+            try:
+                largest.append((value, int(key)))
+            except ValueError:
+                continue
+        else:
+            try:
+                metrics[key] = int(value)
+            except ValueError:
+                continue
+    return metrics, largest
 
 
 def summarize_check_output(stdout: str, stderr: str) -> str:

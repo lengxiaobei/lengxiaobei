@@ -218,6 +218,20 @@ def test_product_review_quick_action_routes_to_project_check():
     assert plan.args["purpose"] == "product_review"
 
 
+def test_project_size_question_routes_to_size_audit():
+    cmd = _make_commander()
+    text = "项目为什么会这么大5w多代码，后端4w多行这正常吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert plan.intent == "project_check"
+    assert plan.args == {"mode": "size", "purpose": "size_audit"}
+
+
 def test_startup_check_quick_action_routes_to_startup_project_check():
     cmd = _make_commander()
     text = "帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对"

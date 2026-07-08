@@ -68,7 +68,15 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "核心路径检查", "前后端核心路径", "前后端核心路径检查",
         "核心路径验证", "核心门禁", "core path", "core checks",
     )
+    size_audit_markers = (
+        "项目为什么会这么大", "项目为什么这么大", "项目这么大",
+        "项目膨胀", "代码膨胀", "后端4w", "后端 4w", "后端四万",
+        "后端4万", "后端 4 万", "后端四w", "5w多代码", "5万多代码",
+        "多少行代码", "代码量", "代码行数", "line count", "loc",
+    )
     if not any(marker in compact or marker in lowered for marker in check_markers):
+        if any(marker in compact or marker in lowered for marker in size_audit_markers):
+            return {"mode": "size", "purpose": "size_audit"}
         if any(marker in compact or marker in lowered for marker in startup_check_markers):
             return {"mode": "startup", "purpose": "startup_check"}
         if any(marker in compact or marker in lowered for marker in core_path_markers):
