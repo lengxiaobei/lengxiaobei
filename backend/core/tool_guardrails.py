@@ -75,7 +75,6 @@ DEFAULT_MUTATING_TOOLS: frozenset[str] = frozenset(
         "edit",
         "delete",
         "memory_save",
-        "todo",
     }
 )
 

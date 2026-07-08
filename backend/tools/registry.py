@@ -14,7 +14,6 @@ from typing import Any, Awaitable, Callable
 from backend.tools.builtin import browser, filesystem, web
 from backend.tools.builtin.code_engineer import CodeEngineer, search_files
 from backend.tools.builtin.shell import run_project_command, run_readonly
-from backend.tools.builtin.todo import make_todo_tool
 
 
 _USER_VISIBLE_TOOL_NAMES = frozenset({
@@ -37,7 +36,6 @@ _USER_VISIBLE_TOOL_NAMES = frozenset({
     "browser_search",
     "browser_fetch_text",
     "browser_screenshot",
-    "todo",
 })
 
 
@@ -94,8 +92,6 @@ class ToolRegistry:
         self.register("browser_search", browser.search)
         self.register("browser_fetch_text", browser.fetch_text)
         self.register("browser_screenshot", browser.screenshot)
-        # User-interaction tools.
-        self.register("todo", make_todo_tool(self.project_root))
 
     def bind(
         self,

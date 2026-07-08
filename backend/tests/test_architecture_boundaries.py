@@ -730,6 +730,17 @@ def test_send_message_stub_tool_is_not_registered_or_kept():
     assert "send_message" not in runtime_tools
 
 
+def test_todo_json_tool_is_not_registered_or_kept():
+    registry = _read("backend/tools/registry.py")
+    runtime_tools = _read("backend/core/runtime_tools.py")
+    guardrails = _read("backend/core/tool_guardrails.py")
+
+    assert not (ROOT / "backend/tools/builtin/todo.py").exists()
+    assert "make_todo_tool" not in registry
+    assert '"todo"' not in runtime_tools
+    assert '"todo"' not in guardrails
+
+
 def test_mcp_wrapper_is_not_wired_into_product_runtime():
     runtime_factory = _read("backend/core/runtime_factory.py")
     gateway = _read("backend/gateway/server.py")

@@ -250,6 +250,10 @@ in the product tree.
 - Removed the MCP wrapper from the product runtime. It was configurable and
   attempted startup registration, but the discovered tools were not exposed
   through the Commander execution loop as a verified product capability.
+- Removed the hidden JSON `todo` tool. The product path for a user asking for a
+  todo app is the local HTML artifact generator, which creates a visible,
+  openable result; the tool only wrote private JSON that no foreground surface
+  consumed.
 
 ## Current Size
 
@@ -423,6 +427,8 @@ Delete or isolate code that only exists as:
   product-visible delivery path, persistence path, or tests.
 - External connector wrappers that are configurable but not fully wired through
   discovery, execution, user-visible progress, verification, and tests.
+- Hidden working-memory tools that store private state without a foreground
+  result, verification path, or user-visible management surface.
 
 ## Rule For Future Changes
 
