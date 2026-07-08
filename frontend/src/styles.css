@@ -465,6 +465,174 @@ nav button.active {
   color: #ffffff;
 }
 
+.mission-live {
+  background: rgba(47, 252, 255, 0.035);
+}
+
+.mission-objective {
+  color: #ffffff;
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mission-stepper {
+  display: grid;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.mission-step {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: var(--text-muted);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 22px minmax(0, 1fr);
+  min-height: 32px;
+  padding: 6px 8px;
+}
+
+.mission-step span {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 50%;
+  display: inline-flex;
+  font-size: 11px;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.mission-step strong {
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-step-done {
+  border-color: rgba(37, 255, 177, 0.2);
+  color: var(--text-primary);
+}
+
+.mission-step-done span {
+  background: rgba(37, 255, 177, 0.16);
+  color: var(--accent-green);
+}
+
+.mission-step-active {
+  border-color: rgba(47, 252, 255, 0.26);
+  color: var(--accent-cyan);
+}
+
+.mission-delivery {
+  overflow: auto;
+}
+
+.delivery-status {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  display: grid;
+  gap: 4px;
+  padding: 9px;
+}
+
+.delivery-status strong {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.delivery-status span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.delivery-status-ok {
+  background: rgba(37, 255, 177, 0.07);
+  border-color: rgba(37, 255, 177, 0.2);
+}
+
+.delivery-status-warn {
+  background: rgba(255, 216, 77, 0.07);
+  border-color: rgba(255, 216, 77, 0.22);
+}
+
+.delivery-status-error {
+  background: rgba(255, 95, 122, 0.07);
+  border-color: rgba(255, 95, 122, 0.2);
+}
+
+.workbench-evidence {
+  display: grid;
+  gap: 6px;
+}
+
+.workbench-evidence-row {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  display: grid;
+  font-size: 12px;
+  gap: 7px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 30px;
+  padding: 6px 8px;
+}
+
+.workbench-evidence-row svg {
+  color: var(--accent-cyan);
+}
+
+.workbench-evidence-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-next-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.workbench-next-actions button {
+  align-items: center;
+  background: rgba(37, 255, 177, 0.08);
+  border: 1px solid rgba(37, 255, 177, 0.22);
+  border-radius: 6px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-height: 34px;
+  padding: 7px 9px;
+  text-align: left;
+}
+
+.workbench-next-actions button:hover {
+  border-color: rgba(47, 252, 255, 0.34);
+}
+
+.workbench-next-actions span {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.workbench-next-actions small {
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-panel {
   background: linear-gradient(180deg, rgba(11, 22, 39, 0.9), rgba(8, 12, 26, 0.86));
   border: 1px solid rgba(47, 252, 255, 0.2);
@@ -1989,12 +2157,24 @@ section h2 {
 
   .chat-session-shell {
     grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .assistant-workbench {
-    display: none;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
   }
 
+  .assistant-core,
+  .workbench-section {
+    border-top: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .assistant-workbench .workbench-section:last-child {
+    border-right: 0;
+  }
 }
 
 @media (max-width: 820px) {
@@ -2017,7 +2197,19 @@ section h2 {
 
   .chat-session-shell {
     grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .assistant-workbench {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+
+  .assistant-core,
+  .workbench-section {
+    border-right: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .workbench-hero {
