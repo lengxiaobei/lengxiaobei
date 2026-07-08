@@ -374,16 +374,31 @@ def news_impact_line(item: dict[str, str]) -> str:
         return "AI 审核误判会直接伤害用户信任，平台不能只追求自动化，还得把申诉、人工复核和责任边界做清楚。"
     if topic == "security":
         return "AI 正在进入诈骗、勒索和防护攻防两端，安全产品会更强调身份核验、异常识别和人工兜底。"
+    if topic == "regulation":
+        return "陪伴式 AI 和未成年人场景会更快进入监管视野，产品要提前把身份、内容边界和风险处置做成默认能力。"
+    if topic == "healthcare":
+        return "AI 药物研发开始进入更后期临床验证，真正影响会从“发现候选药物”转向疗效、审批和商业化兑现。"
     if topic == "education":
         return "AI 教育会更快进入家庭和高端学习场景，但课程质量、隐私和对孩子注意力的影响都要重点看。"
     if topic == "hardware":
         return "AI 硬件还在争夺日常入口，真正关键不是噱头，而是佩戴负担、续航和能不能解决高频问题。"
     if topic == "infrastructure":
+        if any(token in text for token in (
+            "inference", "latency", "accelerate", "acceleration", "speed inference",
+            "推理加速", "低延迟",
+        )):
+            return "推理加速工具会直接影响 AI 应用成本和响应速度，尤其利好需要本地部署或高并发调用的产品。"
         return "算力和存储仍是 AI 成本核心，芯片、内存和数据中心供给会继续影响模型价格和本地部署。"
     if topic == "funding":
+        if any(token in text for token in (
+            "chip", "gpu", "infrastructure", "compute", "芯片", "算力",
+        )):
+            return "大额融资说明资本还在押注 AI 基础设施，芯片和推理服务供给会继续影响应用成本。"
         return "资本还在押注 AI 应用层，短期会催生更多产品试验，也会加快同质化项目出清。"
     if topic == "agent":
         return "AI 正在从聊天框走向可执行 Agent，浏览器、代码和工作流入口会变成下一轮竞争焦点。"
+    if topic == "enterprise_adoption":
+        return "消费品和制造企业正在把 AI 放进研发流程，重点会变成缩短试错周期、降低新品成本和建立数据壁垒。"
     if topic == "content":
         if any(token in text for token in (
             "image", "images", "generator", "muse", "生成图", "图片",
@@ -414,6 +429,18 @@ def ai_news_topic(item: dict[str, str]) -> str:
     )):
         return "security"
     if any(token in text for token in (
+        "ai companion rules", "companion rules", "regulation", "regulator",
+        "regulated", "policy", "lawmakers", "beijing", "china's ai",
+        "监管", "法规", "规则", "合规",
+    )):
+        return "regulation"
+    if any(token in text for token in (
+        "medicine", "drug", "clinical", "trial", "phase iii", "phase 3",
+        "biotech", "pharma", "therapeutic", "ipf", "healthcare",
+        "药物", "临床", "医药", "医疗",
+    )):
+        return "healthcare"
+    if any(token in text for token in (
         "teach", "teacher", "school", "student", "kids", "education",
         "learn", "学习", "教育", "孩子", "学生",
     )):
@@ -424,21 +451,26 @@ def ai_news_topic(item: dict[str, str]) -> str:
     )):
         return "hardware"
     if any(token in text for token in (
-        "nvidia", "hynix", "memory", "chip", "gpu", "data center",
-        "infrastructure", "compute", "算力", "芯片", "内存", "数据中心",
-    )):
-        return "infrastructure"
-    if any(token in text for token in (
-        "funding", "raises", "unicorn", "valuation", "investor",
-        "ipo", "融资", "估值", "投资",
+        "funding", "raises", "raised", "raise", "unicorn", "valuation",
+        "funding round", "ipo", "融资", "估值", "投资",
     )):
         return "funding"
+    if any(token in text for token in (
+        "nvidia", "hynix", "memory", "chip", "gpu", "data center",
+        "infrastructure", "compute", "inference", "算力", "芯片", "内存", "数据中心",
+    )):
+        return "infrastructure"
     if any(token in text for token in (
         "agent", "agents", "browser", "workflow", "vercel", "copilot",
         "code", "coding", "claude", "cowork", "assistant", "mobile", "web",
         "智能体", "代理", "工作流", "浏览器", "助手",
     )):
         return "agent"
+    if any(token in text for token in (
+        "product development", "consumer goods", "l'oreal", "mondelez",
+        "nestle", "manufacturing", "supply chain", "研发流程", "新品",
+    )):
+        return "enterprise_adoption"
     if any(token in text for token in (
         "ad", "advert", "commercial", "brand", "media", "creator",
         "video", "image", "content", "广告", "品牌", "内容", "视频",

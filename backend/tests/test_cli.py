@@ -78,9 +78,11 @@ def test_configure_cli_logging_is_quiet_by_default() -> None:
     previous = root.level
     try:
         cli.configure_cli_logging(verbose=False)
-        assert root.level == logging.WARNING
+        assert root.level == logging.CRITICAL
+        assert not root.isEnabledFor(logging.ERROR)
         cli.configure_cli_logging(verbose=True)
         assert root.level == logging.INFO
+        assert root.isEnabledFor(logging.ERROR)
     finally:
         root.setLevel(previous)
 

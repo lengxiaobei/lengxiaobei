@@ -537,6 +537,42 @@ def test_model_cost_cutting_news_gets_specific_impact():
     assert "谁能把推理成本控住" in impact
 
 
+def test_inference_acceleration_news_gets_specific_infrastructure_impact():
+    item = {
+        "title": "Hot French startup ZML releases free product to speed inference across GPUs",
+        "snippet": "The AI infrastructure startup says inference acceleration lowers latency.",
+    }
+
+    assert ai_news_topic(item) == "infrastructure"
+    impact = news_impact_line(item)
+    assert "推理加速" in impact
+    assert "响应速度" in impact
+
+
+def test_chip_company_funding_news_uses_funding_impact_not_generic_compute():
+    item = {
+        "title": "AI chip maker SambaNova raises $1B at $11B valuation",
+        "snippet": "Investors back the AI chip company in a new funding round.",
+    }
+
+    assert ai_news_topic(item) == "funding"
+    impact = news_impact_line(item)
+    assert "基础设施" in impact
+    assert "应用成本" in impact
+
+
+def test_consumer_product_development_news_gets_enterprise_adoption_impact():
+    item = {
+        "title": "L'Oreal, Mondelez, and Nestle use AI to speed product development",
+        "snippet": "Consumer goods companies use AI in product development and manufacturing.",
+    }
+
+    assert ai_news_topic(item) == "enterprise_adoption"
+    impact = news_impact_line(item)
+    assert "研发流程" in impact
+    assert "新品成本" in impact
+
+
 def test_ai_moderation_bug_gets_platform_trust_impact():
     item = {
         "title": "Discord admits AI moderation bug wrongfully banned users over harmless content",
@@ -559,6 +595,30 @@ def test_ai_image_generator_gets_rights_and_ecosystem_impact():
     impact = news_impact_line(item)
     assert "生成图片" in impact
     assert "授权" in impact
+
+
+def test_ai_drug_trial_news_gets_healthcare_impact():
+    item = {
+        "title": "Insilico Medicine advances AI drug for IPF to Phase III trials",
+        "snippet": "AI drug discovery company starts a late-stage clinical trial.",
+    }
+
+    assert ai_news_topic(item) == "healthcare"
+    impact = news_impact_line(item)
+    assert "药物研发" in impact
+    assert "临床验证" in impact
+
+
+def test_ai_companion_rules_get_regulation_impact():
+    item = {
+        "title": "China's AI companion rules: what Beijing is really going after",
+        "snippet": "Regulators are examining AI companion products and safety boundaries.",
+    }
+
+    assert ai_news_topic(item) == "regulation"
+    impact = news_impact_line(item)
+    assert "陪伴式 AI" in impact
+    assert "监管" in impact
 
 
 def test_fast_news_impact_classifies_real_ai_news_topics():

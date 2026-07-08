@@ -82,7 +82,7 @@ def read_message(args: argparse.Namespace, stdin: TextIO = sys.stdin) -> str:
 
 
 def configure_cli_logging(*, verbose: bool = False) -> None:
-    logging.getLogger().setLevel(logging.INFO if verbose else logging.WARNING)
+    logging.getLogger().setLevel(logging.INFO if verbose else logging.CRITICAL)
 
 
 def format_text_result(result: dict[str, Any], *, show_plan: bool = False) -> str:
