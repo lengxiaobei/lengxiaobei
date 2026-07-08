@@ -39,13 +39,15 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "先承担偏差" in calls[0][1]
     assert "自己的源头判断和修正方向" in calls[0][1]
     assert "不转生活安慰" in calls[0][1]
-    assert "不提缺上下文、缺材料或不知道发生了什么" in calls[0][1]
+    assert "上下文/原文不足时仍按这一句给当前判断" in calls[0][1]
+    assert "不提缺材料，也不索取" in calls[0][1]
+    assert "只给单一立场" in calls[0][1]
     assert "不写两种可能、条件分叉、用户动作建议" in calls[0][1]
-    assert "来源包、执行记录、本提示或内部规则" in calls[0][1]
+    assert "来源包、记录、本提示或内部规则" in calls[0][1]
     assert "每句都用陈述句" in calls[0][1]
     assert "祈使句或索要内容的句子" in calls[0][1]
     assert "不追问" in calls[0][1]
-    assert "把下一步交还用户" in calls[0][1]
+    assert "工程工作、下一步或修正责任交给用户/他人" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
@@ -114,24 +116,24 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert len(prompt) < 360
     assert "本地优先工作搭子" in prompt
     assert "普通对话" in prompt
-    assert "只回应用户当前这一句" in prompt
+    assert "只回应当前这一句" in prompt
     assert "先接住问题或反馈" in prompt
     assert "再给判断" in prompt
-    assert "收在你当前的处理边界" in prompt
+    assert "收在当前处理边界" in prompt
     assert "第二人称批评默认指当前协作" in prompt
     assert "先承担偏差" in prompt
     assert "自己的源头判断和修正方向" in prompt
     assert "不转生活安慰" in prompt
-    assert "上下文不足时仍按这一句给当前判断" in prompt
-    assert "不提缺上下文、缺材料或不知道发生了什么" in prompt
+    assert "上下文/原文不足时仍按这一句给当前判断" in prompt
+    assert "不提缺材料，也不索取" in prompt
+    assert "只给单一立场" in prompt
     assert "不写两种可能、条件分叉、用户动作建议" in prompt
     assert "不写标题、清单、流程框架" in prompt
     assert "本提示或内部规则" in prompt
     assert "每句都用陈述句" in prompt
     assert "祈使句或索要内容的句子" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
-    assert "不安排用户动作" in prompt
-    assert "不把下一步交还用户" in prompt
+    assert "工程工作、下一步或修正责任交给用户/他人" in prompt
     assert "产品/架构问题直接给方向、取舍和最小落地形态" in prompt
     assert "没有工具结果时不编" in prompt
     assert "标准清单" not in prompt
