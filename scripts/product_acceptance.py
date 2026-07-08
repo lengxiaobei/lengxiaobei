@@ -161,6 +161,24 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="research_evidence",
+        promise="latest-news requests run real web evidence paths instead of stale generic answers",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_fast_research.py::test_fast_research_ai_news_uses_bounded_feeds_without_llm_loop",
+                    "backend/tests/test_fast_research.py::test_fast_research_non_ai_news_falls_back_to_single_web_search",
+                    "backend/tests/test_conversations_route.py::test_conversation_route_keeps_fast_research_as_plain_answer",
+                    "backend/tests/test_turn_result.py::test_public_turn_result_keeps_fast_research_as_inline_answer",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="frontend_product_boundary",
         promise="the workbench renders TaskRun outcomes without internal tool-loop noise",
         commands=(
