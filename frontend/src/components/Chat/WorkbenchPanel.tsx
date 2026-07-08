@@ -76,8 +76,8 @@ export function WorkbenchPanel({
             <span>交付</span>
           </div>
           <div className={`delivery-status delivery-status-${deliveryTone(taskRun.status)}`}>
-            <strong>{taskRun.presentation?.headline || workbenchStatusLabel(taskRun.status)}</strong>
-            <span>{taskRun.presentation?.detail || taskRun.user_result || taskRun.verification?.summary || "结果已记录在当前会话。"}</span>
+            <strong>{workbenchDeliveryHeadline(taskRun)}</strong>
+            <span>{workbenchDeliveryDetail(taskRun)}</span>
           </div>
           <WorkbenchEvidence taskRun={taskRun} />
           <WorkbenchFailureSummary taskRun={taskRun} />
@@ -279,6 +279,14 @@ function workbenchStatusLabel(status: string | undefined): string {
     answered: "已回答",
   };
   return labels[String(status || "")] || "结果已记录";
+}
+
+function workbenchDeliveryHeadline(taskRun: NonNullable<ChatMessage["taskRun"]>): string {
+  return taskRun.presentation?.headline || workbenchStatusLabel(taskRun.status);
+}
+
+function workbenchDeliveryDetail(taskRun: NonNullable<ChatMessage["taskRun"]>): string {
+  return taskRun.presentation?.detail || "结果已记录在当前会话。";
 }
 
 function deliveryTone(status: string | undefined): "ok" | "warn" | "error" {

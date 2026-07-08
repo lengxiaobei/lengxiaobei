@@ -671,6 +671,17 @@ def test_workbench_surfaces_failure_reason_without_internal_failure_labels():
     assert "failure.category" not in source
 
 
+def test_workbench_delivery_summary_uses_task_presentation():
+    source = _read("frontend/src/components/Chat/WorkbenchPanel.tsx")
+    delivery_block = source.split("className={`delivery-status", 1)[1].split("<WorkbenchEvidence", 1)[0]
+
+    assert "workbenchDeliveryHeadline(taskRun)" in delivery_block
+    assert "workbenchDeliveryDetail(taskRun)" in delivery_block
+    assert "taskRun.user_result" not in delivery_block
+    assert "taskRun.verification?.summary" not in delivery_block
+    assert "taskRun.presentation?.detail" in source
+
+
 def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
     delivery = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")
