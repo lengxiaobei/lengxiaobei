@@ -109,6 +109,14 @@ def test_reply_sanitizer_tests_do_not_pin_phrase_patch_cases():
         "普通聊天最终句不用问号",
         "判断点明错位",
         "理由说明为什么让人不舒服",
+        "整理上一条回复",
+        "再整理一次",
+        "输出更完整的正文",
+        "polish_history",
+        "_trim_question_tail",
+        "_trim_turn_tail",
+        "_looks_like_action_handoff",
+        "_split_by_sentence_end",
     ]
 
     for marker in forbidden:
