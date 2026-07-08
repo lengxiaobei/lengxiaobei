@@ -29,13 +29,13 @@ def test_reading_local_document_does_not_expect_new_artifact():
     assert assessment.evidence.files_read == ["/Users/panhao/Desktop/a.md"]
 
 
-def test_simple_file_save_does_not_require_extra_verification():
+def test_simple_file_save_requires_verification_before_completion():
     contract = infer_task_contract("把这个保存成文件")
 
     assert contract.kind == "local_work"
     assert contract.requires_tools is True
     assert contract.artifact_expected is True
-    assert contract.verification_required is False
+    assert contract.verification_required is True
 
     assessment = assess_task_result(
         contract,
@@ -49,9 +49,10 @@ def test_simple_file_save_does_not_require_extra_verification():
         "保存好了",
     )
 
-    assert assessment.status == "completed"
+    assert assessment.status == "completed_unverified"
     assert assessment.productive is True
     assert assessment.evidence.artifacts == ["/tmp/lengxiaobei-note.txt"]
+    assert assessment.evidence.verification == []
 
 
 def test_assessment_marks_action_without_tools_as_stalled():

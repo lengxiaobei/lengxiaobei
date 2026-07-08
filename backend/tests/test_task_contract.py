@@ -58,6 +58,22 @@ def test_artifact_requests_map_to_general_code_work_not_a_demo_command():
     assert "贪吃蛇" not in " ".join(snake.preferred_tools)
 
 
+def test_local_document_artifacts_require_verification_too():
+    for text in (
+        "帮我写一份冷小北优化计划文档，保存到桌面",
+        "生成一份设计方案，保存成 Markdown 文档",
+        "帮我新建一个 txt 文件到桌面",
+    ):
+        contract = infer_task_contract(text)
+
+        assert contract.kind == "local_work", text
+        assert contract.requires_tools is True, text
+        assert contract.artifact_expected is True, text
+        assert contract.verification_required is True, text
+        assert "产物必须落到真实路径" in contract.acceptance_checks, text
+        assert "必须读回或检查产物可用" in contract.acceptance_checks, text
+
+
 def test_pasted_data_analysis_does_not_force_tools():
     text = """帮我看下这个报错:
 

@@ -397,9 +397,10 @@ def _apply_local_work(draft: TaskContractDraft, signals: TaskSignals) -> None:
     )
     if signals.wants_artifact:
         draft.checks.append("产物必须落到真实路径")
+        draft.checks.append("必须读回或检查产物可用")
+        draft.verification_required = True
         if draft.kind == "code_work":
             draft.checks.append("回复中给出产物路径和验证方式")
-            draft.verification_required = True
         else:
             draft.checks.append("回复中用用户能懂的话说明产物放在哪里")
     elif signals.wants_explicit_local_read:
