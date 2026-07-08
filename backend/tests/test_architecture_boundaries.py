@@ -679,6 +679,9 @@ def test_gateway_internal_flag_does_not_wire_internal_runtime():
     source = _read("backend/gateway/server.py")
     build_call = source.split("runtime = build_runtime(", 1)[-1].split(")", 1)[0]
 
+    assert "include_internal_apis" not in source
+    assert "internal_apis_enabled" not in source
+    assert "ENABLE_INTERNAL_APIS" not in source
     assert "enable_internal_runtime" not in build_call
     assert "enable_internal_runtime=internal_apis_enabled" not in source
 

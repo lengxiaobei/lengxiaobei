@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -18,22 +17,11 @@ from backend.core.runtime_factory import build_runtime
 from backend.core.turn_result import public_turn_result
 
 
-def _flag_on(name: str, default: str = "0") -> bool:
-    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
-
-
 def create_app(
-    include_internal_apis: bool | None = None,
-    *,
     project_root: Path | None = None,
     data_dir: Path | None = None,
 ) -> FastAPI:
     """Create the canonical ASGI app for product HTTP and WebSocket traffic."""
-    internal_apis_enabled = (
-        _flag_on("ENABLE_INTERNAL_APIS")
-        if include_internal_apis is None
-        else include_internal_apis
-    )
     runtime = build_runtime(
         project_root=project_root,
         data_dir=data_dir,
@@ -95,7 +83,6 @@ def create_app(
         ]
         return {
             "status": "ok",
-            "internal_apis_enabled": internal_apis_enabled,
             "routes": routes,
         }
 

@@ -16,7 +16,7 @@ from backend.gateway.server import create_app
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     root = tmp_path_factory.mktemp("api-error-root")
-    app = create_app(include_internal_apis=True, project_root=root, data_dir=root / "data")
+    app = create_app(project_root=root, data_dir=root / "data")
     with TestClient(app) as c:
         yield c
 
@@ -48,23 +48,20 @@ def test_internal_routes_are_hidden_by_default(tmp_path):
         assert c.post("/api/system/reflect", json={"topic": "system"}).status_code == 404
         assert c.get("/api/system/burn").status_code == 404
         api_index = c.get("/api").json()
-        assert api_index["internal_apis_enabled"] is False
+        assert "internal_apis_enabled" not in api_index
         assert "/api/skills" not in api_index["routes"]
         assert "/api/system/tools/{name}" not in api_index["routes"]
         assert "/api/conversations" in api_index["routes"]
 
 
-def test_internal_flag_does_not_expand_product_routes(tmp_path):
-    app = create_app(
-        include_internal_apis=True,
-        project_root=tmp_path,
-        data_dir=tmp_path / "data",
-    )
+def test_internal_routes_have_no_runtime_flag_to_expand_product_routes(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENABLE_INTERNAL_APIS", "1")
+    app = create_app(project_root=tmp_path, data_dir=tmp_path / "data")
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
         assert not hasattr(app.state.runtime, "task_runner")
         api_index = c.get("/api").json()
-        assert api_index["internal_apis_enabled"] is True
+        assert "internal_apis_enabled" not in api_index
         assert "/api/autonomy" not in api_index["routes"]
         assert "/api/autonomy/v2" not in api_index["routes"]
         assert c.get("/api/autonomy/status").status_code == 404

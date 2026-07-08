@@ -15,9 +15,10 @@ in the product tree.
   detached runner stack has been deleted, and there is no environment flag or
   internal API flag that can re-enable autonomous ticking behind the product
   runtime.
-- The product FastAPI gateway never passes `include_internal_apis` through to
-  runtime construction. Even when an internal flag is present, hidden MicroTask
-  runners are not wired behind the product API.
+- The product FastAPI gateway no longer has an `include_internal_apis` switch
+  or `ENABLE_INTERNAL_APIS` environment gate. Hidden MicroTask runners are not
+  wired behind the product API, and `/api` no longer reports a fake internal
+  API enabled flag.
 - Product task assessment no longer contains a MicroTask-specific branch.
   Internal repair queues cannot make a user task look completed; only real
   product tools such as filesystem, shell, browser, web, or code-engineer work
