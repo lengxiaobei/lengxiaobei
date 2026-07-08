@@ -146,6 +146,33 @@ def test_compose_chat_turn_treats_colloquial_mismatched_reply_feedback_as_comple
     assert "不是让用户补案例" in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_treats_evidence_packaging_feedback_as_complete():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "普通聊天不用证据框架，我这轮收轻。"
+
+    for user_text in (
+        "普通的聊天都要证据是不是有点离谱了",
+        "你把原文收起来做什么",
+    ):
+        calls.clear()
+        asyncio.run(compose_chat_turn(
+            user_text=user_text,
+            session_context="",
+            call_llm=_call_llm,
+            parse_tool_calls=parse_tool_calls,
+            strip_tool_tags=str.strip,
+        ))
+
+        assert "这是对普通聊天被证据/原文包装打扰的完整反馈" in calls[0][0]["content"]
+        assert "不是让你解释证据流程" in calls[0][0]["content"]
+        assert "普通聊天不用证据框架" in calls[0][0]["content"]
+        assert "不要说下次、以后、我会记住、你会看到" in calls[0][0]["content"]
+        assert "不要列证据价值或让用户点开核对" in calls[0][0]["content"]
+
+
 def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback():
     calls: list[list[dict[str, str]]] = []
 
@@ -190,6 +217,29 @@ def test_compose_chat_turn_treats_patch_debt_feedback_as_complete():
     assert "下一步要做什么" in calls[0][0]["content"]
     assert "缺具体上下文" in calls[0][0]["content"]
     assert "让用户决定先止血还是重构" in calls[0][0]["content"]
+
+
+def test_compose_chat_turn_treats_design_self_review_as_tradeoff_question():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "设计上有取舍，我按当前边界说清楚。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="你感觉你被设计的合理吗",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "评价自身 agent 设计取舍" in calls[0][0]["content"]
+    assert "不是能力免责声明" in calls[0][0]["content"]
+    assert "不能说你无法验证本地状态" in calls[0][0]["content"]
+    assert "只能靠用户贴回显" in calls[0][0]["content"]
+    assert "本地工具能力存在" in calls[0][0]["content"]
+    assert "不要求用户补场景或继续校准" in calls[0][0]["content"]
 
 
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():

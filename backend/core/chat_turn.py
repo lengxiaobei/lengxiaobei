@@ -79,6 +79,12 @@ def _scenario_turn_guide(user_text: str) -> str:
             "标准清单、下一轮/下次/以后承诺；不要要求用户提供定位信息、方向或下一步，"
             "收尾不要把下一句交给用户。"
         )
+    if _looks_like_evidence_packaging_feedback(text):
+        return (
+            "【本句判断】这是对普通聊天被证据/原文包装打扰的完整反馈，不是让你解释证据流程。"
+            "直接承认你把聊天做重了；本轮只收在普通聊天不用证据框架。"
+            "不要说下次、以后、我会记住、你会看到，也不要列证据价值或让用户点开核对。"
+        )
     if _looks_like_reply_quality_feedback(text):
         return (
             "【本句判断】这是对助手回复质量的完整反馈，不是让用户补案例。"
@@ -91,6 +97,13 @@ def _scenario_turn_guide(user_text: str) -> str:
             "直接承认你把问题做成加法；只收在本轮处理边界：停止扩范围、回到源头和可验证事实。"
             "没有工具结果时不承诺回退、收回、删除已改内容；不要写等用户确认、看 deadline、"
             "要不要现在动、下一步要做什么、缺具体上下文，或让用户决定先止血还是重构。"
+        )
+    if _looks_like_design_self_review(text):
+        return (
+            "【本句判断】这是让你评价自身 agent 设计取舍，不是能力免责声明。"
+            "可以说本轮普通聊天没有工具结果，但不能说你无法验证本地状态、只能靠用户贴回显；"
+            "要承认本地工具能力存在，问题在路由、边界、验证和责任分配是否设计得好。"
+            "收在当前判断，不要求用户补场景或继续校准。"
         )
     if _looks_like_work_partner_expectation_feedback(text):
         return (
@@ -147,6 +160,32 @@ def _looks_like_patch_debt_feedback(text: str) -> bool:
         "让你", "结果你", "有啥用", "不是", "别", "不要", "一直",
     ))
     return has_debt_subject and has_feedback_shape
+
+
+def _looks_like_evidence_packaging_feedback(text: str) -> bool:
+    compact = "".join((text or "").split())
+    if len(compact) > 90:
+        return False
+    evidence_surface = any(marker in compact for marker in (
+        "证据", "原文", "资料", "收起来",
+    ))
+    complaint_shape = any(marker in compact for marker in (
+        "普通聊天", "聊天", "要证据", "都要", "离谱", "奇怪", "做什么",
+    ))
+    return evidence_surface and complaint_shape
+
+
+def _looks_like_design_self_review(text: str) -> bool:
+    compact = "".join((text or "").split())
+    if len(compact) > 80:
+        return False
+    has_self_subject = any(marker in compact for marker in (
+        "你被设计", "你的设计", "你这个设计", "你设计",
+    ))
+    asks_judgment = any(marker in compact for marker in (
+        "合理吗", "合不合理", "合理不合理", "感觉", "评价", "怎么看",
+    ))
+    return has_self_subject and asks_judgment
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:
