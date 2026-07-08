@@ -224,19 +224,7 @@ def format_fast_news_reply(
         for index, item in enumerate(selected_items)
     }
     if len(selected_items) < 5:
-        for item in ranked_items:
-            if not is_ai_relevant_news_item(item):
-                continue
-            if any(is_duplicate_news_item(item, selected) for selected in selected_items):
-                continue
-            key = item.get("url") or item.get("title") or ""
-            if key and key in selected_keys:
-                continue
-            selected_items.append(item)
-            if key:
-                selected_keys.add(key)
-            if len(selected_items) >= 5:
-                break
+        backfill_diverse_news_items(selected_items, ranked_items, selected_keys, limit=5)
     if len(selected_items) < 5:
         supplemental_items = news_items_from_search_results(search_items or [])
         for item in supplemental_items:
@@ -369,8 +357,21 @@ def short_news_title(value: str, limit: int = 68) -> str:
 
 def news_impact_line(item: dict[str, str]) -> str:
     topic = ai_news_topic(item)
+    text = _news_item_text(item)
     if topic == "model_economics":
+        if any(token in text for token in (
+            "cost-cutting", "cost cutting", "own model", "own models",
+            "in-house", "relies on its own", "自研", "降本",
+        )):
+            return "大厂开始用自研模型压成本，说明 AI 应用会从“谁模型最强”转向“谁能把推理成本控住”。"
+        if any(token in text for token in (
+            "open source", "open-source", "open model", "closed source",
+            "开源模型", "闭源模型",
+        )):
+            return "开源模型继续挤压闭源 API 的定价空间，应用团队会更重视可迁移架构和供应商议价能力。"
         return "开源模型和自研模型正在压低闭源 API 的议价空间，应用团队会更关注成本、可控性和迁移能力。"
+    if topic == "moderation":
+        return "AI 审核误判会直接伤害用户信任，平台不能只追求自动化，还得把申诉、人工复核和责任边界做清楚。"
     if topic == "security":
         return "AI 正在进入诈骗、勒索和防护攻防两端，安全产品会更强调身份核验、异常识别和人工兜底。"
     if topic == "education":
@@ -384,6 +385,10 @@ def news_impact_line(item: dict[str, str]) -> str:
     if topic == "agent":
         return "AI 正在从聊天框走向可执行 Agent，浏览器、代码和工作流入口会变成下一轮竞争焦点。"
     if topic == "content":
+        if any(token in text for token in (
+            "image", "images", "generator", "muse", "生成图", "图片",
+        )):
+            return "AI 生成图片会继续拉低创作门槛，但授权、肖像和平台生态会成为用户最敏感的冲突点。"
         return "品牌和媒体会继续试 AI 内容生产，但用户反感点也会更清楚，创意质量比“用了 AI”更重要。"
     return "这是 AI 从模型能力走向具体产品场景的信号，重点看它能否降低真实工作成本，而不是只增加一个聊天入口。"
 
@@ -397,6 +402,12 @@ def ai_news_topic(item: dict[str, str]) -> str:
         "开源模型", "闭源模型", "自研模型", "模型成本", "推理成本",
     )):
         return "model_economics"
+    if any(token in text for token in (
+        "moderation", "moderator", "moderators", "wrongfully banned",
+        "banned users", "ban users", "appeal", "appeals",
+        "审核", "误封", "封禁", "申诉",
+    )):
+        return "moderation"
     if any(token in text for token in (
         "scam", "fraud", "ransomware", "attack", "cyber", "security",
         "phishing", "勒索", "诈骗", "攻击", "安全",
@@ -559,6 +570,58 @@ def select_diverse_feed_items(
         if len(selected) >= limit:
             return selected
     return selected
+
+
+def backfill_diverse_news_items(
+    selected: list[dict[str, str]],
+    candidates: list[dict[str, str]],
+    selected_keys: set[str],
+    *,
+    limit: int,
+    per_source: int = 2,
+) -> None:
+    """Fill missing slots without collapsing the brief into one source/topic."""
+    for require_source_room, require_new_topic in (
+        (True, True),
+        (True, False),
+        (False, False),
+    ):
+        for item in candidates:
+            if len(selected) >= limit:
+                return
+            if not is_ai_relevant_news_item(item):
+                continue
+            if _news_item_already_selected(item, selected, selected_keys):
+                continue
+            source = item.get("source") or "网页源"
+            if require_source_room and _selected_source_count(selected, source) >= per_source:
+                continue
+            if require_new_topic and ai_news_topic(item) in _selected_topics(selected):
+                continue
+            selected.append(item)
+            key = item.get("url") or item.get("title") or ""
+            if key:
+                selected_keys.add(key)
+
+
+def _news_item_already_selected(
+    item: dict[str, str],
+    selected: list[dict[str, str]],
+    selected_keys: set[str],
+) -> bool:
+    key = item.get("url") or item.get("title") or ""
+    return bool(key and key in selected_keys) or any(
+        is_duplicate_news_item(item, selected_item)
+        for selected_item in selected
+    )
+
+
+def _selected_source_count(selected: list[dict[str, str]], source: str) -> int:
+    return sum(1 for item in selected if (item.get("source") or "网页源") == source)
+
+
+def _selected_topics(selected: list[dict[str, str]]) -> set[str]:
+    return {ai_news_topic(item) for item in selected}
 
 
 def is_duplicate_news_item(left: dict[str, str], right: dict[str, str]) -> bool:

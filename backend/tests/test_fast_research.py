@@ -253,6 +253,61 @@ def test_fast_news_reply_relaxes_source_limit_when_feeds_can_fill_five():
     assert reply.count("影响：") == 5
 
 
+def test_fast_news_backfill_prefers_source_diversity_after_today_filter():
+    today = date.today()
+    feed_items = [
+        {
+            "title": "Today TechCrunch AI chip funding",
+            "url": "https://example.com/tc-today",
+            "published": today.isoformat(),
+            "snippet": "AI chip infrastructure funding.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Yesterday TechCrunch AI image generator",
+            "url": "https://example.com/tc-image",
+            "published": "2026-07-07T12:00:00+00:00",
+            "snippet": "AI image generator product update.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Older TechCrunch AI open source models",
+            "url": "https://example.com/tc-open-source",
+            "published": "2026-07-07T11:00:00+00:00",
+            "snippet": "Open source AI model pricing pressure.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "The Verge AI moderation bug",
+            "url": "https://example.com/verge-moderation",
+            "published": "2026-07-07T10:00:00+00:00",
+            "snippet": "AI moderation wrongfully banned users.",
+            "source": "The Verge",
+        },
+        {
+            "title": "AI News enterprise agent workflow",
+            "url": "https://example.com/ai-news-agent",
+            "published": "2026-07-07T09:00:00+00:00",
+            "snippet": "AI agent workflow platform for enterprises.",
+            "source": "AI News",
+        },
+        {
+            "title": "TechCrunch AI cost cutting own models",
+            "url": "https://example.com/tc-own-models",
+            "published": "2026-07-07T08:00:00+00:00",
+            "snippet": "AI cost-cutting with own models.",
+            "source": "TechCrunch",
+        },
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, [])
+
+    assert reply.count("影响：") == 5
+    assert "The Verge AI moderation bug" in reply
+    assert "AI News enterprise agent workflow" in reply
+    assert reply.count("（TechCrunch") <= 3
+
+
 def test_fast_news_reply_dedupes_same_story_across_sources():
     feed_items = [
         {
@@ -467,6 +522,43 @@ def test_open_source_model_news_is_model_economics_signal():
 
     assert ai_news_topic(item) == "model_economics"
     assert "闭源 API" in news_impact_line(item)
+    assert "可迁移架构" in news_impact_line(item)
+
+
+def test_model_cost_cutting_news_gets_specific_impact():
+    item = {
+        "title": "Microsoft joins AI cost-cutting trend by relying more on its own models",
+        "snippet": "The company wants to reduce AI inference costs with in-house models.",
+    }
+
+    assert ai_news_topic(item) == "model_economics"
+    impact = news_impact_line(item)
+    assert "自研模型压成本" in impact
+    assert "谁能把推理成本控住" in impact
+
+
+def test_ai_moderation_bug_gets_platform_trust_impact():
+    item = {
+        "title": "Discord admits AI moderation bug wrongfully banned users over harmless content",
+        "snippet": "The platform says an AI moderation system made incorrect enforcement decisions.",
+    }
+
+    assert ai_news_topic(item) == "moderation"
+    impact = news_impact_line(item)
+    assert "审核误判" in impact
+    assert "人工复核" in impact
+
+
+def test_ai_image_generator_gets_rights_and_ecosystem_impact():
+    item = {
+        "title": "Meta just launched a new AI generator, Muse Image, and users are already mad",
+        "snippet": "The AI image generator can pull Instagram users into images.",
+    }
+
+    assert ai_news_topic(item) == "content"
+    impact = news_impact_line(item)
+    assert "生成图片" in impact
+    assert "授权" in impact
 
 
 def test_fast_news_impact_classifies_real_ai_news_topics():
@@ -518,6 +610,59 @@ def test_fast_news_impact_classifies_real_ai_news_topics():
         impact = news_impact_line(item)
         assert phrase in impact
         assert "AI 影响还在向具体行业扩散" not in impact
+
+
+def test_fast_news_reply_avoids_repeated_impact_templates_for_mixed_ai_news():
+    feed_items = [
+        {
+            "title": "AI chip maker SambaNova raises $1B at $11B valuation",
+            "url": "https://example.com/sambanova",
+            "published": date.today().isoformat(),
+            "snippet": "AI chip and infrastructure company funding round.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Meta just launched a new AI generator, Muse Image, and users are already mad",
+            "url": "https://example.com/meta-muse",
+            "published": "2026-07-07",
+            "snippet": "The AI image generator can pull Instagram users into images.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Why the rise of open source AI isn't hurting Anthropic yet",
+            "url": "https://example.com/open-source-anthropic",
+            "published": "2026-07-07",
+            "snippet": "AI companies face pricing pressure from open source models.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Microsoft joins AI cost-cutting trend by relying more on its own models",
+            "url": "https://example.com/microsoft-own-models",
+            "published": "2026-07-07",
+            "snippet": "The company wants to reduce AI inference costs with in-house models.",
+            "source": "TechCrunch",
+        },
+        {
+            "title": "Discord admits AI moderation bug wrongfully banned users over harmless content",
+            "url": "https://example.com/discord-moderation",
+            "published": "2026-07-07",
+            "snippet": "The platform says an AI moderation system made incorrect enforcement decisions.",
+            "source": "TechCrunch",
+        },
+    ]
+
+    reply = format_fast_news_reply("帮我查今天最新的 AI 资讯", feed_items, [])
+    impacts = [
+        line.strip()
+        for line in reply.splitlines()
+        if line.strip().startswith("影响：")
+    ]
+
+    assert len(impacts) == 5
+    assert len(set(impacts)) == 5
+    assert "自研模型压成本" in reply
+    assert "审核误判" in reply
+    assert "生成图片" in reply
 
 
 def test_fast_news_relevance_ignores_category_feed_url():
