@@ -456,8 +456,9 @@ def test_test_usefulness_question_uses_bounded_project_check():
     assert result["plan"]["args"]["purpose"] == "test_usefulness"
     assert result["iterations"] == 0
     assert [call["name"] for call in result["tool_calls"]] == ["shell_exec"]
-    assert "结论：这些测试仍然有用" in result["text"]
-    assert "专项清理" in result["text"]
+    assert "不能据此确认每个测试都还有必要" in result["text"]
+    assert "仍能作为回归门禁" in result["text"]
+    assert "逐个审" in result["text"]
     assert "执行结果" not in result["text"]
     assert "命令输出" not in result["text"]
     assert result["task_run"]["status"] == "completed"
