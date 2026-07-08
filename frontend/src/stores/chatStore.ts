@@ -72,6 +72,8 @@ export type TaskRun = {
     progress_label: string;
     evidence_summary: string[];
     artifact_summary: string[];
+    source_summary?: string[];
+    activity_summary?: string[];
     primary_action: Record<string, string> | null;
     next_step?: string;
     delivery_tone?: string;

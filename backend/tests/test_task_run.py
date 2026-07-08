@@ -224,6 +224,8 @@ def test_browser_action_maps_to_browser_work_task_run():
     assert run["kind"] == "browser_work"
     assert run["presentation"]["headline"] == "浏览器动作已完成"
     assert "完成 1 次浏览器操作" in run["presentation"]["evidence_summary"]
+    assert run["presentation"]["source_summary"] == ["https://www.google.com/search?q=Otoman 的视频"]
+    assert run["presentation"]["activity_summary"] == ["Otoman 的视频"]
 
 
 def test_direct_local_work_uses_specific_task_run_headlines():

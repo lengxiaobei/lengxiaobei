@@ -866,6 +866,17 @@ def test_code_change_card_uses_task_run_public_fields_not_raw_evidence_buckets()
     assert "evidence.failures" not in code_builder
 
 
+def test_research_card_uses_task_presentation_not_raw_evidence_buckets():
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+    research_builder = cards.split("export function buildTaskResearch", 1)[1].split("export function TaskWorkCard", 1)[0]
+
+    assert "run.presentation?.source_summary" in research_builder
+    assert "run.presentation?.activity_summary" in research_builder
+    assert "run.evidence" not in research_builder
+    assert "web_queries" not in research_builder
+    assert "browser_actions" not in research_builder
+
+
 def test_memory_page_does_not_store_curator_runtime_metrics():
     source = _read("frontend/src/pages/MemoryPage.tsx")
 

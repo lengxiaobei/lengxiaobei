@@ -74,6 +74,8 @@ class TaskPresentation:
     progress_label: str
     evidence_summary: list[str] = field(default_factory=list)
     artifact_summary: list[str] = field(default_factory=list)
+    source_summary: list[str] = field(default_factory=list)
+    activity_summary: list[str] = field(default_factory=list)
     primary_action: dict[str, str] | None = None
     next_step: str = ""
     delivery_tone: str = ""
@@ -210,6 +212,8 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
     detail = _presentation_detail(run)
     evidence_summary = _presentation_evidence(run)
     artifact_summary = _presentation_artifacts(run.artifacts)
+    source_summary = _presentation_sources(run)
+    activity_summary = _presentation_activity(run)
     primary_action = _presentation_primary_action(run)
     next_step = _presentation_next_step(run, primary_action)
     return TaskPresentation(
@@ -220,6 +224,8 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
         progress_label=_progress_label(run.status),
         evidence_summary=evidence_summary,
         artifact_summary=artifact_summary,
+        source_summary=source_summary,
+        activity_summary=activity_summary,
         primary_action=primary_action,
         next_step=next_step,
         delivery_tone=_presentation_delivery_tone(run),
@@ -913,6 +919,16 @@ def _presentation_artifacts(artifacts: list[TaskArtifact]) -> list[str]:
         label = artifact.label or _artifact_label(artifact.kind, artifact.path)
         lines.append(f"{label}: {name}")
     return lines
+
+
+def _presentation_sources(run: TaskRun) -> list[str]:
+    evidence = run.evidence or {}
+    return _dedupe(evidence.get("web_queries") or [])[:6]
+
+
+def _presentation_activity(run: TaskRun) -> list[str]:
+    evidence = run.evidence or {}
+    return _dedupe(evidence.get("browser_actions") or [])[:4]
 
 
 def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:

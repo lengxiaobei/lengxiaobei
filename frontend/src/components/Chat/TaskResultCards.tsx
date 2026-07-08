@@ -155,11 +155,10 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
   const status = normalizeTaskStatus(run.status || "unknown");
   if (!["completed", "completed_unverified"].includes(status)) return null;
 
-  const evidence = run.evidence || {};
-  const webQueries = uniqueStrings(evidence?.web_queries ?? []);
-  const browserActions = uniqueStrings(evidence?.browser_actions ?? []);
-  const sources = uniqueStrings(webQueries.filter(isHttpUrl));
-  const searchTerms = webQueries.filter((item) => !isHttpUrl(item));
+  const presentationSources = uniqueStrings(run.presentation?.source_summary ?? []);
+  const browserActions = uniqueStrings(run.presentation?.activity_summary ?? []);
+  const sources = uniqueStrings(presentationSources.filter(isHttpUrl));
+  const searchTerms = presentationSources.filter((item) => !isHttpUrl(item));
   const verified = Boolean(
     run.verification?.checks?.length
     || run.verification?.status === "passed"
@@ -174,7 +173,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
     headline: taskPresentationHeadline(run, "资料结果已记录"),
     detail: taskPresentationDetail(run, "正文里是这轮整理出的结果。"),
     target,
-    sources: sources.length ? sources : webQueries,
+    sources: sources.length ? sources : presentationSources,
     browserActions,
     verified,
   };
