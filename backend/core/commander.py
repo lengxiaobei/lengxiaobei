@@ -676,12 +676,22 @@ class Commander:
 
     async def _call_plain_chat_llm(self, conversation: list[dict[str, str]], system: str) -> str:
         """Call the LLM for direct chat with tighter sampling than tool planning."""
-        return await self._call_llm_with_options(
-            conversation,
-            system,
-            temperature=0.2,
-            max_tokens=1200,
-        )
+        try:
+            return await self._call_llm_with_options(
+                conversation,
+                system,
+                temperature=0.2,
+                max_tokens=1200,
+            )
+        except LLMCallFailedError as exc:
+            if not self._should_retry_plain_chat_llm_failure(exc):
+                raise
+            return await self._call_llm_with_options(
+                conversation,
+                system,
+                temperature=0.2,
+                max_tokens=1200,
+            )
 
     async def _call_llm_with_options(
         self,
@@ -725,6 +735,18 @@ class Commander:
     def _looks_like_unexpected_llm_option(exc: TypeError) -> bool:
         message = str(exc)
         return "unexpected keyword argument" in message or "got an unexpected keyword" in message
+
+    @staticmethod
+    def _should_retry_plain_chat_llm_failure(exc: LLMCallFailedError) -> bool:
+        reason = (exc.reason or "").strip()
+        message = str(exc).lower()
+        if reason in {"timeout", "server_error"}:
+            return True
+        return not reason and (
+            "empty content" in message
+            or "empty" in message
+            or "没有拿到可用结果" in str(exc)
+        )
 
     def _format_llm_failure_reply(self, reason: str, message: str) -> str:
         return reply_formatter.format_llm_failure_reply(reason, message)

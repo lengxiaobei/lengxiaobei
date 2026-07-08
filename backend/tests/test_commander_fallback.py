@@ -129,6 +129,39 @@ def test_direct_chat_llm_failure_uses_structured_reason():
     assert "LLM router" not in result.reply
 
 
+def test_direct_chat_retries_transient_empty_llm_once():
+    attempts = {"count": 0}
+
+    async def _flaky_llm(**kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise LLMCallFailedError("LLM returned empty content", reason="")
+        return "这次我直接给当前判断。"
+
+    commander = Commander(dispatcher=None, memory=None, logger=None, llm_completer=_flaky_llm)
+
+    result = asyncio.run(commander._run_chat_turn("我很无语，你知道吗", ""))
+
+    assert attempts["count"] == 2
+    assert result.calls == 1
+    assert result.reply == "这次我直接给当前判断。"
+
+
+def test_direct_chat_does_not_retry_auth_failure():
+    attempts = {"count": 0}
+
+    async def _failed_llm(**kwargs):
+        attempts["count"] += 1
+        raise LLMCallFailedError("bad key", reason="auth")
+
+    commander = Commander(dispatcher=None, memory=None, logger=None, llm_completer=_failed_llm)
+
+    result = asyncio.run(commander._run_chat_turn("我很无语，你知道吗", ""))
+
+    assert attempts["count"] == 1
+    assert "密钥认证没通过" in result.reply
+
+
 def test_direct_chat_uses_tighter_llm_sampling_than_tool_loop():
     seen: dict[str, object] = {}
 
