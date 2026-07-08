@@ -141,6 +141,8 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "把下一步责任留在自己" in prompt
     assert "不写成待用户验收的标准清单" in prompt
     assert "不把用户放到打回、重发、校正的兜底位置" in prompt
+    assert "工作方式纠正" in prompt
+    assert "不承诺撤回、删除、回滚、提交或修改任何具体文件" in prompt
     assert "方向、取舍和最小落地形态" in prompt
     assert "没有内容不设小标题" in prompt
     assert "并行会话或协作边界" in prompt
