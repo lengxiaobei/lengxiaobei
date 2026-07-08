@@ -230,15 +230,24 @@ class CodeEngineer:
         except Exception:
             return []
 
-        return self._parse_plan(response)
+        plan = self._parse_plan(response)
+        if plan:
+            return plan
+        repair_prompt = self._planning_repair_prompt(description, context, response)
+        try:
+            repaired = await self.llm_chat(repair_prompt)
+        except Exception:
+            return []
+        return self._parse_plan(repaired)
 
     def _gather_context(self, description: str, target_files: list[str]) -> str:
         """Read relevant files to provide context for planning."""
         chunks = []
+        target_snippet_chars = 700
         for pattern in target_files[:5]:
             try:
-                text = filesystem.read_text(pattern, self.project_root, limit=6000)
-                chunks.append(f"--- {pattern} ---\n{text[:3000]}\n")
+                text = filesystem.read_text(pattern, self.project_root, limit=target_snippet_chars * 2)
+                chunks.append(f"--- {pattern} ---\n{text[:target_snippet_chars]}\n")
             except Exception:
                 continue
         if not chunks:
@@ -249,8 +258,8 @@ class CodeEngineer:
                 if file_path:
                     try:
                         rel = str(Path(file_path).relative_to(self.project_root.resolve()))
-                        text = filesystem.read_text(rel, self.project_root, limit=4000)
-                        chunks.append(f"--- {rel} ---\n{text[:2000]}\n")
+                        text = filesystem.read_text(rel, self.project_root, limit=2400)
+                        chunks.append(f"--- {rel} ---\n{text[:1200]}\n")
                     except Exception:
                         continue
         return "\n".join(chunks) or "No target files provided."
@@ -271,6 +280,16 @@ class CodeEngineer:
             "- old_string must match exactly once in the file\n"
             "- Do not write audit reports, code snapshots, state files, or data/autonomy artifacts\n"
             'Output ONLY the JSON array, no markdown fences.'
+        )
+
+    def _planning_repair_prompt(self, description: str, context: str, previous: str) -> str:
+        return (
+            "Your previous response was not a JSON execution plan. Convert the task into the required JSON array now.\n\n"
+            f"Task: {description}\n\n"
+            f"Relevant code context:\n{context}\n\n"
+            f"Previous invalid response:\n{previous[:1200]}\n\n"
+            "Return ONLY a JSON array. Include at least one edit or write step for source files unless the task is impossible.\n"
+            "Allowed actions: read, edit, write, run, verify. No markdown, no explanation."
         )
 
     def _parse_plan(self, response: str) -> list[CodeStep]:
@@ -302,7 +321,7 @@ class CodeEngineer:
                 continue
             steps.append(CodeStep(
                 action=item.get("action", ""),
-                file=item.get("file", ""),
+                file=item.get("file") or item.get("path", ""),
                 old_string=item.get("old_string", ""),
                 new_string=item.get("new_string", ""),
                 command=item.get("command", []),
@@ -327,6 +346,10 @@ class CodeEngineer:
                         result = self._blocked_self_report_result(step)
                         log.append(result)
                         continue
+                    if self._looks_like_placeholder_edit(step.new_string):
+                        result = self._blocked_placeholder_result(step)
+                        log.append(result)
+                        continue
                     result = filesystem.edit_text(step.file, step.old_string, step.new_string, self.project_root)
                     result["action"] = "edit"
                     result["file"] = step.file
@@ -334,6 +357,10 @@ class CodeEngineer:
                 elif step.action == "write":
                     if self._is_self_report_artifact(step.file):
                         result = self._blocked_self_report_result(step)
+                        log.append(result)
+                        continue
+                    if self._looks_like_placeholder_edit(step.new_string):
+                        result = self._blocked_placeholder_result(step)
                         log.append(result)
                         continue
                     result = filesystem.write_text(step.file, step.new_string, self.project_root)
@@ -359,6 +386,25 @@ class CodeEngineer:
             "file": step.file,
             "ok": False,
             "error": "self-report artifacts are not valid code work",
+        }
+
+    @staticmethod
+    def _blocked_placeholder_result(step: CodeStep) -> dict[str, Any]:
+        return {
+            "action": step.action,
+            "file": step.file,
+            "ok": False,
+            "error": "placeholder edits are not valid code work",
+        }
+
+    @staticmethod
+    def _looks_like_placeholder_edit(text: str) -> bool:
+        normalized = (text or "").strip().lower()
+        return normalized in {
+            "placeholder",
+            "placeholder_after_read",
+            "todo",
+            "tbd",
         }
 
     def _run_command(self, command: list[str]) -> dict[str, Any]:

@@ -658,10 +658,11 @@ class Commander:
             try:
                 result = tool(args)
                 if inspect.isawaitable(result):
-                    result = await asyncio.wait_for(result, timeout=self.config.tool_timeout_seconds)
+                    timeout = self._tool_timeout_seconds(name)
+                    result = await asyncio.wait_for(result, timeout=timeout)
                 return result
             except asyncio.TimeoutError:
-                return {"error": f"tool {name} timed out after {self.config.tool_timeout_seconds}s"}
+                return {"error": f"tool {name} timed out after {self._tool_timeout_seconds(name)}s"}
             except Exception as exc:
                 self.logger.warning("tool %s failed: %s", name, exc)
                 return {"error": str(exc)}
@@ -669,6 +670,11 @@ class Commander:
         if self.dispatcher:
             return await self.dispatcher.dispatch(name, args)
         return {"error": f"unknown tool: {name}"}
+
+    def _tool_timeout_seconds(self, name: str) -> float:
+        if name == "code_engineer":
+            return max(float(self.config.tool_timeout_seconds), 180.0)
+        return float(self.config.tool_timeout_seconds)
 
     async def _call_llm(self, conversation: list[dict[str, str]], system: str) -> str:
         """Call the configured LLM. Raises LLMCallFailedError on infrastructure failure."""

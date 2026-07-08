@@ -112,6 +112,61 @@ def test_code_engineer_retries_after_no_change_plan_and_then_verifies(tmp_path) 
     assert source.read_text(encoding="utf-8") == "VALUE = 2\n"
 
 
+def test_code_engineer_repairs_non_json_plan_once(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+    prompts: list[str] = []
+
+    async def fake_llm(prompt: str) -> str:
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            return "我会先分析一下。"
+        assert "previous response was not a json execution plan" in prompt.lower()
+        return """
+[
+  {
+    "action": "edit",
+    "file": "app.py",
+    "old_string": "VALUE = 1",
+    "new_string": "VALUE = 2",
+    "reason": "apply fix"
+  }
+]
+"""
+
+    engineer = CodeEngineer(tmp_path, fake_llm)
+    engineer._verify = lambda: {"ok": True, "stage": "project_checks", "checks": []}
+
+    result = asyncio.run(engineer.execute(CodeTask("fix VALUE", target_files=["app.py"], max_iterations=1)))
+
+    assert result["ok"] is True
+    assert result["files_changed"] == ["app.py"]
+    assert len(prompts) == 2
+    assert source.read_text(encoding="utf-8") == "VALUE = 2\n"
+
+
+def test_code_engineer_context_for_target_files_stays_compact(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text("A" * 3000, encoding="utf-8")
+
+    engineer = CodeEngineer(tmp_path, lambda prompt: "[]")
+
+    context = engineer._gather_context("fix app", ["app.py"])
+
+    assert "--- app.py ---" in context
+    assert "A" * 700 in context
+    assert "A" * 701 not in context
+
+
+def test_code_engineer_plan_accepts_path_alias_for_file(tmp_path) -> None:
+    engineer = CodeEngineer(tmp_path, lambda prompt: "[]")
+
+    steps = engineer._parse_plan('[{"action": "read", "path": "app.py", "reason": "inspect"}]')
+
+    assert len(steps) == 1
+    assert steps[0].file == "app.py"
+
+
 def test_code_engineer_rejects_self_report_artifact_writes(tmp_path) -> None:
     async def fake_llm(prompt: str) -> str:
         return """
@@ -168,6 +223,34 @@ def test_code_engineer_rejects_self_report_artifact_edits(tmp_path) -> None:
     assert result["iterations"][0]["verification"]["stage"] == "skipped_no_changes"
     assert "no edit/write file changes" in result["error"]
     assert "self-report artifacts" in result["iterations"][0]["execution"][0]["error"]
+
+
+def test_code_engineer_rejects_placeholder_edits(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+
+    async def fake_llm(prompt: str) -> str:
+        return """
+[
+  {
+    "action": "edit",
+    "file": "app.py",
+    "old_string": "VALUE = 1",
+    "new_string": "PLACEHOLDER_AFTER_READ",
+    "reason": "bad placeholder"
+  }
+]
+"""
+
+    engineer = CodeEngineer(tmp_path, fake_llm)
+    engineer._verify = lambda: (_ for _ in ()).throw(AssertionError("placeholder edits must not run verification"))
+
+    result = asyncio.run(engineer.execute(CodeTask("fix app", target_files=["app.py"], max_iterations=1)))
+
+    assert result["ok"] is False
+    assert result["files_changed"] == []
+    assert source.read_text(encoding="utf-8") == "VALUE = 1\n"
+    assert "placeholder edits" in result["iterations"][0]["execution"][0]["error"]
 
 
 def test_code_engineer_reports_real_changed_files_for_assessment(tmp_path) -> None:

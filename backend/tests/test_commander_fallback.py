@@ -180,6 +180,13 @@ def test_direct_chat_uses_tighter_llm_sampling_than_tool_loop():
     assert "本地优先工作搭子" in seen["system"]
 
 
+def test_code_engineer_gets_longer_tool_timeout_than_regular_tools():
+    commander = Commander(dispatcher=None, memory=None, logger=None)
+
+    assert commander._tool_timeout_seconds("code_engineer") == 180.0
+    assert commander._tool_timeout_seconds("shell_readonly") == commander.config.tool_timeout_seconds
+
+
 def test_self_capability_question_stays_model_chat_not_static_task():
     commander = Commander(dispatcher=None, memory=None, logger=None)
 
