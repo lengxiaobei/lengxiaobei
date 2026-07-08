@@ -287,6 +287,7 @@ product promises true:
 | `startup_workbench` | dev startup produces a usable backend/frontend workbench |
 | `session_isolation` | one session cannot drain or pollute another session |
 | `archive_recovery` | archived sessions hide from the normal list and restore with history intact |
+| `memory_workbench` | memory search and care stay usable without exposing storage internals |
 | `plain_chat` | ordinary replies stay direct and do not expose tool-loop terms |
 | `local_execution` | local commands and project checks execute, verify, and report evidence |
 | `code_change_verification` | code-change requests produce real source changes or a verified failure |

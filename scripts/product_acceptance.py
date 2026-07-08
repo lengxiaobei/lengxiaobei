@@ -86,6 +86,33 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="memory_workbench",
+        promise="memory search and care stay usable without exposing storage internals",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_memory_tree.py::test_memory_tree_crud_and_vector_search",
+                    "backend/tests/test_memory_routes_helpers.py::test_strip_heavy_removes_embedding_arrays",
+                    "backend/tests/test_memory_routes_helpers.py::test_annotate_matches_handles_cjk_substrings",
+                    "backend/tests/test_memory_routes_helpers.py::test_public_curator_report_hides_runtime_metrics",
+                    "backend/tests/test_memory_phase1.py::test_search_sessions_uses_fts5_for_long_queries",
+                    "backend/tests/test_memory_phase1.py::test_search_sessions_falls_back_for_short_cjk_queries",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_search_has_single_get_contract",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_curator_api_exposes_only_status_and_full_run",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_page_does_not_store_curator_runtime_metrics",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_store_does_not_persist_raw_error_messages",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_list_uses_tree_contract_not_root_get_alias",
+                    "backend/tests/test_architecture_boundaries.py::test_memory_reindex_is_internal_not_product_api",
+                    "backend/tests/test_task_run.py::test_task_run_projects_memory_search_evidence_for_frontend",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="plain_chat",
         promise="ordinary replies stay direct and do not expose tool-loop terms",
         commands=(
