@@ -291,7 +291,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   return {
     tone,
     headline: taskPresentationHeadline(run, "任务结果已记录"),
-    detail: taskPresentationDetail(run, run.user_result || run.objective || "结果已记录在当前会话。"),
+    detail: taskPresentationDetail(run, "结果已记录在当前会话。"),
     filesRead,
     filesChanged,
     commands,

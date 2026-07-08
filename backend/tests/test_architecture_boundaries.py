@@ -751,6 +751,8 @@ def test_task_result_cards_do_not_recreate_task_presentation_copy():
     assert "taskPresentationHeadline(run" in cards
     assert "taskPresentationDetail(run" in cards
     assert "function taskRunHeadline" not in cards
+    assert "taskPresentationDetail(run, run.user_result" not in cards
+    assert "run.user_result || run.objective" not in cards
     for text in (
         "代码任务已处理",
         "代码任务待确认",
