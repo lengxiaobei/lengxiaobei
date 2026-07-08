@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Copy, ListChecks, RefreshCw, ShieldCheck, X } fro
 import { useCallback, useState } from "react";
 import type { ChatMessage } from "../../stores/chatStore";
 import { shortPath } from "./evidenceLabels";
-import { humanTaskEvidenceList, normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
 
 export function TaskOutcomePanel({
   taskRun,
@@ -29,6 +29,8 @@ export function TaskOutcomePanel({
   const primaryActionId = taskRun.presentation?.primary_action?.id || "";
   const verifyFirst = primaryActionId === "verify";
   const splitFirst = primaryActionId === "split_small";
+  const hasVerifyAction = hasTaskOutcomeAction(taskRun, "verify");
+  const hasSplitSmallAction = hasTaskOutcomeAction(taskRun, "split_small");
   const tone = taskRun.presentation?.tone === "error" ? "error" : taskOutcomeTone(status);
   const copyReason = useCallback(async () => {
     try {
@@ -53,7 +55,7 @@ export function TaskOutcomePanel({
         </div>
       </div>
       <div className="task-outcome-actions">
-        {verifyFirst && (
+        {verifyFirst && hasVerifyAction && (
           <button
             className="task-action-link task-outcome-primary-action"
             onClick={onVerify}
@@ -64,7 +66,7 @@ export function TaskOutcomePanel({
             补检查
           </button>
         )}
-        {splitFirst && (
+        {splitFirst && hasSplitSmallAction && (
           <button
             className="task-action-link task-outcome-primary-action"
             onClick={onSplitSmall}
@@ -86,7 +88,7 @@ export function TaskOutcomePanel({
             重试这一轮
           </button>
         )}
-        {shouldShowSplitSmallAction(status) && !splitFirst && (
+        {hasSplitSmallAction && !splitFirst && (
           <button
             className="task-action-link"
             onClick={onSplitSmall}
@@ -110,96 +112,10 @@ export function TaskOutcomePanel({
   );
 }
 
-export function buildVerifyPrompt(message: ChatMessage): string {
+export function taskOutcomeActionPayloadText(message: ChatMessage, actionId: string): string {
   const run = message.taskRun;
-  if (!run) return "补一次检查，确认上一次处理真的可用。";
-  const evidence = run.evidence || {};
-  const status = normalizeTaskStatus(run.status || "unknown");
-  const objective = run.objective?.trim() || "上一次处理";
-  const changed = uniqueStrings([
-    ...(evidence?.files_changed ?? []),
-    ...(evidence?.artifacts ?? []),
-    ...taskRunArtifactPaths(run),
-  ]).slice(0, 6);
-  const commands = uniqueStrings(evidence?.commands_run ?? []).slice(0, 4);
-  const failures = humanTaskEvidenceList([
-    ...(evidence?.failures ?? []),
-    ...(run?.failure?.evidence ?? []),
-    ...(run?.failure?.summary ? [run.failure.summary] : []),
-  ]).slice(0, 3);
-  const statusLabel = run.presentation?.status_label || taskStatusLabel(status, run);
-
-  const lines = [
-    "补一次检查，确认上一次处理真的可用。",
-    "",
-    `原目标：${objective}`,
-    `上一轮状态：${statusLabel}`,
-  ];
-  if (changed.length) {
-    lines.push(`相关文件/产物：${changed.join("；")}`);
-  }
-  if (commands.length) {
-    lines.push(`已有命令：${commands.join("；")}`);
-  }
-  if (failures.length) {
-    lines.push(`已知问题：${failures.join("；")}`);
-  }
-  lines.push("");
-  lines.push("要求：");
-  lines.push("- 必须实际运行检查命令或文件存在性检查。");
-  lines.push("- 只汇报检查结果，不要写长报告。");
-  lines.push("- 如果无法检查，直接说缺少什么。");
-  return lines.join("\n");
-}
-
-export function buildSplitSmallPrompt(message: ChatMessage): string {
-  const run = message.taskRun;
-  if (!run) return "把上一次处理拆成一个最小可验证动作，然后只执行第一步。";
-  const evidence = run.evidence || {};
-  const status = normalizeTaskStatus(run.status || "unknown");
-  const objective = run.objective?.trim() || "上一次处理";
-  const checks = uniqueStrings(run.plan ?? []).slice(0, 4);
-  const failures = humanTaskEvidenceList([
-    ...(evidence?.failures ?? []),
-    ...(run?.failure?.evidence ?? []),
-    ...(run?.failure?.summary ? [run.failure.summary] : []),
-  ]).slice(0, 3);
-  const changed = uniqueStrings([
-    ...(evidence?.files_changed ?? []),
-    ...taskRunArtifactPaths(run),
-  ]).slice(0, 5);
-  const verification = humanTaskEvidenceList([
-    ...(evidence?.verification ?? []),
-    ...(run?.verification?.checks ?? []),
-  ], "check").slice(0, 3);
-  const statusLabel = run.presentation?.status_label || taskStatusLabel(status, run);
-
-  const lines = [
-    "把上一次处理拆成一个最小可验证动作，然后只执行第一步。",
-    "",
-    `原目标：${objective}`,
-    `上一轮状态：${statusLabel}`,
-  ];
-  if (failures.length) {
-    lines.push(`失败点：${failures.join("；")}`);
-  }
-  if (changed.length) {
-    lines.push(`已有改动/相关文件：${changed.join("；")}`);
-  }
-  if (verification.length) {
-    lines.push(`已有检查：${verification.join("；")}`);
-  }
-  if (checks.length) {
-    lines.push("原验收条件：");
-    lines.push(...checks.map((item) => `- ${item}`));
-  }
-  lines.push("");
-  lines.push("要求：");
-  lines.push("- 不要写长报告。");
-  lines.push("- 只选一个最小动作执行。");
-  lines.push("- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。");
-  lines.push("- 如果还是不能执行，直接说阻塞点。");
-  return lines.join("\n");
+  const action = findTaskOutcomeAction(run, actionId);
+  return action?.prompt || action?.label || taskOutcomeActionFallbackLabel(actionId);
 }
 
 export function buildVerifyDisplayText(message: ChatMessage): string {
@@ -223,6 +139,23 @@ export function buildSplitSmallDisplayText(message: ChatMessage): string {
 
 function taskRunArtifactPaths(run?: ChatMessage["taskRun"]): string[] {
   return uniqueStrings((run?.artifacts ?? []).map((item) => item.path));
+}
+
+function hasTaskOutcomeAction(run: NonNullable<ChatMessage["taskRun"]>, actionId: string): boolean {
+  return Boolean(findTaskOutcomeAction(run, actionId));
+}
+
+function findTaskOutcomeAction(run: ChatMessage["taskRun"] | undefined, actionId: string): Record<string, string> | null {
+  if (!run) return null;
+  const primary = run.presentation?.primary_action || null;
+  if (primary?.id === actionId) return primary;
+  return (run.next_actions || []).find((action) => action.id === actionId) || null;
+}
+
+function taskOutcomeActionFallbackLabel(actionId: string): string {
+  if (actionId === "verify") return "补检查";
+  if (actionId === "split_small") return "拆小再试";
+  return "继续处理";
 }
 
 export function taskStatusLabel(
@@ -289,13 +222,6 @@ export function taskOutcomeReasonFallback(status: string): string {
     return "这轮没有形成新的有效动作。";
   }
   return "现在还不能确认这件事已经办完。";
-}
-
-function shouldShowSplitSmallAction(status: string): boolean {
-  return status === "blocked"
-    || status === "stalled"
-    || status === "incomplete"
-    || status === "completed_unverified";
 }
 
 function taskOutcomeIcon(tone: "warn" | "error", status: string) {

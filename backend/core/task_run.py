@@ -645,7 +645,25 @@ def _task_next_actions(
     if primary or launcher:
         actions.append(_task_next_action("remove", "删除", objective, (primary or launcher).path))
     if status != "completed" or failures:
-        actions.append(_task_next_action("verify", "补检查", objective, ""))
+        actions.append(_task_recovery_next_action(
+            "verify",
+            "补检查",
+            objective=objective,
+            status=status,
+            artifacts=artifacts,
+            failures=failures,
+            verification_checks=verification_checks,
+        ))
+    if status in {"blocked", "failed", "completed_unverified"}:
+        actions.append(_task_recovery_next_action(
+            "split_small",
+            "拆小再试",
+            objective=objective,
+            status=status,
+            artifacts=artifacts,
+            failures=failures,
+            verification_checks=verification_checks,
+        ))
     return _dedupe_actions(actions)
 
 
@@ -656,19 +674,91 @@ def _task_next_action(action_id: str, label: str, objective: str, path: str = ""
     return action
 
 
-def _task_next_action_prompt(action_id: str, label: str, objective: str, path: str = "") -> str:
+def _task_recovery_next_action(
+    action_id: str,
+    label: str,
+    *,
+    objective: str,
+    status: TaskRunStatus,
+    artifacts: list[TaskArtifact],
+    failures: list[str],
+    verification_checks: list[str],
+) -> dict[str, str]:
+    return {
+        "id": action_id,
+        "label": label,
+        "prompt": _task_recovery_next_action_prompt(
+            action_id,
+            objective=objective,
+            status=status,
+            artifacts=artifacts,
+            failures=failures,
+            verification_checks=verification_checks,
+        ),
+    }
+
+
+def _task_recovery_next_action_prompt(
+    action_id: str,
+    *,
+    objective: str,
+    status: TaskRunStatus,
+    artifacts: list[TaskArtifact],
+    failures: list[str],
+    verification_checks: list[str],
+) -> str:
     target = objective or "当前任务"
-    if action_id == "verify":
-        return "\n".join([
-            "补一次检查，确认上一次处理真的可用。",
+    related = _dedupe(artifact.path for artifact in artifacts if artifact.path)[:6]
+    failure_items = _dedupe(failures)[:4]
+    check_items = _dedupe(verification_checks)[:4]
+    status_label = _status_label(status, None)
+    if action_id == "split_small":
+        lines = [
+            "把上一次处理拆成一个最小可验证动作，然后只执行第一步。",
             "",
             f"原目标：{target}",
+            f"上一轮状态：{status_label}",
+        ]
+        if failure_items:
+            lines.append(f"失败点：{'；'.join(failure_items)}")
+        if related:
+            lines.append(f"已有改动/相关文件：{'；'.join(related)}")
+        if check_items:
+            lines.append(f"已有检查：{'；'.join(check_items)}")
+        lines.extend([
             "",
             "要求：",
-            "- 必须实际运行检查命令或文件存在性检查。",
-            "- 只汇报检查结果，不要写长报告。",
-            "- 如果无法检查，直接说缺少什么。",
+            "- 不要写长报告。",
+            "- 只选一个最小动作执行。",
+            "- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。",
+            "- 如果还是不能执行，直接说阻塞点。",
         ])
+        return "\n".join(lines)
+
+    lines = [
+        "补一次检查，确认上一次处理真的可用。",
+        "",
+        f"原目标：{target}",
+        f"上一轮状态：{status_label}",
+    ]
+    if related:
+        lines.append(f"相关文件/产物：{'；'.join(related)}")
+    if failure_items:
+        lines.append(f"已知问题：{'；'.join(failure_items)}")
+    if check_items:
+        lines.append(f"已有检查：{'；'.join(check_items)}")
+    lines.extend([
+        "",
+        "要求：",
+        "- 必须实际运行检查命令或文件存在性检查。",
+        "- 只汇报检查结果，不要写长报告。",
+        "- 如果无法检查，直接说缺少什么。",
+    ])
+    return "\n".join(lines)
+
+
+def _task_next_action_prompt(action_id: str, label: str, objective: str, path: str = "") -> str:
+    target = objective or "当前任务"
     lines = [
         f"继续处理上一次任务：{target}",
         f"下一步：{label}",
@@ -840,7 +930,15 @@ def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
         else ("open", "preview", "install", "remove", "verify")
     )
     if needs_verification and not any(action.get("id") == "verify" for action in actions):
-        return _task_next_action("verify", "补检查", run.objective, "")
+        return _task_recovery_next_action(
+            "verify",
+            "补检查",
+            objective=run.objective,
+            status=run.status,
+            artifacts=run.artifacts,
+            failures=run.evidence.get("failures", []),
+            verification_checks=run.evidence.get("verification", []),
+        )
     for preferred in preferred_order:
         for action in actions:
             if action.get("id") == preferred:

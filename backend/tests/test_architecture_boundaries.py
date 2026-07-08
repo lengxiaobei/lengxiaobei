@@ -724,6 +724,8 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "payloadText" in store
     assert "buildVerifyDisplayText" in outcome
     assert "buildSplitSmallDisplayText" in outcome
+    assert "taskOutcomeActionPayloadText(message, \"verify\")" in message_list
+    assert "taskOutcomeActionPayloadText(message, \"split_small\")" in message_list
     assert "buildDeliveryActionDisplayText" in delivery
     assert "buildWorkbenchFollowupDisplayText" in workbench
     assert "displayText: buildDeliveryActionDisplayText(item, action)" in message_list
@@ -734,8 +736,14 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "action.prompt || label" in workbench
     assert "buildDeliveryActionPrompt" not in delivery
     assert "buildDeliveryActionPrompt" not in message_list
+    assert "buildVerifyPrompt" not in outcome
+    assert "buildVerifyPrompt" not in message_list
+    assert "buildSplitSmallPrompt" not in outcome
+    assert "buildSplitSmallPrompt" not in message_list
     assert "直接执行这个动作" not in delivery
     assert "必须实际运行检查命令或文件存在性检查" not in delivery
+    assert "必须实际运行检查命令或文件存在性检查" not in outcome
+    assert "最小可验证动作" not in outcome
     assert "function buildFollowupPrompt" not in workbench
     assert "继续处理上一次任务" not in workbench
     assert "直接执行，不要写长解释" not in workbench

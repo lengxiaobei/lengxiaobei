@@ -20,10 +20,9 @@ import {
 import {
   TaskOutcomePanel,
   buildSplitSmallDisplayText,
-  buildSplitSmallPrompt,
   buildVerifyDisplayText,
-  buildVerifyPrompt,
   shouldShowTaskRunOutcomePanel,
+  taskOutcomeActionPayloadText,
   taskStatusLabel,
 } from "./TaskOutcomePanel";
 import {
@@ -387,13 +386,13 @@ function MessageBubble({
           }}
           onSplitSmall={() => {
             if (sending) return;
-            void sendFollowup(buildSplitSmallPrompt(message), {
+            void sendFollowup(taskOutcomeActionPayloadText(message, "split_small"), {
               displayText: buildSplitSmallDisplayText(message),
             });
           }}
           onVerify={() => {
             if (sending) return;
-            void sendFollowup(buildVerifyPrompt(message), {
+            void sendFollowup(taskOutcomeActionPayloadText(message, "verify"), {
               displayText: buildVerifyDisplayText(message),
             });
           }}

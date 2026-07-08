@@ -748,6 +748,45 @@ def test_task_run_keeps_local_artifact_followup_targets_public():
     assert removed["next_actions"] == []
 
 
+def test_task_run_exposes_recovery_actions_as_product_next_actions():
+    assessment = {
+        "status": "stalled",
+        "productive": False,
+        "reason": "no real source files were changed",
+        "evidence": {
+            "tools_used": ["code_engineer"],
+            "files_read": [],
+            "files_changed": ["backend/core/commander.py"],
+            "commands_run": ["python3 scripts/check_python_syntax.py backend/core/commander.py"],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": ["syntax check passed"],
+            "failures": ["code_engineer: no real source files were changed"],
+        },
+    }
+
+    data = task_run_from_assessment(
+        run_id="turn-recovery-1",
+        session_id="session-1",
+        objective="修复 backend/core/commander.py 里的工具调用问题",
+        kind="code_work",
+        plan_steps=["定位问题", "改源码", "跑检查"],
+        assessment=assessment,
+        user_result="没改成。",
+        plan_intent="code_task",
+    ).to_public_dict()
+
+    actions = {action["id"]: action for action in data["next_actions"]}
+
+    assert {"verify", "split_small"} <= set(actions)
+    assert actions["verify"]["prompt"].startswith("补一次检查，确认上一次处理真的可用。")
+    assert "相关文件/产物：backend/core/commander.py" in actions["verify"]["prompt"]
+    assert actions["split_small"]["prompt"].startswith("把上一次处理拆成一个最小可验证动作")
+    assert "失败点：code_engineer: no real source files were changed" in actions["split_small"]["prompt"]
+    assert data["presentation"]["primary_action"]["id"] == "verify"
+
+
 def test_task_run_uses_shared_execution_kind_mapping():
     assessment = {
         "status": "completed",
