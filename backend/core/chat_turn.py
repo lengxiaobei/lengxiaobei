@@ -83,6 +83,12 @@ def _scenario_turn_guide(user_text: str) -> str:
             "直接承认错位，收在本轮响应边界；不要要求用户点名哪条、"
             "重发问题、补场景或继续验证，结尾不能把下一步交给用户，也不能写用户下一条该怎么输入。"
         )
+    if _looks_like_work_partner_expectation_feedback(text):
+        return (
+            "【本句判断】这是对工作搭子定位的完整反馈，不是让用户补任务。"
+            "直接承认需要解决问题而不是表演聊天；收在你的当前执行标准，"
+            "不要要求用户再给具体问题、下一条需求或新的场景。"
+        )
     return ""
 
 
@@ -105,6 +111,19 @@ def _looks_like_reply_quality_feedback(text: str) -> bool:
             "不对马嘴", "答非所问", "没对上", "不对位", "弱智", "离谱",
         ))
     )
+
+
+def _looks_like_work_partner_expectation_feedback(text: str) -> bool:
+    compact = "".join((text or "").split())
+    if len(compact) > 90:
+        return False
+    has_partner_subject = any(marker in compact for marker in (
+        "工作搭子", "工作达子", "解决问题",
+    ))
+    has_expectation_or_rejection = any(marker in compact for marker in (
+        "需要", "不是", "不要", "不需要", "只能力", "聊天能力", "回复不好",
+    ))
+    return has_partner_subject and has_expectation_or_rejection
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:

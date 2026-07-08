@@ -142,6 +142,26 @@ def test_compose_chat_turn_treats_colloquial_mismatched_reply_feedback_as_comple
     assert "不是让用户补案例" in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_treats_work_partner_expectation_as_complete_feedback():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "你要的是能解决问题的工作搭子，我按当前标准收住。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "这是对工作搭子定位的完整反馈" in calls[0][0]["content"]
+    assert "不是让用户补任务" in calls[0][0]["content"]
+    assert "不要要求用户再给具体问题、下一条需求或新的场景" in calls[0][0]["content"]
+
+
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
     prompt = build_chat_turn_system_prompt("上一轮：用户在抱怨回复不可读")
 
