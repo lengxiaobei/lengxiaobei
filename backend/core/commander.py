@@ -27,6 +27,7 @@ from backend.core.llm_loop_round import (
     settle_empty_llm_response,
 )
 from backend.core.llm_loop_iteration import handle_tool_call_iteration
+from backend.core.llm_loop_finalization import finalize_llm_loop
 from backend.core.llm_loop_text import handle_text_only_reply
 from backend.core import failure_reflection
 from backend.core import chat_turn
@@ -559,53 +560,17 @@ class Commander:
             if tool_decision.action == "break":
                 break
 
-        # Finalize
-        if not state.final_reply:
-            state.final_reply = self._strip_tool_tags(llm_response) if llm_response else ""
-        if not state.final_reply:
-            state.final_reply = self._fallback_reply_from_tool_observations(state.tool_observations)
-        if not state.final_reply:
-            # Truly empty — model never produced a text reply AND never
-            # called a tool.  Tell the user something actionable so they
-            # can re-ask instead of staring at a blank message.
-            if llm_call_failed:
-                state.final_reply = llm_failure_reply or self._format_llm_failure_reply("unknown", "")
-            else:
-                state.final_reply = (
-                    "模型没有产出回复也没调用任何工具。我能用的工具有："
-                    "读/写文件、运行 shell（只读优先）、联网抓取、搜索记忆、"
-                    "浏览器操作、代码搜索和本地任务执行。"
-                    "请把需求说得更具体一些，比如："
-                    "「帮我看下系统状态」「搜索记忆里关于 X 的内容」「用 shell 查天气」。"
-                )
-        state.final_reply = state.final_reply.strip()
-
-        # Streaming: emit the final text once it's settled so SSE
-        # subscribers can replace any "thinking…" placeholder with the
-        # real reply, then close the stream.
-        emit_stream_event("turn.text", {
-            "text": state.final_reply,
-            "iterations": state.round_num,
-        })
-
-        # Trace: finish run
-        elapsed_ms = (time.time() - started) * 1000
-        if self.trace and state.run_id:
-            status = "completed" if not state.failure_count else "completed_with_errors"
-            self.trace.trace_finish_run(
-                state.run_id, status=status, final_reply=state.final_reply[:500],
-                total_tool_calls=len(state.all_tool_calls), total_steps=state.round_num,
-                elapsed_ms=elapsed_ms,
-            )
-            if state.failure_count > 0:
-                self.trace.trace_add_reflection(
-                    state.run_id,
-                    diagnosis=f"任务完成但有 {state.failure_count} 个工具调用失败",
-                    kind="auto", trigger="tool_failure",
-                    lesson=f"共 {len(state.all_tool_calls)} 次工具调用，{state.failure_count} 次失败",
-                )
-
-        return state.final_reply, state.all_tool_calls, state.round_num, state.run_id, state.tool_observations
+        return finalize_llm_loop(
+            state=state,
+            llm_response=llm_response,
+            started=started,
+            trace=self.trace,
+            strip_tool_tags=self._strip_tool_tags,
+            fallback_reply_from_tool_observations=self._fallback_reply_from_tool_observations,
+            format_llm_failure_reply=self._format_llm_failure_reply,
+            llm_call_failed=llm_call_failed,
+            llm_failure_reply=llm_failure_reply,
+        )
 
     # ── Post-interaction reflection (closes the loop) ─────────────
 

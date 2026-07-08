@@ -1239,6 +1239,7 @@ def test_chat_streaming_surface_hides_tool_detail_panel():
 
 def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
     source = _read("backend/core/commander.py")
+    finalization = _read("backend/core/llm_loop_finalization.py")
     store = _read("frontend/src/stores/chatStore.ts")
     page = _read("frontend/src/pages/ChatPage.tsx")
 
@@ -1254,6 +1255,9 @@ def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
         assert marker not in source
 
     assert 'emit_stream_event("turn.task_run"' in source
+    assert 'emit_stream_event("turn.text"' not in source
+    assert "def finalize_llm_loop" in finalization
+    assert "emit_event(\"turn.text\"" in finalization
     assert "_should_stream_task_progress" in source
     assert "phase?: string" not in store
     assert "iteration?: number" not in store
