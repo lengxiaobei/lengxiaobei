@@ -160,6 +160,25 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="frontend_product_boundary",
+        promise="the workbench renders TaskRun outcomes without internal tool-loop noise",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_architecture_boundaries.py::test_product_frontend_depends_on_task_run_not_raw_task_metadata",
+                    "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_use_internal_trace_naming_for_actions",
+                    "backend/tests/test_architecture_boundaries.py::test_frontend_message_state_does_not_store_internal_turn_metrics",
+                    "backend/tests/test_architecture_boundaries.py::test_chat_action_components_do_not_surface_raw_error_messages",
+                    "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_name_reference_agents",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="failure_learning",
         promise="failed work is journaled as repair evidence without leaking internals",
         commands=(
