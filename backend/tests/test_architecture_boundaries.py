@@ -611,6 +611,7 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
 
 def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+    delivery = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")
     message_list = _read("frontend/src/components/Chat/MessageList.tsx")
     store = _read("frontend/src/stores/chatStore.ts")
 
@@ -618,6 +619,8 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "payloadText" in store
     assert "buildVerifyDisplayText" in outcome
     assert "buildSplitSmallDisplayText" in outcome
+    assert "buildDeliveryActionDisplayText" in delivery
+    assert "displayText: buildDeliveryActionDisplayText(item, action)" in message_list
     assert "displayText: buildVerifyDisplayText(message)" in message_list
     assert "displayText: buildSplitSmallDisplayText(message)" in message_list
     assert "compactUserActionText" not in outcome

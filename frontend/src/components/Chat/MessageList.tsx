@@ -9,6 +9,7 @@ import { MarkdownText } from "./MarkdownText";
 import { TaskBrief, presentationTone, type CompactTaskReply } from "./TaskBrief";
 import {
   TaskDeliveryCard,
+  buildDeliveryActionDisplayText,
   buildDeliveryActionPrompt,
   buildTaskDelivery,
   deliveryActionRunningText,
@@ -193,7 +194,9 @@ function MessageBubble({
       message: deliveryActionRunningText(action),
     });
     try {
-      await sendFollowup(buildDeliveryActionPrompt(item, action));
+      await sendFollowup(buildDeliveryActionPrompt(item, action), {
+        displayText: buildDeliveryActionDisplayText(item, action),
+      });
       setDeliveryActionState({
         action,
         status: "done",

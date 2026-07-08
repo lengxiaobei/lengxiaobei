@@ -162,6 +162,17 @@ export function buildDeliveryActionPrompt(delivery: TaskDelivery, action: TaskDe
   return lines.join("\n");
 }
 
+export function buildDeliveryActionDisplayText(delivery: TaskDelivery, action: TaskDeliveryAction): string {
+  const target = delivery.title || titleFromPath(delivery.artifactPath || delivery.primaryPath || delivery.launcherPath || "");
+  if (action === "install") return `装到桌面：${shortDeliveryTarget(target)}`;
+  if (action === "remove") return `删除本地产物：${shortDeliveryTarget(target)}`;
+  if (action === "verify") return `补检查：${shortDeliveryTarget(target)}`;
+  if (delivery.tone === "installed" && delivery.launcherPath) {
+    return `打开桌面入口：${shortDeliveryTarget(target)}`;
+  }
+  return `打开本地产物：${shortDeliveryTarget(target)}`;
+}
+
 function taskDeliveryIcon(tone: TaskDelivery["tone"]) {
   if (tone === "removed") return <Check size={14} />;
   if (tone === "opened") return <ExternalLink size={14} />;
@@ -319,6 +330,11 @@ function titleFromPath(path: string): string {
   const file = parts[parts.length - 1] || "本地产物";
   if (file === "index.html" && parts.length > 1) return parts[parts.length - 2];
   return file.replace(/\.(html?|md|markdown|command)$/i, "");
+}
+
+function shortDeliveryTarget(value: string): string {
+  const text = String(value || "本地产物").trim() || "本地产物";
+  return text.length > 42 ? `${text.slice(0, 41)}...` : text;
 }
 
 function deliveryActionObjective(delivery: TaskDelivery, action: TaskDeliveryAction): string {
