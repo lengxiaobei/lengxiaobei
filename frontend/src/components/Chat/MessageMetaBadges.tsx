@@ -28,13 +28,13 @@ function TaskRunStatusBadge({
 }) {
   const tone = taskRun.presentation?.tone || taskRunStatusTone(taskRun.status || "unknown");
   const label = taskRun.presentation?.status_label || taskRunStatusLabel(taskRun.status || "unknown");
-  const evidenceTone = taskRun.verification?.summary ? "check" : "failure";
+  const evidenceTone = tone === "ok" ? "check" : "failure";
   const evidence = (taskRun.presentation?.evidence_summary || [])
     .slice(0, 2)
     .map((item) => humanBadgeDetail(item, evidenceTone))
     .filter(Boolean)
     .join("；");
-  const rawDetail = taskRun.presentation?.detail || taskRun.failure?.summary || taskRun.verification?.summary || "";
+  const rawDetail = taskRun.presentation?.detail || "";
   const detail = humanBadgeDetail(rawDetail, evidenceTone);
   return (
     <span

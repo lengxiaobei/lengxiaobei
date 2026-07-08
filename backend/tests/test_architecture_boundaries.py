@@ -693,6 +693,16 @@ def test_task_delivery_card_uses_task_presentation_for_summary():
     assert "已生成`" not in source
 
 
+def test_task_status_badge_uses_presentation_not_raw_failure_summary():
+    source = _read("frontend/src/components/Chat/MessageMetaBadges.tsx")
+    badge = source.split("function TaskRunStatusBadge", 1)[1].split("function humanBadgeDetail", 1)[0]
+
+    assert "taskRun.presentation?.detail" in badge
+    assert "taskRun.presentation?.evidence_summary" in badge
+    assert "taskRun.failure?.summary" not in badge
+    assert "taskRun.verification?.summary" not in badge
+
+
 def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
     delivery = _read("frontend/src/components/Chat/TaskDeliveryCard.tsx")
