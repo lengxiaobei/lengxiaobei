@@ -24,10 +24,11 @@ class _Dispatcher:
 
 
 class _ArtifactDispatcher:
-    def __init__(self, screenshot_ok=True):
+    def __init__(self, screenshot_ok=True, verify_ok=True):
         self.calls = []
         self.files = {}
         self.screenshot_ok = screenshot_ok
+        self.verify_ok = verify_ok
 
     async def dispatch(self, name, args):
         self.calls.append((name, args))
@@ -53,6 +54,16 @@ class _ArtifactDispatcher:
             }
         if name == "shell_readonly":
             assert "read_text" in args["command"] or args["command"].startswith("test ")
+            if not self.verify_ok:
+                return {
+                    "ok": True,
+                    "tool": name,
+                    "result": {
+                        "returncode": 1,
+                        "stdout": "",
+                        "stderr": "missing or invalid",
+                    },
+                }
             return {
                 "ok": True,
                 "tool": name,
@@ -756,6 +767,33 @@ def test_local_html_artifact_degrades_when_browser_screenshot_fails():
     assert any(action["id"] == "verify" for action in result["task_run"]["next_actions"])
     assert "预览检查没跑通" in result["text"]
     assert "playwright unavailable" not in result["text"]
+
+
+def test_local_html_artifact_blocks_when_file_verification_fails():
+    dispatcher = _ArtifactDispatcher(verify_ok=False)
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-local-html-artifact-verify-fail"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面", include_debug=True))
+
+    assert [name for name, _args in dispatcher.calls] == [
+        "filesystem_write",
+        "shell_readonly",
+    ]
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_assessment"]["evidence"]["verification"] == []
+    assert result["task_assessment"]["evidence"]["failures"] == ["shell_readonly: failed"]
+    assert result["task_run"]["status"] == "blocked"
+    assert result["task_run"]["verification"]["status"] == "failed"
+    assert result["task_run"]["failure"]["layer"] == "execution"
+    assert any(action["id"] == "verify" for action in result["task_run"]["next_actions"])
+    assert "读回验证没有通过" in result["text"]
+    assert "missing or invalid" not in result["text"]
 
 
 def test_recent_artifact_delete_failure_lists_problem_without_processing_record():

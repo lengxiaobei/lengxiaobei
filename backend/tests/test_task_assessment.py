@@ -100,6 +100,34 @@ def test_assessment_accepts_artifact_with_verification():
     assert assessment.evidence.verification
 
 
+def test_failed_verification_command_blocks_required_artifact_work():
+    contract = infer_task_contract("帮我做一个番茄钟网页工具")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "filesystem_write",
+                "args": {"path": "~/Desktop/番茄钟/index.html"},
+                "result": {"ok": True, "path": "~/Desktop/番茄钟/index.html"},
+            },
+            {
+                "tool": "shell_readonly",
+                "args": {"command": "test -s ~/Desktop/番茄钟/index.html"},
+                "result": {"returncode": 1, "stdout": "", "stderr": "missing"},
+            },
+        ],
+        "文件已经写入，但检查没有通过。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.productive is True
+    assert assessment.evidence.artifacts == ["~/Desktop/番茄钟/index.html"]
+    assert assessment.evidence.commands_run == ["test -s ~/Desktop/番茄钟/index.html"]
+    assert assessment.evidence.verification == []
+    assert assessment.evidence.failures == ["shell_readonly: failed"]
+    assert "检查没通过" in assessment.reason
+
+
 def test_assessment_rejects_code_mutation_without_file_change():
     contract = infer_task_contract("帮我修复 ChatPage 的按钮样式")
     assessment = assess_task_result(

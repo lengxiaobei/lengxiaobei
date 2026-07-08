@@ -164,7 +164,7 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
                 evidence.verification.append("code_engineer completed")
         if tool in {"shell_readonly", "shell_exec"} and command:
             evidence.commands_run.append(command)
-            if _VERIFY_COMMAND_HINT_RE.search(command):
+            if ok and _VERIFY_COMMAND_HINT_RE.search(command):
                 evidence.verification.append(command)
         if tool == "web_search":
             query = str(args.get("query") or "")
