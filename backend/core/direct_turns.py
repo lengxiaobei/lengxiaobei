@@ -55,6 +55,7 @@ async def _local_doc_lookup_turn(
     doc_label = plan.reason or "本地文档"
     doc_path = str(plan.args.get("path") or "")
     observation = await execute_tool(plan.tool, plan.args)
+    observation = normalize_file_read_observation(observation, path=doc_path)
     reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
     return _result(reply, plan.tool, plan.args, observation)
 
@@ -72,6 +73,7 @@ async def _local_file_read_turn(
     )
     doc_path = str(tool_args.get("path") or "")
     observation = await execute_tool(plan.tool, tool_args)
+    observation = normalize_file_read_observation(observation, path=doc_path)
     reply = format_local_doc_reply(user_text, doc_label, doc_path, observation)
     return _result(reply, plan.tool, tool_args, observation)
 
@@ -125,6 +127,57 @@ def _result(reply: str, tool: str, args: dict[str, Any], observation: Any) -> Di
         observation=observation,
         tool_calls=[{"name": tool, "args": args, "result": observation}],
     )
+
+
+def normalize_file_read_observation(observation: Any, *, path: str) -> Any:
+    if _file_read_observation_has_top_level_error(observation):
+        error = clean_file_read_error(str(observation.get("error") or "文件不存在或不可读"))
+        return {
+            "ok": False,
+            "result": {
+                "ok": False,
+                "path": path,
+                "error": error,
+            },
+        }
+    if not _file_read_observation_is_empty(observation):
+        return observation
+    return {
+        "ok": False,
+        "result": {
+            "ok": False,
+            "path": path,
+            "error": "文件不存在或不可读",
+        },
+    }
+
+
+def clean_file_read_error(error: str) -> str:
+    lowered = (error or "").lower()
+    if "no such file or directory" in lowered or "file not found" in lowered:
+        return "文件不存在或不可读"
+    return error.strip() or "文件不存在或不可读"
+
+
+def _file_read_observation_has_top_level_error(observation: Any) -> bool:
+    return (
+        isinstance(observation, dict)
+        and observation.get("ok") is False
+        and bool(observation.get("error"))
+        and observation.get("result") is None
+    )
+
+
+def _file_read_observation_is_empty(observation: Any) -> bool:
+    if observation is None:
+        return True
+    if not isinstance(observation, dict):
+        return False
+    if observation.get("error") or observation.get("ok") is False:
+        return False
+    if "content" in observation:
+        return False
+    return "result" in observation and observation.get("result") is None
 
 
 def format_system_status_reply(user_text: str, observation: Any) -> str:
@@ -206,7 +259,7 @@ def format_local_doc_reply(
                 f"读「{label}」没成功。\n"
                 f"- 路径：{path}\n"
                 f"- 原因：{payload['error']}\n"
-                "可以继续：给我一个可读路径，或让我先列目录确认文件名。"
+                "卡点：需要一个真实可读路径。"
             )
         content = payload.get("content", "")
         if not content:
@@ -228,7 +281,7 @@ def render_local_doc_body(label: str, path: str, content: str) -> str:
         f"这是「{label}」的内容（{path}，约 {size} 字符；"
         "如果实际比显示的长,filesystem_read 工具默认截到 12000 字）:\n\n"
         f"---\n\n{content}\n\n---\n\n"
-        "看完告诉我需要哪一段展开,或者要换其它文档。"
+        "内容在上面。"
     )
 
 
@@ -246,7 +299,6 @@ def should_summarize_local_doc(user_text: str) -> bool:
 def render_local_doc_summary(label: str, path: str, content: str) -> str:
     text = content or ""
     size = len(text)
-    doc_hint = extract_leading_doc_hint(text)
     structure = summarize_code_structure(text)
     if structure:
         lines = [
@@ -254,8 +306,6 @@ def render_local_doc_summary(label: str, path: str, content: str) -> str:
             "",
             f"主要负责：{structure}",
         ]
-        if doc_hint:
-            lines.extend(["", f"文件开头说明：{doc_hint}"])
         return "\n".join(lines)
 
     excerpt = summarize_plain_text(text)
@@ -265,15 +315,6 @@ def render_local_doc_summary(label: str, path: str, content: str) -> str:
             f"主要内容：{excerpt}"
         )
     return f"我看了「{label}」（{path}），但内容太少，没法提炼出明确摘要。"
-
-
-def extract_leading_doc_hint(content: str) -> str:
-    match = re.search(r'^\s*(?:"""|\'\'\')(?P<body>.*?)(?:"""|\'\'\')', content or "", re.DOTALL)
-    if not match:
-        return ""
-    body = clean_summary_text(match.group("body"))
-    body = re.split(r"参考来源[:：]", body, maxsplit=1)[0].strip()
-    return truncate_summary(body, 160)
 
 
 def summarize_code_structure(content: str) -> str:

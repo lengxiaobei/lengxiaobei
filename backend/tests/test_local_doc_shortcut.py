@@ -18,7 +18,7 @@ without going through the LLM loop.
 from __future__ import annotations
 
 from backend.core.commander import Commander
-from backend.core.direct_turns import format_local_doc_reply
+from backend.core.direct_turns import format_local_doc_reply, normalize_file_read_observation
 from backend.core.local_doc_shortcuts import check_local_doc
 
 
@@ -152,6 +152,8 @@ def test_format_local_doc_reply_with_content():
     assert "EXECUTION-KERNEL-REBUILD.md" in body
     assert "Content here." in body
     assert "---" in body  # framing separators
+    assert body.endswith("内容在上面。")
+    assert "看完告诉我" not in body
 
 
 def test_format_local_doc_reply_handles_error():
@@ -164,7 +166,24 @@ def test_format_local_doc_reply_handles_error():
     assert "没成功" in body
     assert "MISSING_DOC.md" in body
     assert "file not found" in body
-    assert "可以继续" in body
+    assert "卡点：需要一个真实可读路径" in body
+    assert "可以继续" not in body
+
+
+def test_none_file_read_observation_becomes_blocked_readable_failure():
+    observation = normalize_file_read_observation(None, path="MISSING_DOC.md")
+
+    body = format_local_doc_reply(
+        user_text="看一下缺失文档",
+        label="缺失文档",
+        path="MISSING_DOC.md",
+        observation=observation,
+    )
+
+    assert "读「缺失文档」没成功" in body
+    assert "MISSING_DOC.md" in body
+    assert "文件不存在或不可读" in body
+    assert "卡点：需要一个真实可读路径" in body
 
 
 def test_format_local_doc_reply_handles_empty_content():

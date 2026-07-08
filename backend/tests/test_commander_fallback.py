@@ -368,7 +368,8 @@ class Commander:
     assert "主要负责" in result["text"]
     assert "对话总入口" in result["text"]
     assert "意图路由" in result["text"]
-    assert "Unified commander" in result["text"]
+    assert "文件开头说明" not in result["text"]
+    assert "Unified commander" not in result["text"]
     assert "这是「commander.py」的内容" not in result["text"]
     assert "from backend.core.bounded_execution" not in result["text"]
 
@@ -385,7 +386,64 @@ def test_local_file_read_failure_is_blocked_not_fake_success():
     assert result["task_run"]["presentation"]["headline"] == "文件没读到"
     assert "读「missing.py」没成功" in result["text"]
     assert "file not found" in result["text"]
-    assert "可以继续" in result["text"]
+    assert "卡点：需要一个真实可读路径" in result["text"]
+    assert "可以继续" not in result["text"]
+
+
+def test_local_file_read_none_result_is_blocked_not_completed():
+    class _NoneReadDispatcher:
+        async def dispatch(self, name, args):
+            assert name == "filesystem_read"
+            return None
+
+    commander = Commander(dispatcher=_NoneReadDispatcher(), memory=_Memory(), logger=None)
+
+    result = asyncio.run(commander.handle_message("看下 backend/core/not_exists.py", include_debug=True))
+
+    assert result["plan"]["intent"] == "local_file_read"
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["presentation"]["headline"] == "文件没读到"
+    assert "not_exists.py" in result["text"]
+    assert "文件不存在或不可读" in result["text"]
+    assert "NoneType" not in result["text"]
+
+
+def test_local_file_read_wrapped_none_result_is_blocked_not_completed():
+    class _WrappedNoneReadDispatcher:
+        async def dispatch(self, name, args):
+            assert name == "filesystem_read"
+            return {"ok": True, "tool": name, "result": None}
+
+    commander = Commander(dispatcher=_WrappedNoneReadDispatcher(), memory=_Memory(), logger=None)
+
+    result = asyncio.run(commander.handle_message("看下 backend/core/not_exists.py", include_debug=True))
+
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["presentation"]["headline"] == "文件没读到"
+    assert "文件不存在或不可读" in result["text"]
+    assert "NoneType" not in result["text"]
+
+
+def test_local_file_read_top_level_error_is_blocked_not_completed():
+    class _TopLevelErrorReadDispatcher:
+        async def dispatch(self, name, args):
+            assert name == "filesystem_read"
+            return {
+                "ok": False,
+                "tool": name,
+                "result": None,
+                "error": "No such file or directory",
+            }
+
+    commander = Commander(dispatcher=_TopLevelErrorReadDispatcher(), memory=_Memory(), logger=None)
+
+    result = asyncio.run(commander.handle_message("看下 backend/core/not_exists.py", include_debug=True))
+
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["presentation"]["headline"] == "文件没读到"
+    assert "文件不存在或不可读" in result["text"]
+    assert "No such file or directory" not in result["text"]
+    assert "NoneType" not in result["text"]
 
 
 def test_local_file_read_bad_tool_shape_is_user_readable():
