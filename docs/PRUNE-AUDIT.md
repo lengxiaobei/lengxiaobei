@@ -340,6 +340,8 @@ Delete or isolate code that only exists as:
    `TaskRun.next_actions` fields instead of raw-text heuristics. Product
    frontend source must not name reference agents; keep comparison notes in
    architecture docs instead of comments, class names, or product selectors.
+   Removed page shells must not leave CSS behind for invisible settings,
+   monitor, status, agent-card, or tool-list surfaces.
 
 6. `backend/memory/sqlite_backend.py`
 
