@@ -197,6 +197,11 @@ def test_memory_reindex_is_not_product_api(client):
     assert response.status_code == 405
 
 
+def test_memory_root_get_recent_alias_is_not_product_api(client):
+    response = client.get("/api/memory")
+    assert response.status_code == 405
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

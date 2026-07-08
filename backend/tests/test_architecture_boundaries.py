@@ -422,6 +422,14 @@ def test_memory_search_has_single_get_contract():
     assert "async def search_memory_post" not in source
 
 
+def test_memory_list_uses_tree_contract_not_root_get_alias():
+    source = _read("backend/api/routes/memory.py")
+
+    assert '@router.get("")' not in source
+    assert "async def list_memory" not in source
+    assert '@router.get("/tree")' in source
+
+
 def test_memory_reindex_is_internal_not_product_api():
     source = _read("backend/api/routes/memory.py")
     runtime_factory = _read("backend/core/runtime_factory.py")

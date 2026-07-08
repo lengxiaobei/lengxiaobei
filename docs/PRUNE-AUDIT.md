@@ -149,6 +149,9 @@ in the product tree.
 - Removed `POST /api/memory/reindex` from the product API. Reindexing remains
   available through the internal scheduler and `memory_reindex` tool, but not
   as a public maintenance endpoint.
+- Removed the root `GET /api/memory` recent-list alias. The Memory page uses
+  `/api/memory/tree` for paged list state, while root `POST /api/memory` remains
+  the product "save memory" action.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

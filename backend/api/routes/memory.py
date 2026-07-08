@@ -98,11 +98,6 @@ def _public_curator_report(report: Any) -> Any:
     return public
 
 
-@router.get("")
-async def list_memory(limit: int = 100, rt=Depends(runtime)) -> dict:
-    return {"items": _strip_heavy(rt.memory.list_recent(limit=limit))}
-
-
 @router.post("")
 async def add_memory(payload: MemoryNodeInput, rt=Depends(runtime)) -> dict:
     node = rt.memory.add_node(
