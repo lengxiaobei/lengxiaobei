@@ -241,6 +241,9 @@ in the product tree.
 - Moved the memory curator audit log from `data/autonomy/curator_audit.jsonl`
   to `data/memory/curator_audit.jsonl` for new runtimes so memory maintenance
   evidence no longer lands under the autonomy namespace.
+- Removed reference-project naming from backend runtime source comments and
+  docstrings. Product code now describes LengXiaobei-owned boundaries directly;
+  comparison language belongs in architecture docs or test fixtures only.
 
 ## Current Size
 
@@ -408,6 +411,8 @@ Delete or isolate code that only exists as:
 - Docs that repeat commit history instead of current architecture.
 - Static scoring/ranking tables that encode a news taxonomy or product opinion
   instead of executing a real lookup and summarizing the retrieved evidence.
+- Reference-project names in runtime source comments/docstrings. Keep those in
+  architecture documents or test fixtures, not product code.
 
 ## Rule For Future Changes
 

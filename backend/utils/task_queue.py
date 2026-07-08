@@ -1,9 +1,4 @@
-"""Background task queue and runtime scheduler.
-
-参考来源：
-- OpenHuman：周期同步外部数据源。
-- Hermes：周期性反思最近轨迹并提炼技能。
-"""
+"""Background task queue and runtime scheduler."""
 
 from __future__ import annotations
 

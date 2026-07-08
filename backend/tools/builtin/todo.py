@@ -1,4 +1,4 @@
-"""User-facing todo list tool — Hermes parity.
+"""User-facing todo list tool.
 
 A persistent, per-session todo list the agent can use as a working
 memory for multi-step tasks.  Stored as JSON under DATA_DIR/tools/

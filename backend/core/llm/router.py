@@ -1,10 +1,4 @@
-"""Multi-provider LLM router with fallback chains.
-
-参考来源：OpenClaw 的 models.providers 架构——多 provider 注册、优先级排序、
-自动 fallback、健康检查、流式支持。
-
-植入目标：让 lengxiaobei 的 LLM 调用获得 OpenClaw 级别的 provider 路由能力。
-"""
+"""Multi-provider LLM router with fallback chains."""
 
 from __future__ import annotations
 
@@ -68,10 +62,7 @@ class ProviderConfig:
 # ── Provider Router ─────────────────────────────────────────────────
 
 class ProviderRouter:
-    """Routes LLM requests across multiple providers with automatic fallback.
-
-    Mirrors OpenClaw's models.providers + agents.defaults.model.primary/fallbacks pattern.
-    """
+    """Routes LLM requests across multiple providers with automatic fallback."""
 
     def __init__(self) -> None:
         self._providers: dict[str, ProviderConfig] = {}

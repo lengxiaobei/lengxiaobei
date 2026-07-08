@@ -1,4 +1,4 @@
-"""Hermes-style dual-layer memory: User Profile + Memory Notes.
+"""Dual-layer memory: User Profile + Memory Notes.
 
 Two tiers injected into every system prompt:
 - 'user': who the user is (preferences, identity, context)
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-# Char limits per tier (matching Hermes defaults)
+# Char limits per tier.
 _USER_LIMIT = 1375
 _MEMORY_LIMIT = 2200
 

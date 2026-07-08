@@ -1,8 +1,4 @@
-"""Structured error classification for LLM API failures.
-
-参考 Hermes error_classifier.py — 将 API 错误分类为可操作的 FailoverReason，
-让调用方根据分类决定恢复策略（重试、压缩上下文、切换凭证等）。
-"""
+"""Structured error classification for LLM API failures."""
 
 from __future__ import annotations
 

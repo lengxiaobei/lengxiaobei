@@ -99,7 +99,7 @@ class PatchContext:
     Carries the worktree path + a snapshot of the target file so the
     generator can produce a contextually-correct diff without needing
     its own filesystem access.  ``previous_attempts`` carries the
-    Ralph-style failure trail for the current ``_run_one`` invocation
+    repair-loop failure trail for the current ``_run_one`` invocation
     so the generator can show the model what was already tried.
     """
 
@@ -112,7 +112,7 @@ class PatchContext:
 
 @dataclass
 class AttemptRecord:
-    """One Ralph-loop inner attempt within a single ``_run_one`` call.
+    """One inner repair attempt within a single ``_run_one`` call.
 
     Used both as observability and as continuation context: the next
     generator call is told what diffs were tried and how they failed.
@@ -172,10 +172,10 @@ class TickStats:
 class TaskRunner:
     """One pull-from-queue → patch → verify → commit cycle per ``tick``.
 
-    Inside each ``tick`` the runner runs a **Ralph-style inner loop**
-    (Hermes goal-loop pattern): up to ``inner_max_attempts`` patch-then-
-    verify iterations within the same worktree, feeding each failure
-    back to the generator as continuation context.  ``revert + cleanup``
+    Inside each ``tick`` the runner runs an inner repair loop: up to
+    ``inner_max_attempts`` patch-then-verify iterations within the same
+    worktree, feeding each failure back to the generator as continuation
+    context.  ``revert + cleanup``
     only happens once the inner budget is exhausted.
 
     The outer ``MicroTask.attempts`` counter still bumps once per tick
@@ -378,7 +378,7 @@ class TaskRunner:
         last_test_result: TestResult | None = None
 
         try:
-            # Ralph-style inner loop — each iteration: read file → generate
+            # Inner repair loop — each iteration: read file → generate
             # diff (with failure history as context) → apply → run_test.
             # Reverts between iterations so each patch is judged from
             # the same base; only commits + exits the loop on green.
@@ -543,7 +543,7 @@ def static_patch_generator(diff_for_task: dict[str, str]) -> PatchGenerator:
 
 
 def _summarise_attempts(attempts: list[AttemptRecord]) -> str:
-    """Compact human-readable summary of one Ralph inner loop's trail."""
+    """Compact human-readable summary of one inner repair loop's trail."""
     if not attempts:
         return "no attempts"
     lines = []

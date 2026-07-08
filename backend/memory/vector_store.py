@@ -1,8 +1,7 @@
 """Vector retrieval boundary with local semantic indexing.
 
-参考来源：
-- OpenHuman：记忆节点生成 embedding 并通过语义检索召回。
-- OpenClaw：向量检索作为工具/上下文能力隐藏在边界内。
+Memory nodes get embeddings and semantic lookup stays hidden behind the memory
+boundary instead of leaking vector-store details into callers.
 
 实现说明：embedding 由 ``backend.memory.embeddings.ProviderChain`` 提供,
 默认链路 token-plan-embedding → fastembed (本地 ONNX) → sentence-transformers

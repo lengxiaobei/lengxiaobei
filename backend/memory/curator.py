@@ -1,7 +1,7 @@
 """Memory Curator — 主动整理长期记忆。
 
-Hermes-style agents don't just append to memory forever; they curate it.
-This module is LengXiaobei's curator.  Each action is a single, well-defined
+Long-lived local agents cannot just append to memory forever; they need
+curation. This module is LengXiaobei's curator. Each action is a single, well-defined
 job that the scheduler can call individually or as part of ``run_full_cycle``.
 
 设计原则：

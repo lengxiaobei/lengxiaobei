@@ -1,8 +1,7 @@
 """Tool dispatcher with a clear governance boundary.
 
-参考来源：
-- OpenClaw：Commander 只产出意图和工具名，Dispatcher 统一执行工具并返回 observation。
-- Hermes：每次工具执行都保留成功/失败轨迹，后续可用于技能提炼和反思。
+Commander chooses tool calls; Dispatcher executes them and returns normalized
+observations while preserving internal success/failure evidence.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from backend.core.tool_calling import normalize_tool_args
 
 @dataclass
 class ToolObservation:
-    """工具执行结果，参考 OpenClaw observation schema 与 Hermes trace。"""
+    """Normalized tool execution result."""
 
     ok: bool
     tool: str
@@ -30,7 +29,7 @@ class ToolObservation:
 
 
 class Dispatcher:
-    """集中式工具调度器，落地 OpenClaw 工具执行和 Hermes 轨迹记录。"""
+    """Centralized tool dispatcher with bounded internal traces."""
 
     def __init__(self, tools: Any, logger: Any, sqlite: Any | None = None):
         self.tools = tools

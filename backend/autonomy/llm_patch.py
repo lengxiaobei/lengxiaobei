@@ -124,7 +124,7 @@ def _failure_event_context(task: MicroTask) -> str:
 
 
 def _format_history(attempts) -> str:
-    """Inline the Ralph inner-loop attempts as continuation context."""
+    """Inline previous inner-loop attempts as continuation context."""
     if not attempts:
         return ""
     lines = ["\nPREVIOUS ATTEMPTS (this run, in order — do NOT repeat them)"]

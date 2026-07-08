@@ -1,10 +1,6 @@
-"""MCP (Model Context Protocol) client for lengxiaobei.
+"""MCP (Model Context Protocol) client for LengXiaobei.
 
-参考来源：Hermes 的 tools/mcp_tool.py —— 连接外部 MCP server，发现工具，
-注册到 ToolRegistry。
-
-植入目标：让 lengxiaobei 能连接 OpenClaw gateway 或任意 MCP server，
-获得 OpenClaw 工具生态能力。
+Discovers external MCP tools and registers them into the unified ToolRegistry.
 """
 
 from __future__ import annotations

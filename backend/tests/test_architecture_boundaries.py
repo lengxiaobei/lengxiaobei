@@ -8,6 +8,27 @@ def _read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
+def test_backend_runtime_source_does_not_name_reference_projects():
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "backend").rglob("*.py")
+        if "backend/tests" not in path.as_posix()
+    )
+
+    forbidden = [
+        "Hermes",
+        "OpenClaw",
+        "OpenHuman",
+        "YourAgent",
+        "Ralph",
+        "TokenJuice",
+        "BrainHooks",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+
 def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
     source = _read("backend/core/response_formatting.py")
 

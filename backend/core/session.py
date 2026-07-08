@@ -1,10 +1,4 @@
-"""Session management with multi-session support and context pruning.
-
-参考来源：OpenClaw 的 session 管理 —— 多 session 隔离、context pruning（cache-ttl + compaction）、
-session history、session listing。
-
-植入目标：让 lengxiaobei 支持 OpenClaw 级别的 session 生命周期管理。
-"""
+"""Session management with multi-session support and context pruning."""
 
 from __future__ import annotations
 
@@ -430,7 +424,7 @@ class SessionManager:
     def _prune_context(self, session: Session) -> None:
         """Prune context to stay within token budget.
 
-        Strategy (mirrors OpenClaw's cache-ttl + compaction):
+        Strategy:
         1. Remove expired cached messages (older than TTL)
         2. If still over budget, compact old messages into a summary
         """

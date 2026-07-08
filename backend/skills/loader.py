@@ -1,4 +1,4 @@
-"""Local SKILL.md loader — Hermes-style playbook discovery.
+"""Local SKILL.md loader for curated playbook discovery.
 
 Replaces the legacy SQLite/YAML `steps` skill system.  A skill is now
 a single ``SKILL.md`` file with a YAML frontmatter block and a markdown
@@ -247,8 +247,8 @@ class SkillLibrary:
         overlap between the message and the skill's
         (name + tags + description).  Cheap, deterministic, and good
         enough for a curated local library.  Embedding-based
-        re-ranking is a future step but not required for the
-        Hermes-parity milestone.
+        re-ranking is a future step but not required for the current
+        local playbook runtime.
 
         Fallback: if no skill scores > 0 (novel query with no
         keyword overlap), the ``general_task`` skill is appended so

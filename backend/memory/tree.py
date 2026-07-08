@@ -1,8 +1,4 @@
-"""Editable memory tree API.
-
-参考来源：OpenHuman 的记忆树：节点可层级化、可编辑、可摘要、可检索，并能被同步器写入。
-增强：接入 VectorStore 进行语义混合检索。
-"""
+"""Editable memory tree API with semantic hybrid search."""
 
 from __future__ import annotations
 
@@ -35,7 +31,7 @@ class MemoryTree:
         metadata: dict[str, Any] | None = None,
         summary: str | None = None,
     ) -> dict[str, Any]:
-        """写入一个 OpenHuman 风格记忆节点。"""
+        """Write a memory node."""
         node = self.sqlite.insert_memory_node(content, node_type, parent_id, metadata, summary)
         # Auto-index in vector store if available
         if self._vector_store and node:
@@ -46,7 +42,7 @@ class MemoryTree:
         return node
 
     def update_node(self, node_id: str, **changes: Any) -> dict[str, Any] | None:
-        """允许人工修正记忆，这是 OpenHuman 记忆系统的关键特征。"""
+        """Allow manual correction of a memory node."""
         node = self.sqlite.update_memory_node(node_id, **changes)
         if self._vector_store and node:
             try:

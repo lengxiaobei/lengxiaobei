@@ -1,9 +1,8 @@
 """Memory hooks for auto-recall and promotion.
 
-参考来源：OpenClaw 的 memory-engine 插件 —— auto-recall（对话时自动检索相关记忆注入上下文）
-和 short-term promotion（定期将短期记忆提升为长期记忆）。
-
-植入目标：让 lengxiaobei 的记忆系统具备 OpenClaw 级别的自动记忆管理能力。
+The hooks provide auto-recall before a turn and short-term promotion after
+important recall patterns, keeping memory inside the execution loop without
+leaking storage details into product routes.
 """
 
 from __future__ import annotations
@@ -135,7 +134,7 @@ class MemoryHooks:
     def get_promotion_candidates(self) -> list[dict[str, Any]]:
         """Find memory nodes that qualify for promotion to long-term.
 
-        Promotion criteria (mirrors OpenClaw memory-core):
+        Promotion criteria:
         - recall_count >= promotion_min_recalls
         - unique_queries >= promotion_min_queries
         - max_score >= promotion_threshold

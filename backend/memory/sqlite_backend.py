@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class SQLiteBackend:
-    """Compatibility backend for the main YourAgent runtime tables."""
+    """Compatibility backend for the main LengXiaobei runtime tables."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
         if db_path is None:

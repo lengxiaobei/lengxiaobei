@@ -1,7 +1,7 @@
 """Browser automation boundary.
 
-参考来源：OpenClaw browser toolkit。这里提供 Playwright 可选实现；未安装浏览器依赖时，
-返回明确错误而不是静默占位。
+Provides optional Playwright-backed browsing. When browser dependencies are
+missing, the tool returns a clear error instead of a silent placeholder.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def search(query: str, engine: str = "google") -> dict[str, Any]:
 
 
 def fetch_text(url: str, selector: str | None = None, timeout_ms: int = 15000) -> dict[str, Any]:
-    """用 Playwright 打开页面并提取文本，局部参考 OpenClaw browser tool。"""
+    """Use Playwright to open a page and extract visible text."""
     try:
         from playwright.sync_api import sync_playwright
     except Exception as exc:

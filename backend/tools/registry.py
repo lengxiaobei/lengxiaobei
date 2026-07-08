@@ -1,7 +1,7 @@
-"""Canonical tool registry for the YourAgent backend.
+"""Canonical tool registry for the LengXiaobei backend.
 
-参考来源：OpenClaw 的工具生态：内置工具、动态技能和外部能力都通过 registry 暴露，
-Commander/Dispatcher 不直接 import 具体工具。
+Built-in tools and external capabilities are exposed through one registry, so
+Commander and Dispatcher do not import concrete tool implementations directly.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ _USER_VISIBLE_TOOL_NAMES = frozenset({
 
 
 class ToolRegistry:
-    """统一工具注册表，落地 OpenClaw 风格工具生态。"""
+    """Unified tool registry for local and external capabilities."""
 
     def __init__(
         self,
@@ -57,7 +57,7 @@ class ToolRegistry:
     ):
         self.project_root = Path(project_root)
         self.memory = memory
-        # Hermes-style SKILL.md playbook library.
+        # SKILL.md playbook library.
         self.skill_library = skill_library
         self.vector_store = vector_store
         self.dispatcher = dispatcher
@@ -66,7 +66,7 @@ class ToolRegistry:
         self.register("system_status", self._system_status)
         self.register("memory_search", self._memory_search)
         self.register("memory_reindex", self._memory_reindex)
-        # New Hermes-parity SKILL.md interface.  ``skill_execute`` is
+        # SKILL.md interface.  ``skill_execute`` is
         # intentionally removed: skills are now playbooks read into the
         # model context, not callable step lists.
         self.register("skill_list", self._skill_list)
@@ -96,7 +96,7 @@ class ToolRegistry:
         self.register("browser_search", browser.search)
         self.register("browser_fetch_text", browser.fetch_text)
         self.register("browser_screenshot", browser.screenshot)
-        # Hermes-parity user-interaction tools
+        # User-interaction tools.
         self.register("todo", make_todo_tool(self.project_root))
         self.register("send_message", builtin_send_message)
 

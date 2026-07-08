@@ -74,7 +74,7 @@ class RuntimeContext:
         self.emit("runtime.activity", {"source": source})
 
     def emit(self, event_type: str, payload: dict[str, Any]) -> RuntimeEvent:
-        """记录内部事件，参考 Hermes 执行轨迹与 OpenClaw 网关事件流。"""
+        """Record an internal runtime event."""
         import time
 
         event = RuntimeEvent(type=event_type, payload=payload, ts=time.time())

@@ -1,4 +1,4 @@
-"""SKILL.md package — Hermes-style local playbooks.
+"""SKILL.md package for local playbooks.
 
 This is the only active skill system.  The old YAML/SQLite step executor was
 removed; see ``loader.py`` for the current schema and runtime.

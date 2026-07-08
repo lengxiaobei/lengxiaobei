@@ -78,8 +78,7 @@ class TurnResult:
 class AgentConfig:
     """Configuration for the agent loop."""
     max_turns_per_session: int = 20
-    # Cap on the agent's internal reasoning loop.  30 is the Hermes
-    # autonomous-task ceiling; chat turns should use a tighter bound
+    # Cap on the agent's internal reasoning loop. Chat turns should use a tighter bound
     # (``max_tool_calls_per_turn``) so the model can't keep
     # investigating forever without producing a reply.
     max_tool_rounds: int = 30
@@ -127,7 +126,7 @@ class RunState:
     final_reply: str = ""
     run_id: str = ""
 
-    # Tool call guardrails (Hermes pattern)
+    # Tool call guardrails.
     tool_call_history: list = field(default_factory=list)  # (name, args_hash, ok)
     stuck_warning_issued: bool = False
 
