@@ -341,6 +341,83 @@ def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     assert data["presentation"]["next_step"] == "补一次页面预览检查。"
 
 
+def test_public_task_run_contract_preserves_complete_execution_loop():
+    assessment = {
+        "status": "completed_unverified",
+        "productive": True,
+        "reason": "work progressed but no verification command/result was observed",
+        "evidence": {
+            "tools_used": ["filesystem_write"],
+            "files_read": ["docs/source.md"],
+            "files_changed": ["/Users/panhao/Desktop/lengxiaobei-artifacts/report.md"],
+            "commands_run": ["test -s /Users/panhao/Desktop/lengxiaobei-artifacts/report.md"],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": ["/Users/panhao/Desktop/lengxiaobei-artifacts/report.md"],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    data = task_run_from_assessment(
+        run_id="turn-loop-1",
+        session_id="session-1",
+        objective="把桌面资料整理成报告",
+        kind="local_work",
+        plan_steps=["读取资料", "生成报告文件", "检查报告可用"],
+        assessment=assessment,
+        user_result="报告已生成，还需要补一次确认。",
+        plan_intent="local_markdown_artifact",
+        plan_args={"path": "/Users/panhao/Desktop/lengxiaobei-artifacts/report.md"},
+        internal={"trace_id": "trace-1", "tool_call": {"name": "filesystem_write"}},
+    ).to_public_dict()
+
+    assert set(data) >= {
+        "id",
+        "session_id",
+        "objective",
+        "kind",
+        "status",
+        "plan",
+        "actions",
+        "evidence",
+        "artifacts",
+        "verification",
+        "failure",
+        "next_actions",
+        "user_result",
+        "presentation",
+    }
+    assert data["objective"] == "把桌面资料整理成报告"
+    assert data["plan"] == ["读取资料", "生成报告文件", "检查报告可用"]
+    assert data["actions"]
+    assert data["evidence"]["files_read"] == ["docs/source.md"]
+    assert data["artifacts"][0]["path"].endswith("/report.md")
+    assert data["verification"]["status"] == "missing"
+    assert data["failure"]["layer"] == "verification"
+    assert {action["id"] for action in data["next_actions"]} >= {"open", "verify", "split_small"}
+    assert set(data["presentation"]) >= {
+        "tone",
+        "headline",
+        "detail",
+        "status_label",
+        "progress_label",
+        "evidence_summary",
+        "artifact_summary",
+        "source_summary",
+        "activity_summary",
+        "primary_action",
+        "next_step",
+        "delivery_tone",
+    }
+    assert data["presentation"]["primary_action"]["id"] == "verify"
+    assert data["presentation"]["next_step"] == "补一次读回或检查，确认产物真的可用。"
+    public_text = str(data)
+    assert "trace_id" not in public_text
+    assert "tool_call" not in public_text
+    assert "filesystem_write" not in public_text
+
+
 def test_task_presentation_for_blocked_task_prefers_failure_next_step():
     run = TaskRun(
         id="run-3",

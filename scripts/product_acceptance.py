@@ -149,6 +149,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_bounded_execution_flow.py::test_startup_check_quick_action_runs_startup_gate",
                     "backend/tests/test_bounded_execution_flow.py::test_core_path_quick_action_runs_full_project_check",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_surfaces_failed_test_command_as_evidence",
+                    "backend/tests/test_task_run.py::test_public_task_run_contract_preserves_complete_execution_loop",
                     "-q",
                 )
             ),
