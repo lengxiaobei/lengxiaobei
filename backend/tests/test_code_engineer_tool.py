@@ -58,7 +58,7 @@ def test_code_engineer_rejects_read_only_plan_even_when_verification_passes(tmp_
     assert source.read_text(encoding="utf-8") == "VALUE = 1\n"
 
 
-def test_code_engineer_does_not_count_self_report_artifact_as_change(tmp_path) -> None:
+def test_code_engineer_rejects_self_report_artifact_writes(tmp_path) -> None:
     async def fake_llm(prompt: str) -> str:
         return """
 [
@@ -78,7 +78,38 @@ def test_code_engineer_does_not_count_self_report_artifact_as_change(tmp_path) -
 
     assert result["ok"] is False
     assert result["files_changed"] == []
-    assert (tmp_path / "data/autonomy/code_snapshot.md").exists()
+    assert not (tmp_path / "data/autonomy/code_snapshot.md").exists()
+    assert result["iterations"][0]["execution"][0]["ok"] is False
+    assert "self-report artifacts" in result["iterations"][0]["execution"][0]["error"]
+
+
+def test_code_engineer_rejects_self_report_artifact_edits(tmp_path) -> None:
+    report = tmp_path / "data/autonomy/audit.jsonl"
+    report.parent.mkdir(parents=True)
+    report.write_text("{}\n", encoding="utf-8")
+
+    async def fake_llm(prompt: str) -> str:
+        return """
+[
+  {
+    "action": "edit",
+    "file": "data/autonomy/audit.jsonl",
+    "old_string": "{}",
+    "new_string": "changed",
+    "reason": "record work"
+  }
+]
+"""
+
+    engineer = CodeEngineer(tmp_path, fake_llm)
+    engineer._verify = lambda: {"ok": True, "stage": "tests"}
+
+    result = asyncio.run(engineer.execute(CodeTask("fix the project")))
+
+    assert result["ok"] is False
+    assert result["files_changed"] == []
+    assert report.read_text(encoding="utf-8") == "{}\n"
+    assert "self-report artifacts" in result["iterations"][0]["execution"][0]["error"]
 
 
 def test_code_engineer_reports_real_changed_files_for_assessment(tmp_path) -> None:

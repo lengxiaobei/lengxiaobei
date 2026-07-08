@@ -29,6 +29,9 @@ in the product tree.
 - FailureEvent now lives under `backend/core/failure_event.py`; the misleading
   `backend/autonomy/` package and startup logging have been removed from the
   product tree.
+- `code_engineer` now rejects writes to self-report artifacts such as
+  `code_snapshot.md`, `audit.jsonl`, `state.json`, and `data/autonomy/*`
+  instead of merely hiding them from `files_changed`.
 - FailureEvent stalled classification now uses `execution_stalled` and verifies
   the product execution/assessment boundary. It no longer points at the
   detached autonomy runner or nonexistent autonomy loop.

@@ -243,6 +243,7 @@ class CodeEngineer:
             "- Use 'run' for commands like ['python3', 'scripts/check_python_syntax.py', 'backend']\n"
             "- Use 'verify' for test commands\n"
             "- old_string must match exactly once in the file\n"
+            "- Do not write audit reports, code snapshots, state files, or data/autonomy artifacts\n"
             'Output ONLY the JSON array, no markdown fences.'
         )
 
@@ -296,11 +297,19 @@ class CodeEngineer:
                     content = filesystem.read_text(step.file, self.project_root, limit=12000)
                     result = {"action": "read", "file": step.file, "ok": True, "content_preview": content[:500]}
                 elif step.action == "edit":
+                    if self._is_self_report_artifact(step.file):
+                        result = self._blocked_self_report_result(step)
+                        log.append(result)
+                        continue
                     result = filesystem.edit_text(step.file, step.old_string, step.new_string, self.project_root)
                     result["action"] = "edit"
                     result["file"] = step.file
                     result["ok"] = True
                 elif step.action == "write":
+                    if self._is_self_report_artifact(step.file):
+                        result = self._blocked_self_report_result(step)
+                        log.append(result)
+                        continue
                     result = filesystem.write_text(step.file, step.new_string, self.project_root)
                     result["action"] = "write"
                     result["ok"] = True
@@ -316,6 +325,15 @@ class CodeEngineer:
                 result = {"action": step.action, "ok": False, "error": str(exc)}
             log.append(result)
         return log
+
+    @staticmethod
+    def _blocked_self_report_result(step: CodeStep) -> dict[str, Any]:
+        return {
+            "action": step.action,
+            "file": step.file,
+            "ok": False,
+            "error": "self-report artifacts are not valid code work",
+        }
 
     def _run_command(self, command: list[str]) -> dict[str, Any]:
         """Run a shell command inside the project root."""
