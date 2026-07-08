@@ -64,13 +64,18 @@ function renderMarkdown(src: string): string {
 
   // Normalize line endings
   let text = src.replace(/\r\n/g, "\n");
+  const codeBlocks: string[] = [];
 
   // Code blocks (``` ... ```)
   text = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_match, lang, code) => {
     const escaped = escapeHtml(code.trimEnd());
     const langClass = lang ? ` class="language-${lang}"` : "";
-    return `<pre class="code-block"><code${langClass}>${escaped}</code></pre>`;
+    const token = `@@LXB_CODE_BLOCK_${codeBlocks.length}@@`;
+    codeBlocks.push(`<pre class="code-block"><code${langClass}>${escaped}</code></pre>`);
+    return `\n\n${token}\n\n`;
   });
+
+  text = escapeHtml(text);
 
   // Inline code
   text = text.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
@@ -84,7 +89,11 @@ function renderMarkdown(src: string): string {
   // Links
   text = text.replace(
     /\[([^\]]+)\]\(([^)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    (_match, label, rawUrl) => {
+      const href = safeLinkHref(rawUrl);
+      if (!href) return label;
+      return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    }
   );
 
   // Unordered list items
@@ -112,7 +121,12 @@ function renderMarkdown(src: string): string {
   // Single newlines to <br> (except inside pre/code blocks)
   text = text.replace(/(?<!<\/pre>)\n(?![\s]*<)/g, "<br />");
 
-  return `<p>${text}</p>`;
+  text = `<p>${text}</p>`;
+  codeBlocks.forEach((html, index) => {
+    const token = `@@LXB_CODE_BLOCK_${index}@@`;
+    text = text.replace(`<p>${token}</p>`, html).replace(token, html);
+  });
+  return text;
 }
 
 function escapeHtml(s: string): string {
@@ -121,4 +135,12 @@ function escapeHtml(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function safeLinkHref(raw: string): string {
+  const href = String(raw || "").trim().replace(/&amp;/g, "&");
+  if (!href) return "";
+  if (/^(https?:|mailto:)/i.test(href)) return escapeHtml(href);
+  if (/^(#|\/(?!\/)|\.{1,2}\/)/.test(href)) return escapeHtml(href);
+  return "";
 }
