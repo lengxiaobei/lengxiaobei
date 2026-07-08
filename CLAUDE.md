@@ -22,6 +22,19 @@ Run the frontend dev server on `127.0.0.1:5173`:
 make frontend
 ```
 
+Run both local services and wait for readiness:
+
+```bash
+make dev
+```
+
+This writes logs to `data/logs/dev-backend.log` and
+`data/logs/dev-frontend.log`; stop processes started this way with:
+
+```bash
+make dev-stop
+```
+
 Run the frontend only through npm:
 
 ```bash

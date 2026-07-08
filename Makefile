@@ -1,10 +1,13 @@
-.PHONY: setup dev backend frontend test check clean-generated
+.PHONY: setup dev dev-stop backend frontend test check clean-generated
 
 setup:
 	./scripts/setup_dev.sh
 
 dev:
-	@echo "Run in separate terminals: make backend | make frontend"
+	./scripts/dev_start.sh
+
+dev-stop:
+	./scripts/dev_stop.sh
 
 backend:
 	./scripts/start_backend.sh

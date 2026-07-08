@@ -12,13 +12,19 @@
 
 ```bash
 make setup
-make backend
-make frontend
+make dev
 ```
 
 后端默认地址：`http://127.0.0.1:8000`
 
 前端默认地址：`http://127.0.0.1:5173`
+
+`make dev` 会启动前后端并等待 `/api/health` 和前端页面可访问；日志写到
+`data/logs/dev-backend.log` 和 `data/logs/dev-frontend.log`。停止由它启动的进程：
+
+```bash
+make dev-stop
+```
 
 CLI 单轮调试：
 

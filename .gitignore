@@ -87,6 +87,7 @@ data/sqlite/*.db-shm
 data/sqlite/*.db-wal
 data/chroma/*
 data/logs/*
+data/dev/*
 data/uploads/*
 data/autonomy/*
 data/failure_events.jsonl
@@ -110,6 +111,7 @@ frontend/data/
 !data/README.md
 !data/chroma/.gitkeep
 !data/logs/.gitkeep
+!data/dev/.gitkeep
 !data/uploads/.gitkeep
 !data/skills/.gitkeep
 !data/local_agents.example.json

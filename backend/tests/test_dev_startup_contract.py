@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def test_make_dev_runs_real_startup_script_instead_of_printing_instructions():
+    makefile = _read("Makefile")
+
+    assert "dev:\n\t./scripts/dev_start.sh" in makefile
+    assert "dev-stop:\n\t./scripts/dev_stop.sh" in makefile
+    assert "Run in separate terminals" not in makefile
+
+
+def test_dev_start_script_has_product_readiness_checks_and_logs():
+    script = _read("scripts/dev_start.sh")
+
+    assert "/api/health" in script
+    assert "http://127.0.0.1:5173" in script
+    assert "data/logs" in script
+    assert "data/dev" in script
+    assert "wait_for \"backend\"" in script
+    assert "wait_for \"frontend\"" in script
+    assert "make dev-stop" in script
+
+
+def test_dev_startup_scripts_are_valid_bash():
+    for script in ("scripts/dev_start.sh", "scripts/dev_stop.sh"):
+        result = subprocess.run(
+            ["bash", "-n", str(ROOT / script)],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
