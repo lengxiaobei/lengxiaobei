@@ -92,15 +92,33 @@ export function WorkbenchPanel({
             <span>快速派活</span>
           </div>
           <div className="mission-buttons">
-            <button type="button" onClick={() => void onSend("把当前项目当成产品看, 找出最影响用户体感的 3 个问题, 按优先级给改造方案")}>
+            <button
+              type="button"
+              onClick={() => void onSend(
+                "把当前项目当成产品看, 找出最影响用户体感的 3 个问题, 按优先级给改造方案",
+                { displayText: "产品体检" },
+              )}
+            >
               <FolderOpen size={13} />
               <span>产品体检</span>
             </button>
-            <button type="button" onClick={() => void onSend("帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对")}>
+            <button
+              type="button"
+              onClick={() => void onSend(
+                "帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对",
+                { displayText: "启动检查" },
+              )}
+            >
               <Activity size={13} />
               <span>启动检查</span>
             </button>
-            <button type="button" onClick={() => void onSend("跑一次前后端核心路径检查, 只保留能复现的失败和下一步修复建议")}>
+            <button
+              type="button"
+              onClick={() => void onSend(
+                "跑一次前后端核心路径检查, 只保留能复现的失败和下一步修复建议",
+                { displayText: "核心路径检查" },
+              )}
+            >
               <Search size={13} />
               <span>核心路径检查</span>
             </button>

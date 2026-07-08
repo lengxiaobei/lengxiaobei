@@ -645,6 +645,9 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "displayText: buildVerifyDisplayText(message)" in message_list
     assert "displayText: buildSplitSmallDisplayText(message)" in message_list
     assert "displayText: buildWorkbenchFollowupDisplayText(label, path)" in workbench
+    assert 'displayText: "产品体检"' in workbench
+    assert 'displayText: "启动检查"' in workbench
+    assert 'displayText: "核心路径检查"' in workbench
     assert "compactUserActionText" not in outcome
     assert "extractPromptLabel" not in outcome
 
