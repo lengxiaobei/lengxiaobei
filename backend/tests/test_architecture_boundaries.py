@@ -1229,6 +1229,18 @@ def test_task_interpreter_reuses_project_check_planner():
     assert "_ACTUAL_USAGE_VALIDATION_MARKERS" not in source
 
 
+def test_static_intent_cleanup_signal_has_one_owner():
+    interpreter = _read("backend/core/task_interpreter.py")
+    code_planning = _read("backend/core/code_task_planning.py")
+    signals = _read("backend/core/code_request_signals.py")
+
+    assert "def looks_like_static_intent_cleanup_request" in signals
+    assert "looks_like_static_intent_cleanup_request(raw)" in interpreter
+    assert "looks_like_static_intent_cleanup_request(raw)" in code_planning
+    assert "def _asks_to_clean_static_intents" not in interpreter
+    assert "def _is_static_intent_cleanup_request" not in code_planning
+
+
 def test_task_interpreter_has_thread_coordination_boundary():
     source = _read("backend/core/task_interpreter.py")
 

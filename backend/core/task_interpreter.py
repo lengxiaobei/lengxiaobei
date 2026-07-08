@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
+from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
 from backend.core.local_action_planning import extract_project_check_request
 from backend.core.task_contract import TaskContract
 
@@ -426,7 +427,7 @@ def _collect_task_signals(text: str) -> TaskSignals:
         marker_signals["wants_memory_search"]
         or _asks_to_search_conversation_history(raw)
     )
-    wants_static_intent_cleanup = _asks_to_clean_static_intents(raw)
+    wants_static_intent_cleanup = looks_like_static_intent_cleanup_request(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     has_action = _has_action(raw)
     wants_code = wants_static_intent_cleanup or ((code_target_hit or wants_project_check) and (
@@ -798,18 +799,6 @@ def _asks_to_mutate_code(text: str) -> bool:
     if _has_compact_marker(text, _CODE_MUTATION_MARKERS_CN):
         return True
     return _CODE_MUTATION_MARKERS_EN_RE.search(text or "") is not None
-
-
-def _asks_to_clean_static_intents(text: str) -> bool:
-    raw = text or ""
-    static_intent = _has_any_marker(raw, (
-        "静态意图", "意图路由", "static intent", "deterministic intent",
-    ))
-    cleanup = _has_any_marker(raw, (
-        "清理", "收敛", "删除", "删掉", "减少", "去掉", "移除",
-        "cleanup", "prune", "remove",
-    ))
-    return static_intent and cleanup
 
 
 def _asks_for_project_check(text: str) -> bool:

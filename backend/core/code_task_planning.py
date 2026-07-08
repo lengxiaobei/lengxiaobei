@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
 from backend.core.task_contract import TaskContract
 from backend.core.task_interpreter import infer_task_contract
 from backend.core.text_parsing import extract_labeled_line, split_labeled_values
@@ -28,7 +29,7 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
         "add", "remove", "delete", "wire", "integrate",
     ))
     target_files = extract_code_target_files(raw)
-    if _is_static_intent_cleanup_request(compact, lowered):
+    if looks_like_static_intent_cleanup_request(raw):
         return {
             "task": (
                 "收敛静态意图清理路径，只做一个最小可验证改动："
@@ -77,17 +78,6 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
         "target_files": target_files[:6],
         "max_iterations": 1 if product_surface_hit and not target_files else 2,
     }
-
-
-def _is_static_intent_cleanup_request(compact: str, lowered: str) -> bool:
-    static_intent = any(marker in compact or marker in lowered for marker in (
-        "静态意图", "意图路由", "static intent", "deterministic intent",
-    ))
-    cleanup = any(marker in compact or marker in lowered for marker in (
-        "清理", "收敛", "删除", "删掉", "减少", "去掉", "移除",
-        "cleanup", "prune", "remove",
-    ))
-    return static_intent and cleanup
 
 
 def _is_reply_surface_repair_request(compact: str, lowered: str) -> bool:
