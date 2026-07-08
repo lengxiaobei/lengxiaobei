@@ -58,6 +58,44 @@ def test_compose_chat_turn_blank_reply_uses_empty_reply_boundary():
     assert result.calls == 1
 
 
+def test_compose_chat_turn_adds_emotion_feedback_boundary():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这轮是我增加了负担；下一轮我先给判断。"
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="我很无语，你知道吗",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert result.calls == 1
+    assert "本句判断" in calls[0][0]["content"]
+    assert "不要要求用户提供定位信息、方向或下一步" in calls[0][0]["content"]
+
+
+def test_compose_chat_turn_does_not_add_emotion_boundary_to_long_feedback():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "我按普通反馈回应。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="我很无语，因为你把并行会话那件事又问回来了",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "本句判断" not in calls[0][0]["content"]
+
+
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
     prompt = build_chat_turn_system_prompt("上一轮：用户在抱怨回复不可读")
 
@@ -81,10 +119,12 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "并行会话或协作边界" in prompt
     assert "确认分工和冲突处理" in prompt
     assert "按本轮互动反馈处理" in prompt
+    assert "不要求定位信息" in prompt
+    assert "不区分上一轮还是新事" in prompt
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
     assert "收尾句必须落在你的执行标准" in prompt
-    assert "不把责任交回用户" in prompt
+    assert "不能以用户同意、继续输入、下一步许可或监督为条件" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():

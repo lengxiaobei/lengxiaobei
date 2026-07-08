@@ -63,7 +63,30 @@ async def compose_chat_turn(
 
 
 def _direct_user_message(user_text: str) -> str:
-    return f"{user_text.strip()}\n\n{DIRECT_REPLY_TURN_GUIDE}".strip()
+    parts = [user_text.strip(), DIRECT_REPLY_TURN_GUIDE]
+    scenario_guide = _scenario_turn_guide(user_text)
+    if scenario_guide:
+        parts.append(scenario_guide)
+    return "\n\n".join(part for part in parts if part).strip()
+
+
+def _scenario_turn_guide(user_text: str) -> str:
+    text = (user_text or "").strip()
+    if _looks_like_emotion_feedback(text):
+        return (
+            "【本句判断】这是一句完整的本轮互动反馈。直接承认你增加了负担，"
+            "收在你的下一轮执行标准；不要要求用户提供定位信息、方向或下一步。"
+        )
+    return ""
+
+
+def _looks_like_emotion_feedback(text: str) -> bool:
+    compact = "".join((text or "").split())
+    if len(compact) > 18:
+        return False
+    return any(marker in compact for marker in (
+        "无语", "很烦", "烦死", "服了", "崩溃", "累了",
+    ))
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:
@@ -75,9 +98,9 @@ def build_chat_turn_system_prompt(session_context: str = "") -> str:
         "不满/纠错：说明你哪里增加了负担，把下一步责任留在自己，不让用户提醒、监督、打断或重述需求。",
         "产品/架构：只给方向、取舍和最小落地形态；没有内容不设小标题，也不转成代码邀约。",
         "并行会话或协作边界：确认分工和冲突处理，责任留在你这边。",
-        "情绪：按本轮互动反馈处理，说明你增加的负担和改法，不转生活安慰。",
+        "情绪：这一句已经足够，按本轮互动反馈处理，说明你增加的负担和改法；不要求定位信息，不区分上一轮还是新事，不转生活安慰。",
         "状态和本地事实没有工具结果时不编；正文不展示来源包、执行记录、任务状态或内部规则。",
-        "收尾句必须落在你的执行标准，不把责任交回用户；不要写你直接说、你说一声、你继续、继续说正事、指出来我改、要不要我。",
+        "收尾句必须落在你的执行标准，不能以用户同意、继续输入、下一步许可或监督为条件。",
         "回答简洁，中文优先。",
     ]
     if session_context.strip():
