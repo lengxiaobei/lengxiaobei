@@ -38,8 +38,9 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "收尾只落当前判断" in calls[0][0][1]["content"]
     assert "要点明一个具体偏差" in calls[0][0][1]["content"]
     assert "不确定也按回复错位或没解决问题判断" in calls[0][0][1]["content"]
-    assert "不要反问、追问、让用户选择" in calls[0][0][1]["content"]
-    assert "写下次/以后/往后" in calls[0][0][1]["content"]
+    assert "反馈本身就是当前要处理的事" in calls[0][0][1]["content"]
+    assert "不要追问、拒绝、让用户选择" in calls[0][0][1]["content"]
+    assert "写未来承诺" in calls[0][0][1]["content"]
     assert "回应方式" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][0][1]["content"]
     assert "像同事现场接话" in calls[0][1]
@@ -50,7 +51,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "接住不是确认听见" in calls[0][1]
     assert "按回复错位或没解决问题处理" in calls[0][1]
     assert "说清偏差点和源头" in calls[0][1]
-    assert "能力期待反馈就是任务" in calls[0][1]
+    assert "能力期待反馈就是当前任务" in calls[0][1]
     assert "给当前判断，点明本轮偏差" in calls[0][1]
     assert "上下文少也只判断当前话语" in calls[0][1]
     assert "不说缺材料" in calls[0][1]
@@ -63,7 +64,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "不反问偏好" in calls[0][1]
     assert "用陈述句收在判断或承担" in calls[0][1]
     assert "不索要/追问/邀约" in calls[0][1]
-    assert "不把修正放到以后" in calls[0][1]
+    assert "不写未来承诺" in calls[0][1]
     assert "不给用户动作" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "本句判断" not in calls[0][0][1]["content"]
@@ -145,7 +146,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不泛化成某件事" in prompt
     assert "按回复错位或没解决问题处理" in prompt
     assert "说清偏差点和源头" in prompt
-    assert "能力期待反馈就是任务" in prompt
+    assert "能力期待反馈就是当前任务" in prompt
     assert "给当前判断，点明本轮偏差" in prompt
     assert "上下文少也只判断当前话语" in prompt
     assert "不说缺材料" in prompt
@@ -159,7 +160,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不反问偏好" in prompt
     assert "用陈述句收在判断或承担" in prompt
     assert "不索要/追问/邀约" in prompt
-    assert "不把修正放到以后" in prompt
+    assert "不写未来承诺" in prompt
     assert "不给用户动作" in prompt
     assert "产品/架构给方向、取舍、最小落地" in prompt
     assert "没工具结果时不编" in prompt
