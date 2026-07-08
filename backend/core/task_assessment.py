@@ -83,6 +83,14 @@ def assess_task_result(
             evidence=evidence,
         )
 
+    if evidence.failures and contract.verification_required and not evidence.verification:
+        return TaskAssessment(
+            status="blocked",
+            productive=bool(evidence.tools_used),
+            reason="verification failed or no usable verification was observed",
+            evidence=evidence,
+        )
+
     if contract.artifact_expected and not evidence.artifacts:
         return TaskAssessment(
             status="incomplete",
@@ -247,7 +255,7 @@ def _extract_code_engineer_files(result: Any) -> list[str]:
     if not isinstance(result, dict):
         return []
     candidates: list[str] = []
-    for key in ("files_changed", "modified_files", "created_files", "target_files"):
+    for key in ("files_changed", "modified_files", "created_files"):
         value = result.get(key)
         if isinstance(value, list):
             candidates.extend(str(item) for item in value if item)
@@ -264,10 +272,29 @@ def _extract_code_engineer_files(result: Any) -> list[str]:
                 continue
             if item.get("action") not in {"edit", "write"}:
                 continue
+            if item.get("ok") is not True:
+                continue
             path = item.get("file") or item.get("path")
             if path:
                 candidates.append(str(path))
-    return _dedupe(candidates)
+    return _dedupe([
+        item for item in candidates
+        if not _is_self_report_artifact(item)
+    ])
+
+
+def _is_self_report_artifact(path: str) -> bool:
+    normalized = path.replace("\\", "/").lower()
+    report_names = (
+        "code_snapshot.md",
+        "capability_analysis.md",
+        "reflection_hypotheses.md",
+        "audit.jsonl",
+        "state.json",
+    )
+    if any(normalized.endswith(name) for name in report_names):
+        return True
+    return "/data/autonomy/" in f"/{normalized}"
 
 
 def _has_successful_progress(evidence: TaskEvidence) -> bool:

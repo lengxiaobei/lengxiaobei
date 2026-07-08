@@ -38,6 +38,9 @@ in the product tree.
 - `code_engineer` now skips project verification when the current iteration
   produced no real edit/write file changes, records `skipped_no_changes`, and
   retries with that evidence instead of treating green checks as progress.
+- Task assessment now blocks failed code verification even when files changed,
+  and ignores `target_files` plus failed/self-report edit-write entries as
+  code-engineer artifact evidence.
 - FailureEvent stalled classification now uses `execution_stalled` and verifies
   the product execution/assessment boundary. It no longer points at the
   detached autonomy runner or nonexistent autonomy loop.

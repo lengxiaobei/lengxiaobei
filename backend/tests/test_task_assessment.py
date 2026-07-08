@@ -124,6 +124,101 @@ def test_assessment_rejects_code_mutation_without_file_change():
     assert "no created/changed file" in assessment.reason
 
 
+def test_code_engineer_failed_verification_blocks_even_with_file_change():
+    contract = infer_task_contract("修复 backend/core/commander.py 里的工具调用问题")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "code_engineer",
+                "args": {"task": "修复 commander", "target_files": ["backend/core/commander.py"]},
+                "result": {
+                    "ok": False,
+                    "files_changed": ["backend/core/commander.py"],
+                    "verification": {
+                        "ok": False,
+                        "checks": [
+                            {
+                                "name": "后端测试",
+                                "result": {
+                                    "ok": False,
+                                    "returncode": 1,
+                                    "stderr": "1 failed",
+                                },
+                            }
+                        ],
+                    },
+                    "error": "backend tests failed",
+                },
+            }
+        ],
+        "没改成：检查没过。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.productive is True
+    assert assessment.evidence.files_changed == ["backend/core/commander.py"]
+    assert assessment.evidence.verification == []
+    assert "verification failed" in assessment.reason
+
+
+def test_code_engineer_target_files_are_not_changed_evidence():
+    contract = infer_task_contract("修复 backend/core/commander.py 里的工具调用问题")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "code_engineer",
+                "args": {"task": "修复 commander"},
+                "result": {
+                    "ok": False,
+                    "target_files": ["backend/core/commander.py"],
+                    "error": "code_engineer produced no edit/write file changes",
+                },
+            }
+        ],
+        "没改成：没有产生真实源码改动。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.evidence.files_changed == []
+    assert assessment.evidence.artifacts == []
+
+
+def test_code_engineer_failed_self_report_write_is_not_artifact_evidence():
+    contract = infer_task_contract("修复 backend/core/commander.py 里的工具调用问题")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "code_engineer",
+                "args": {"task": "修复 commander"},
+                "result": {
+                    "ok": False,
+                    "iterations": [
+                        {
+                            "execution": [
+                                {
+                                    "action": "write",
+                                    "file": "data/autonomy/code_snapshot.md",
+                                    "ok": False,
+                                    "error": "self-report artifacts are not valid code work",
+                                }
+                            ]
+                        }
+                    ],
+                    "error": "code_engineer produced no edit/write file changes",
+                },
+            }
+        ],
+        "没改成：没有产生真实源码改动。",
+    )
+
+    assert assessment.status == "blocked"
+    assert assessment.evidence.files_changed == []
+    assert assessment.evidence.artifacts == []
+
+
 def test_assessment_treats_repeated_tool_loop_reply_as_blocked():
     contract = infer_task_contract("查一下今天最新 AI 资讯")
     assessment = assess_task_result(

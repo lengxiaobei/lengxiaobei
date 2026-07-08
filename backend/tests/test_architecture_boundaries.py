@@ -933,6 +933,18 @@ def test_task_contract_does_not_own_result_assessment():
         assert marker not in source
 
 
+def test_task_assessment_does_not_treat_code_targets_as_changed_files():
+    source = _read("backend/core/task_assessment.py")
+    extractor = source.split("def _extract_code_engineer_files", 1)[-1].split(
+        "def _has_successful_progress",
+        1,
+    )[0]
+
+    assert '"target_files"' not in extractor
+    assert 'item.get("ok") is not True' in extractor
+    assert "def _is_self_report_artifact" in source
+
+
 def test_task_assessment_does_not_own_contract_inference():
     source = _read("backend/core/task_assessment.py")
 
