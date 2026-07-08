@@ -4,8 +4,6 @@ import type { ChatMessage } from "../../stores/chatStore";
 import {
   EvidenceBrowserAction,
   EvidenceChangedPath,
-  EvidenceCommand,
-  EvidencePath,
   EvidenceText,
   EvidenceWebQuery,
   isHttpUrl,
@@ -35,13 +33,8 @@ export type TaskWork = {
   tone: "ok" | "warn" | "error";
   headline: string;
   detail: string;
-  filesRead: string[];
-  filesChanged: string[];
-  commands: string[];
-  webQueries: string[];
-  browserActions: string[];
-  checks: string[];
-  failures: string[];
+  artifacts: string[];
+  evidence: string[];
 };
 
 export function TaskCodeChangeCard({ change }: { change: TaskCodeChange }) {
@@ -197,6 +190,7 @@ export function buildTaskResearch(message: ChatMessage): TaskResearch | null {
 }
 
 export function TaskWorkCard({ work }: { work: TaskWork }) {
+  const checked = work.evidence.some((item) => /检查|验证|确认/.test(item));
   return (
     <div className={`task-work-card task-work-${work.tone}`}>
       <div className="task-work-head">
@@ -207,7 +201,7 @@ export function TaskWorkCard({ work }: { work: TaskWork }) {
           <strong>{work.headline}</strong>
           <span>{work.detail}</span>
         </div>
-        {work.checks.length > 0 && (
+        {checked && (
           <span className="task-delivery-pill">
             <ShieldCheck size={12} />
             已检查
@@ -215,26 +209,11 @@ export function TaskWorkCard({ work }: { work: TaskWork }) {
         )}
       </div>
       <div className="task-work-actions">
-        {work.filesChanged.slice(0, 4).map((path) => (
-          <EvidenceChangedPath key={`changed-${path}`} path={path} />
+        {work.artifacts.slice(0, 3).map((item) => (
+          <EvidenceText key={`artifact-${item}`} text={item} tone="ok" />
         ))}
-        {work.filesRead.slice(0, 3).map((path) => (
-          <EvidencePath key={`read-${path}`} path={path} />
-        ))}
-        {work.commands.slice(0, 3).map((command) => (
-          <EvidenceCommand key={`cmd-${command}`} command={command} />
-        ))}
-        {work.browserActions.slice(0, 2).map((action) => (
-          <EvidenceBrowserAction key={`browser-${action}`} action={action} />
-        ))}
-        {work.webQueries.slice(0, 3).map((query) => (
-          <EvidenceWebQuery key={`query-${query}`} query={query} />
-        ))}
-        {work.checks.slice(0, 3).map((item) => (
-          <EvidenceText key={`check-${item}`} text={item} tone="ok" />
-        ))}
-        {work.failures.slice(0, 3).map((item) => (
-          <EvidenceText key={`failure-${item}`} text={item} tone="warn" />
+        {work.evidence.slice(0, 5).map((item) => (
+          <EvidenceText key={`evidence-${item}`} text={item} tone={work.tone === "error" ? "warn" : "ok"} />
         ))}
       </div>
     </div>
@@ -249,39 +228,9 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   const run = message.taskRun;
   if (!run || run.kind === "local_artifact" || run.kind === "chat" || run.status === "answered") return null;
 
-  const evidence = run.evidence || {};
-  const filesRead = uniqueStrings(evidence.files_read ?? []);
-  const filesChanged = uniqueStrings([
-    ...(evidence.files_changed ?? []),
-    ...(evidence.artifacts ?? []),
-    ...((run.artifacts ?? []).map((item) => item.path)),
-  ]);
-  const commands = uniqueStrings(evidence.commands_run ?? []);
-  const webQueries = uniqueStrings(evidence.web_queries ?? []);
-  const browserActions = uniqueStrings(evidence.browser_actions ?? []);
-  const checks = humanTaskEvidenceList([
-    ...(evidence.verification ?? []),
-    ...(run.verification?.checks ?? []),
-  ], "check");
-  const failures = humanTaskEvidenceList([
-    ...(evidence.failures ?? []),
-    ...(run.failure?.evidence ?? []),
-    ...(run.failure?.summary ? [run.failure.summary] : []),
-  ]);
-  const actionLabels = uniqueStrings(
-    (run.actions ?? [])
-      .map((item) => typeof item.label === "string" ? item.label : "")
-      .filter(Boolean),
-  );
-  const didAnything = filesRead.length
-    || filesChanged.length
-    || commands.length
-    || webQueries.length
-    || browserActions.length
-    || checks.length
-    || failures.length
-    || actionLabels.length;
-  if (!didAnything) return null;
+  const artifacts = uniqueStrings(run.presentation?.artifact_summary ?? []);
+  const evidence = uniqueStrings(run.presentation?.evidence_summary ?? []);
+  if (!artifacts.length && !evidence.length) return null;
 
   const status = normalizeTaskStatus(run.status || "unknown");
   const tone: TaskWork["tone"] =
@@ -294,13 +243,8 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
     tone,
     headline: taskPresentationHeadline(run, "任务结果已记录"),
     detail: taskPresentationDetail(run, "结果已记录在当前会话。"),
-    filesRead,
-    filesChanged,
-    commands,
-    webQueries,
-    browserActions,
-    checks,
-    failures,
+    artifacts,
+    evidence,
   };
 }
 

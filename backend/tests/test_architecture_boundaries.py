@@ -833,6 +833,22 @@ def test_task_result_cards_do_not_recreate_task_presentation_copy():
         assert text not in cards
 
 
+def test_generic_task_work_card_uses_task_presentation_summaries():
+    cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
+    generic_builder = cards.split("function buildTaskWorkFromRun", 1)[1].split("function taskPresentationHeadline", 1)[0]
+
+    assert "run.presentation?.artifact_summary" in generic_builder
+    assert "run.presentation?.evidence_summary" in generic_builder
+    assert "run.evidence" not in generic_builder
+    assert "run.actions" not in generic_builder
+    assert "run.failure" not in generic_builder
+    assert "run.verification?.checks" not in generic_builder
+    assert "files_read" not in generic_builder
+    assert "files_changed" not in generic_builder
+    assert "commands_run" not in generic_builder
+    assert "browser_actions" not in generic_builder
+
+
 def test_memory_page_does_not_store_curator_runtime_metrics():
     source = _read("frontend/src/pages/MemoryPage.tsx")
 
