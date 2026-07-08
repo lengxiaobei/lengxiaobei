@@ -28,7 +28,10 @@ async def run_project_check(
         tool_calls.append({"name": "shell_exec", "args": args, "result": result})
         observations.append({"tool": "shell_exec", "args": args, "result": result})
 
-    return format_project_check_reply(observations), tool_calls, observations
+    return format_project_check_reply(
+        observations,
+        purpose=str(plan.args.get("purpose") or ""),
+    ), tool_calls, observations
 
 
 def project_check_mode_for_files(files: list[str]) -> str:
@@ -72,7 +75,11 @@ def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
     ]
 
 
-def format_project_check_reply(observations: list[dict[str, Any]]) -> str:
+def format_project_check_reply(
+    observations: list[dict[str, Any]],
+    *,
+    purpose: str = "",
+) -> str:
     lines = ["项目检查完成："]
     failed = False
     passed = 0
@@ -95,6 +102,20 @@ def format_project_check_reply(observations: list[dict[str, Any]]) -> str:
             failed = True
             code = "未知" if returncode is None else str(returncode)
             lines.append(f"- {label}：没通过，退出码 {code}。{summary}")
+    if purpose == "test_usefulness":
+        lines.append("")
+        if failed:
+            lines.append(
+                "结论：这些测试仍然有用，因为它们能暴露当前回归；"
+                "但这次没通过，不能拿它们当完成证明。"
+            )
+        else:
+            lines.append(
+                "结论：这些测试仍然有用，至少还在作为后端回归门禁发挥作用；"
+                "是否存在冗余测试，需要另开一次按文件/覆盖面的专项清理。"
+            )
+        return "\n".join(lines)
+
     if failed:
         lines.append("\n有检查没过；先按上面的失败摘要处理。")
     elif len(observations) == 1:

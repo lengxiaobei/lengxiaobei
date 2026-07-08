@@ -414,6 +414,30 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
     assert "468 passed" in result["text"]
 
 
+def test_test_usefulness_question_uses_bounded_project_check():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-test-usefulness-check"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("那些测试代码你确认都还有用吗", include_debug=True))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"]["mode"] == "backend"
+    assert result["plan"]["args"]["purpose"] == "test_usefulness"
+    assert result["iterations"] == 0
+    assert [call["name"] for call in result["tool_calls"]] == ["shell_exec"]
+    assert "结论：这些测试仍然有用" in result["text"]
+    assert "专项清理" in result["text"]
+    assert "执行结果" not in result["text"]
+    assert "命令输出" not in result["text"]
+    assert result["task_run"]["status"] == "completed"
+
+
 def test_project_check_surfaces_failed_test_command_as_evidence():
     dispatcher = _ProjectCheckDispatcher(fail_backend=True)
     cmd = Commander(

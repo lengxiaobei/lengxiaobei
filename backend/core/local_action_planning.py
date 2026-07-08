@@ -51,6 +51,8 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "run tests", "run check", "run checks",
     )
     if not any(marker in compact or marker in lowered for marker in check_markers):
+        if _looks_like_test_usefulness_check(compact, lowered):
+            return {"mode": "backend", "purpose": "test_usefulness"}
         return None
 
     if any(marker in compact or marker in lowered for marker in (
@@ -74,8 +76,22 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
     if any(marker in compact or marker in lowered for marker in (
         "后端", "backend", "pytest", "单测", "测试",
     )):
-        return {"mode": "backend"}
+        result = {"mode": "backend"}
+        if _looks_like_test_usefulness_check(compact, lowered):
+            result["purpose"] = "test_usefulness"
+        return result
     return {"mode": "full"}
+
+
+def _looks_like_test_usefulness_check(compact: str, lowered: str) -> bool:
+    has_test_subject = any(marker in compact or marker in lowered for marker in (
+        "测试代码", "测试用例", "测试文件", "单测", "tests", "test code",
+    ))
+    asks_usefulness = any(marker in compact or marker in lowered for marker in (
+        "还有用", "有用吗", "是否有用", "有没有用", "确认", "都还有用",
+        "still useful", "still valid",
+    ))
+    return has_test_subject and asks_usefulness
 
 
 def extract_git_status_request(text: str) -> dict[str, str] | None:
