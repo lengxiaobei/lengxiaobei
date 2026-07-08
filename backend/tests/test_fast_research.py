@@ -306,6 +306,19 @@ def test_fast_news_reply_dedupes_same_story_across_sources():
     assert reply.count("影响：") == 5
 
 
+def test_fast_news_deduplicates_same_ai_product_across_sources():
+    left = {
+        "title": "Meta just launched a new AI generator, Muse Image, and users are already mad",
+        "url": "https://techcrunch.com/meta-muse-image",
+    }
+    right = {
+        "title": "Meta's new Muse Image model can pull other Instagram users into AI images",
+        "url": "https://www.theverge.com/meta-muse-image",
+    }
+
+    assert is_duplicate_news_item(left, right) is True
+
+
 def test_fast_news_today_query_prioritizes_today_items_and_discloses_backfill():
     today = date.today()
     yesterday = today - timedelta(days=1)
@@ -444,6 +457,16 @@ def test_claude_cowork_news_is_workflow_agent_signal():
         "title": "Claude Cowork expands to mobile and web",
         "snippet": "Anthropic assistant product update for work.",
     }) == "agent"
+
+
+def test_open_source_model_news_is_model_economics_signal():
+    item = {
+        "title": "Why the rise of open source AI isn't hurting Anthropic yet",
+        "snippet": "AI companies face pricing pressure from open source models.",
+    }
+
+    assert ai_news_topic(item) == "model_economics"
+    assert "闭源 API" in news_impact_line(item)
 
 
 def test_fast_news_impact_classifies_real_ai_news_topics():

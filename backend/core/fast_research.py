@@ -369,6 +369,8 @@ def short_news_title(value: str, limit: int = 68) -> str:
 
 def news_impact_line(item: dict[str, str]) -> str:
     topic = ai_news_topic(item)
+    if topic == "model_economics":
+        return "开源模型和自研模型正在压低闭源 API 的议价空间，应用团队会更关注成本、可控性和迁移能力。"
     if topic == "security":
         return "AI 正在进入诈骗、勒索和防护攻防两端，安全产品会更强调身份核验、异常识别和人工兜底。"
     if topic == "education":
@@ -388,6 +390,13 @@ def news_impact_line(item: dict[str, str]) -> str:
 
 def ai_news_topic(item: dict[str, str]) -> str:
     text = _news_item_text(item)
+    if any(token in text for token in (
+        "open source", "open-source", "closed source", "open model",
+        "own model", "own models", "cost-cutting", "cost cutting",
+        "model cost", "model costs", "api cost", "api costs",
+        "开源模型", "闭源模型", "自研模型", "模型成本", "推理成本",
+    )):
+        return "model_economics"
     if any(token in text for token in (
         "scam", "fraud", "ransomware", "attack", "cyber", "security",
         "phishing", "勒索", "诈骗", "攻击", "安全",
@@ -564,7 +573,30 @@ def is_duplicate_news_item(left: dict[str, str], right: dict[str, str]) -> bool:
         return False
     overlap = len(left_tokens & right_tokens)
     smaller = min(len(left_tokens), len(right_tokens))
-    return smaller >= 3 and overlap / smaller >= 0.65
+    if smaller >= 3 and overlap / smaller >= 0.65:
+        return True
+    distinctive_overlap = (left_tokens & right_tokens) & _DISTINCTIVE_AI_NEWS_TOKENS
+    if distinctive_overlap and overlap >= 4:
+        return True
+    return bool(distinctive_overlap) and overlap >= 3 and overlap / smaller >= 0.5
+
+
+_DISTINCTIVE_AI_NEWS_TOKENS = {
+    "anthropic",
+    "claude",
+    "deepmind",
+    "gemini",
+    "google",
+    "instagram",
+    "meta",
+    "microsoft",
+    "mistral",
+    "muse",
+    "nvidia",
+    "openai",
+    "perplexity",
+    "qwen",
+}
 
 
 def significant_news_title_tokens(title: str) -> set[str]:
