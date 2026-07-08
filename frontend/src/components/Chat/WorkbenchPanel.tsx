@@ -1,6 +1,10 @@
 import { Activity, Bot, CheckCircle2, FileText, FolderOpen, ListChecks, Search, Terminal } from "lucide-react";
 import type { ChatMessage, SessionSummary } from "../../stores/chatStore";
 
+type SendOptions = {
+  displayText?: string;
+};
+
 export function WorkbenchPanel({
   activeSession,
   sending,
@@ -18,7 +22,7 @@ export function WorkbenchPanel({
   draft: ChatMessage | null;
   latestTaskMessage: ChatMessage | null;
   latestUserText: string;
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, options?: SendOptions) => Promise<void>;
 }) {
   const streaming = draft?.streaming;
   const taskRun = streaming?.taskRun || latestTaskMessage?.taskRun;
@@ -192,7 +196,7 @@ function WorkbenchNextActions({
   onSend,
 }: {
   taskRun: NonNullable<ChatMessage["taskRun"]>;
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, options?: SendOptions) => Promise<void>;
 }) {
   const next = (taskRun.next_actions || []).slice(0, 3);
   if (!next.length) return null;
@@ -205,7 +209,10 @@ function WorkbenchNextActions({
           <button
             key={`${label}-${path}-${index}`}
             type="button"
-            onClick={() => void onSend(buildFollowupPrompt(taskRun, label, path))}
+            onClick={() => void onSend(
+              buildFollowupPrompt(taskRun, label, path),
+              { displayText: buildWorkbenchFollowupDisplayText(label, path) },
+            )}
           >
             <span>{label}</span>
             {path && <small>{shortWorkbenchPath(path)}</small>}
@@ -214,6 +221,11 @@ function WorkbenchNextActions({
       })}
     </div>
   );
+}
+
+function buildWorkbenchFollowupDisplayText(label: string, path: string): string {
+  const target = path ? shortWorkbenchPath(path) : "";
+  return target ? `${label}：${target}` : label;
 }
 
 function workbenchStatusLabel(status: string | undefined): string {
