@@ -34,6 +34,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert calls[0][0][0]["content"].startswith("随便聊聊")
     assert "回应方式" in calls[0][0][0]["content"]
     assert "工作搭子直接接话" in calls[0][0][0]["content"]
+    assert "当前协作体验的反馈" in calls[0][0][0]["content"]
+    assert "不转生活安慰" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
     assert "不要追问" in calls[0][0][0]["content"]
     assert "把下一步交还用户" in calls[0][0][0]["content"]
@@ -107,10 +109,13 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "先接住问题或情绪" in prompt
     assert "再给判断" in prompt
     assert "收在你当前的处理边界" in prompt
+    assert "当前协作体验的反馈" in prompt
+    assert "不转生活安慰" in prompt
     assert "不写标题、清单、流程框架" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
     assert "不把下一步交还用户" in prompt
-    assert "不写下次/以后承诺" in prompt
+    assert "不写缓一缓、等想说了再说" in prompt
+    assert "下次/以后承诺" in prompt
     assert "产品/架构问题直接给方向、取舍和最小落地形态" in prompt
     assert "没有工具结果时不编" in prompt
     assert "标准清单" not in prompt
