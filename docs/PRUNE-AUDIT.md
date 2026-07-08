@@ -244,6 +244,9 @@ in the product tree.
 - Removed reference-project naming from backend runtime source comments and
   docstrings. Product code now describes LengXiaobei-owned boundaries directly;
   comparison language belongs in architecture docs or test fixtures only.
+- Removed the `send_message` tool stub. It only returned a queued preview for
+  a deleted channel/cron surface and did not deliver, persist, or expose a real
+  product result.
 
 ## Current Size
 
@@ -413,6 +416,8 @@ Delete or isolate code that only exists as:
   instead of executing a real lookup and summarizing the retrieved evidence.
 - Reference-project names in runtime source comments/docstrings. Keep those in
   architecture documents or test fixtures, not product code.
+- Tool stubs that only return previews or queued placeholders without a
+  product-visible delivery path, persistence path, or tests.
 
 ## Rule For Future Changes
 

@@ -721,6 +721,15 @@ def test_local_artifact_actions_do_not_own_templates():
         assert marker not in source
 
 
+def test_send_message_stub_tool_is_not_registered_or_kept():
+    registry = _read("backend/tools/registry.py")
+    runtime_tools = _read("backend/core/runtime_tools.py")
+
+    assert not (ROOT / "backend/tools/builtin/send_message.py").exists()
+    assert "send_message" not in registry
+    assert "send_message" not in runtime_tools
+
+
 def test_task_contract_does_not_own_result_assessment():
     source = _read("backend/core/task_contract.py")
 

@@ -13,7 +13,6 @@ from typing import Any, Awaitable, Callable
 
 from backend.tools.builtin import browser, filesystem, web
 from backend.tools.builtin.code_engineer import CodeEngineer, search_files
-from backend.tools.builtin.send_message import send_message as builtin_send_message
 from backend.tools.builtin.shell import run_project_command, run_readonly
 from backend.tools.builtin.todo import make_todo_tool
 
@@ -39,7 +38,6 @@ _USER_VISIBLE_TOOL_NAMES = frozenset({
     "browser_fetch_text",
     "browser_screenshot",
     "todo",
-    "send_message",
 })
 
 
@@ -98,7 +96,6 @@ class ToolRegistry:
         self.register("browser_screenshot", browser.screenshot)
         # User-interaction tools.
         self.register("todo", make_todo_tool(self.project_root))
-        self.register("send_message", builtin_send_message)
 
     def bind(
         self,

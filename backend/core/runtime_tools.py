@@ -292,7 +292,6 @@ _COMMANDER_RUNTIME_TOOLS = frozenset({
     "browser_fetch_text",
     "browser_screenshot",
     "todo",
-    "send_message",
 })
 
 
