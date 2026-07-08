@@ -36,6 +36,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "工作搭子口径" in calls[0][0][0]["content"]
     assert "先接住错位或问题" in calls[0][0][0]["content"]
     assert "当前怎么处理" in calls[0][0][0]["content"]
+    assert "普通反馈最多两段" in calls[0][0][0]["content"]
     assert "不要写成标准清单或自我校准报告" in calls[0][0][0]["content"]
     assert "本轮自洽闭环" not in calls[0][0][0]["content"]
     assert "只处理本轮" in calls[0][0][0]["content"]
@@ -264,6 +265,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
 
     assert len(prompt) < 520
     assert "默认短答" in prompt
+    assert "普通反馈最多两段" in prompt
     assert "先接住错位" in prompt
     assert "再给判断" in prompt
     assert "正文不要显露流程框架" in prompt
@@ -292,7 +294,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不写等待、邀约、继续输入" in prompt
     assert "用户放宽规则、下一步许可、验收或监督" in prompt
     assert "不描述用户未来输入或后续轮次" in prompt
-    assert "答完即停" in prompt
+    assert "说到本轮停止就立刻结束" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
