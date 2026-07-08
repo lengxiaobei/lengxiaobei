@@ -374,6 +374,14 @@ def test_llm_health_check_route_projects_probe_errors():
     assert 'return {"results": public_health_check_results(results)}' in source
 
 
+def test_llm_router_has_no_raw_chat_test_endpoint():
+    source = _read("backend/api/routes/llm_router.py")
+
+    assert '@router.post("/test")' not in source
+    assert "LLMTestRequest" not in source
+    assert "rt.llm_router.chat(" not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

@@ -150,6 +150,11 @@ def test_llm_health_check_hides_provider_debug_fields(client):
     assert "error" not in provider
 
 
+def test_llm_raw_test_endpoint_is_not_product_api(client):
+    response = client.post("/api/llm/test", json={"prompt": "say hi"})
+    assert response.status_code == 404
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

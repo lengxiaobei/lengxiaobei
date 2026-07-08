@@ -73,48 +73,9 @@ async def health_check(provider: str | None = None, rt=Depends(runtime)) -> dict
     return {"results": public_health_check_results(results)}
 
 
-class LLMTestRequest(BaseModel):
-    """JSON body for ``/api/llm/test``.
-
-    Previously the route declared ``prompt`` as a primitive default, which
-    FastAPI binds to the query string — so a curl ``-d '{"prompt": ...}'``
-    silently fell back to the default ``"say hi"``.  Using a pydantic
-    body model both fixes the binding bug and documents the contract.
-    """
-    prompt: str = "say hi"
-    model: str | None = None
-    max_tokens: int = 200
-
-
 class LLMSelectRequest(BaseModel):
     provider: str
     model: str | None = None
-
-
-@router.post("/test")
-async def test_chat(
-    payload: LLMTestRequest | None = None,
-    prompt: str | None = None,
-    model: str | None = None,
-    rt=Depends(runtime),
-) -> dict:
-    """Test the LLM router with a real chat call.
-
-    Accepts either a JSON body (preferred) or query params for backwards
-    compatibility with the old call sites.  Query params win when both
-    are supplied, since they're the more explicit signal.
-    """
-    if not rt.llm_router:
-        return {"error": "LLM router not available"}
-    body = payload or LLMTestRequest()
-    effective_prompt = (prompt if prompt is not None else body.prompt) or "say hi"
-    effective_model = model if model is not None else body.model
-    result = await rt.llm_router.chat(
-        messages=[{"role": "user", "content": effective_prompt}],
-        model=effective_model,
-        max_tokens=body.max_tokens,
-    )
-    return result
 
 
 @router.post("/select")

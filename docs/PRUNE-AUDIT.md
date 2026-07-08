@@ -120,6 +120,9 @@ in the product tree.
 - Projected `/api/llm/health-check` probe output to the same product-safe
   availability shape. The chat page can still refresh usable model state, but
   provider auth/API errors remain internal diagnostics instead of frontend data.
+- Removed the raw `/api/llm/test` chat probe from the product API. Model use now
+  flows through the normal conversation/task path instead of a debug endpoint
+  that returned provider/model/usage/error internals directly.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
