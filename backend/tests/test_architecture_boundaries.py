@@ -821,6 +821,28 @@ def test_frontend_task_evidence_is_humanized_before_rendering():
     assert "const checks = uniqueStrings([" not in cards
 
 
+def test_task_detail_toggle_uses_product_language_not_raw_reply_terms():
+    brief = _read("frontend/src/components/Chat/TaskBrief.tsx")
+    message_list = _read("frontend/src/components/Chat/MessageList.tsx")
+    styles = _read("frontend/src/styles.css")
+    combined = "\n".join([brief, message_list, styles])
+
+    assert "查看执行详情" in brief
+    assert "收起执行详情" in brief
+    assert "detailsOpen" in message_list
+    assert "task-detail-reply" in message_list
+    assert ".task-detail-reply" in styles
+    for forbidden in (
+        "查看完整回复",
+        "收起完整回复",
+        "rawReplyOpen",
+        "task-raw-reply",
+        "hasRaw",
+        "onToggleRaw",
+    ):
+        assert forbidden not in combined
+
+
 def test_frontend_task_status_does_not_parse_reply_text():
     utils = _read("frontend/src/components/Chat/taskResultUtils.ts")
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")

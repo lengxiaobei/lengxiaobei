@@ -10,13 +10,13 @@ export function TaskBrief({
   title,
   detail,
   tone,
-  rawOpen,
-  hasRaw,
-  onToggleRaw,
+  detailsOpen,
+  hasDetails,
+  onToggleDetails,
 }: CompactTaskReply & {
-  rawOpen: boolean;
-  hasRaw: boolean;
-  onToggleRaw: () => void;
+  detailsOpen: boolean;
+  hasDetails: boolean;
+  onToggleDetails: () => void;
 }) {
   const Icon = tone === "error" ? AlertTriangle : tone === "warn" ? Clock : Check;
   return (
@@ -28,13 +28,13 @@ export function TaskBrief({
           <span>{detail}</span>
         </div>
       </div>
-      {hasRaw && (
+      {hasDetails && (
         <button
           type="button"
           className="task-brief-toggle"
-          onClick={onToggleRaw}
+          onClick={onToggleDetails}
         >
-          {rawOpen ? "收起完整回复" : "查看完整回复"}
+          {detailsOpen ? "收起执行详情" : "查看执行详情"}
         </button>
       )}
     </div>

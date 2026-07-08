@@ -257,6 +257,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_architecture_boundaries.py::test_generic_task_work_card_uses_task_presentation_summaries",
                     "backend/tests/test_architecture_boundaries.py::test_code_change_card_uses_task_run_public_fields_not_raw_evidence_buckets",
                     "backend/tests/test_architecture_boundaries.py::test_research_card_uses_task_presentation_not_raw_evidence_buckets",
+                    "backend/tests/test_architecture_boundaries.py::test_task_detail_toggle_uses_product_language_not_raw_reply_terms",
                     "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_name_reference_agents",
                     "backend/tests/test_architecture_boundaries.py::test_session_titles_do_not_use_generated_ids_as_product_names",
                     "-q",

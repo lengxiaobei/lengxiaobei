@@ -118,7 +118,7 @@ function MessageBubble({
 }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [rawReplyOpen, setRawReplyOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.text);
   const [deliveryActionState, setDeliveryActionState] = useState<TaskDeliveryActionState>(null);
@@ -153,7 +153,7 @@ function MessageBubble({
     const lastBreak = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf("。"), slice.lastIndexOf(". "));
     return lastBreak > PREVIEW_LENGTH * 0.6 ? slice.slice(0, lastBreak + 1) : slice;
   }, [expanded, isLong, renderText]);
-  const showCollapseToggle = isLong && (!compactReply || rawReplyOpen);
+  const showCollapseToggle = isLong && (!compactReply || detailsOpen);
 
   const copyText = useCallback(async () => {
     try {
@@ -291,15 +291,15 @@ function MessageBubble({
           title={compactReply.title}
           detail={compactReply.detail}
           tone={compactReply.tone}
-          rawOpen={rawReplyOpen}
-          hasRaw={Boolean(message.text.trim())}
-          onToggleRaw={() => setRawReplyOpen((value) => !value)}
+          detailsOpen={detailsOpen}
+          hasDetails={Boolean(message.text.trim())}
+          onToggleDetails={() => setDetailsOpen((value) => !value)}
         />
       )}
 
       {/* Text body */}
-      {!hideTextBehindDeliveryCard && (!compactReply || rawReplyOpen || message.role === "user") && (
-        <div className={`message-body ${compactReply ? "task-raw-reply" : ""}`}>
+      {!hideTextBehindDeliveryCard && (!compactReply || detailsOpen || message.role === "user") && (
+        <div className={`message-body ${compactReply ? "task-detail-reply" : ""}`}>
           {message.role === "assistant" ? (
             <MarkdownText text={displayText} />
           ) : editing ? (
