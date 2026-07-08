@@ -77,6 +77,16 @@ class _ProjectCheckDispatcher:
                     "stderr": "",
                 },
             }
+        if "test_dev_startup_contract.py" in command:
+            return {
+                "ok": True,
+                "tool": name,
+                "result": {
+                    "returncode": 0,
+                    "stdout": "...                                                                      [100%]\n",
+                    "stderr": "",
+                },
+            }
         if "pytest" in command:
             return {
                 "ok": True,
@@ -544,6 +554,9 @@ def test_startup_check_quick_action_runs_startup_gate():
     ]
     assert "启动检查通过" in result["text"]
     assert "启动/页面门禁" in result["text"]
+    assert "pytest 通过" in result["text"]
+    assert "输出末尾" not in result["text"]
+    assert "```" not in result["text"]
     assert result["task_run"]["kind"] == "local_work"
 
 

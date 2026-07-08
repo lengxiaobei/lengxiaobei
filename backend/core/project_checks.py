@@ -284,6 +284,8 @@ def summarize_check_output(stdout: str, stderr: str) -> str:
     ), "")
     if pytest_summary:
         return pytest_summary[:240] + "。"
+    if any("[100%]" in line for line in lines):
+        return "pytest 通过。"
 
     patterns = (
         r"\d+\s+passed.*?\s+in\s+[0-9.]+s",
