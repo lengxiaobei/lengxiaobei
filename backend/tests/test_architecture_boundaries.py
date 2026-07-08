@@ -681,6 +681,10 @@ def test_workbench_delivery_summary_uses_task_presentation():
     source = _read("frontend/src/components/Chat/WorkbenchPanel.tsx")
     delivery_block = source.split("className={`delivery-status", 1)[1].split("<WorkbenchEvidence", 1)[0]
 
+    assert "workbenchTaskStatusLabel(taskRun)" in source
+    assert "taskRun.presentation?.status_label" in source
+    assert "workbenchDeliveryTone(taskRun)" in delivery_block
+    assert "taskRun.presentation?.tone" in source
     assert "workbenchDeliveryHeadline(taskRun)" in delivery_block
     assert "workbenchDeliveryDetail(taskRun)" in delivery_block
     assert "taskRun.user_result" not in delivery_block

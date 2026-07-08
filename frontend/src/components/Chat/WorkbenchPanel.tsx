@@ -29,7 +29,7 @@ export function WorkbenchPanel({
   const completedSteps = streaming?.completedSteps || 0;
   const progressLabel = streaming?.progress?.label || streaming?.progress?.detail || "";
   const objective = taskRun?.objective || latestUserText || activeSession?.name || "等待新任务";
-  const statusLabel = sending ? `执行 ${elapsed}s` : taskRun ? workbenchStatusLabel(taskRun.status) : modelUsable ? "可以派活" : "模型检查中";
+  const statusLabel = sending ? `执行 ${elapsed}s` : taskRun ? workbenchTaskStatusLabel(taskRun) : modelUsable ? "可以派活" : "模型检查中";
   return (
     <aside className="assistant-workbench">
       <section className="assistant-core">
@@ -75,7 +75,7 @@ export function WorkbenchPanel({
             <CheckCircle2 size={14} />
             <span>交付</span>
           </div>
-          <div className={`delivery-status delivery-status-${deliveryTone(taskRun.status)}`}>
+          <div className={`delivery-status delivery-status-${workbenchDeliveryTone(taskRun)}`}>
             <strong>{workbenchDeliveryHeadline(taskRun)}</strong>
             <span>{workbenchDeliveryDetail(taskRun)}</span>
           </div>
@@ -283,6 +283,10 @@ function workbenchStatusLabel(status: string | undefined): string {
   return labels[String(status || "")] || "结果已记录";
 }
 
+function workbenchTaskStatusLabel(taskRun: NonNullable<ChatMessage["taskRun"]>): string {
+  return taskRun.presentation?.status_label || workbenchStatusLabel(taskRun.status);
+}
+
 function workbenchDeliveryHeadline(taskRun: NonNullable<ChatMessage["taskRun"]>): string {
   return taskRun.presentation?.headline || workbenchStatusLabel(taskRun.status);
 }
@@ -291,7 +295,13 @@ function workbenchDeliveryDetail(taskRun: NonNullable<ChatMessage["taskRun"]>): 
   return taskRun.presentation?.detail || "结果已记录在当前会话。";
 }
 
-function deliveryTone(status: string | undefined): "ok" | "warn" | "error" {
+function workbenchDeliveryTone(taskRun: NonNullable<ChatMessage["taskRun"]>): "ok" | "warn" | "error" {
+  const tone = taskRun.presentation?.tone;
+  if (tone === "ok" || tone === "warn" || tone === "error") return tone;
+  return fallbackDeliveryTone(taskRun.status);
+}
+
+function fallbackDeliveryTone(status: string | undefined): "ok" | "warn" | "error" {
   if (status === "completed" || status === "answered") return "ok";
   if (status === "completed_unverified" || status === "incomplete") return "warn";
   return "error";
