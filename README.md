@@ -102,11 +102,16 @@ python -m backend.cli "检查项目状态，告诉我最需要先修什么"
 ## 验证
 
 ```bash
+make acceptance
 python3 scripts/check_project_layout.py
 python3 scripts/check_python_syntax.py backend scripts
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests -q
 npm run build --prefix frontend
 ```
+
+`make acceptance` 是产品验收门，按真实使用场景跑启动、会话隔离、普通回复、
+本地执行、浏览器/本地产物交付、失败沉淀六组检查。后续重构优先让这六组保持
+可用，再谈删减或拆分。
 
 快速后端检查：
 

@@ -1,4 +1,4 @@
-.PHONY: setup dev dev-stop backend frontend test check clean-generated
+.PHONY: setup dev dev-stop backend frontend test check acceptance clean-generated
 
 setup:
 	./scripts/setup_dev.sh
@@ -21,6 +21,9 @@ test:
 check:
 	python3 scripts/check_python_syntax.py backend
 	cd frontend && ./node_modules/.bin/tsc --noEmit
+
+acceptance:
+	python3 scripts/product_acceptance.py
 
 clean-generated:
 	find backend scripts -type d -name __pycache__ -prune -exec rm -rf {} +

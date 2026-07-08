@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Run the product acceptance gate for LengXiaobei.
+
+This is intentionally scenario-based instead of file-size or module-based.
+Each scenario maps to a real product promise that should stay true while the
+execution kernel is rebuilt.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Command:
+    argv: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Scenario:
+    name: str
+    promise: str
+    commands: tuple[Command, ...]
+
+
+def _python() -> str:
+    venv_python = ROOT / ".venv" / "bin" / "python3"
+    if venv_python.exists():
+        return str(venv_python)
+    return sys.executable
+
+
+PYTHON = _python()
+
+SCENARIOS: tuple[Scenario, ...] = (
+    Scenario(
+        name="startup_workbench",
+        promise="make dev starts a usable backend/frontend workbench",
+        commands=(
+            Command((PYTHON, "-m", "pytest", "backend/tests/test_dev_startup_contract.py", "-q")),
+            Command(("npm", "run", "build", "--prefix", "frontend")),
+        ),
+    ),
+    Scenario(
+        name="session_isolation",
+        promise="one session cannot drain or pollute another session",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_conversations_route.py::test_conversation_route_uses_explicit_session_id_not_global_active",
+                    "backend/tests/test_conversations_route.py::test_conversation_turns_share_session_without_pk_collision",
+                    "backend/tests/test_frontend_chat_queue.py",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
+        name="plain_chat",
+        promise="ordinary replies stay direct and do not expose tool-loop terms",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_chat_turn.py",
+                    "backend/tests/test_task_run.py::test_answered_chat_run_stays_plain_for_frontend",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
+        name="local_execution",
+        promise="local commands and project checks execute, verify, and report evidence",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_bounded_execution_flow.py::test_direct_shell_command_runs_tool_and_closes_loop",
+                    "backend/tests/test_bounded_execution_flow.py::test_project_check_runs_bounded_verification_without_llm_loop",
+                    "backend/tests/test_bounded_execution_flow.py::test_project_check_surfaces_failed_test_command_as_evidence",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
+        name="browser_artifact_delivery",
+        promise="browser work and local artifacts produce user-openable results",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_bounded_execution_flow.py::test_explicit_browser_search_runs_tool_and_closes_loop",
+                    "backend/tests/test_local_artifacts_flow.py::test_local_html_artifact_writes_verifies_and_closes_loop",
+                    "backend/tests/test_local_artifacts_flow.py::test_local_html_artifact_installs_desktop_launcher_when_requested",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
+        name="failure_learning",
+        promise="failed work is journaled as repair evidence without leaking internals",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_conversations_route.py::test_conversation_route_auto_journals_blocked_task_run",
+                    "backend/tests/test_conversations_route.py::test_record_failure_event_route_writes_user_feedback",
+                    "backend/tests/test_conversations_route.py::test_public_failure_feedback_rejects_internal_failure_sources",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+)
+
+
+def run_command(command: Command) -> int:
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    print(f"$ {' '.join(command.argv)}", flush=True)
+    proc = subprocess.run(command.argv, cwd=ROOT, env=env, text=True, check=False)
+    return proc.returncode
+
+
+def main() -> int:
+    failed: list[str] = []
+    print("LengXiaobei product acceptance gate")
+    print(f"root: {ROOT}")
+    print()
+
+    for scenario in SCENARIOS:
+        print(f"== {scenario.name}: {scenario.promise}", flush=True)
+        for command in scenario.commands:
+            code = run_command(command)
+            if code != 0:
+                failed.append(scenario.name)
+                print(f"FAILED {scenario.name} with exit code {code}", flush=True)
+                break
+        else:
+            print(f"OK {scenario.name}", flush=True)
+        print()
+
+    if failed:
+        print("Acceptance failed:")
+        for name in failed:
+            print(f"- {name}")
+        return 1
+
+    print("Acceptance passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
