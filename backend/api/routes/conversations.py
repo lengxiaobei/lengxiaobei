@@ -165,7 +165,6 @@ def _record_task_failure_event(
             user_signal=user_signal,
             assistant_text=str(result.get("text") or ""),
         )
-        discovery_report = _discover_failure_event_tasks(rt)
         try:
             rt.emit(
                 "failure_event.recorded",
@@ -177,33 +176,12 @@ def _record_task_failure_event(
                     "suspected_area": event.suspected_area,
                     "severity": event.severity,
                     "auto": True,
-                    "discovered_tasks": discovery_report.get("inserted", 0),
                 },
             )
         except Exception:
             logger.debug("Runtime did not accept automatic failure_event.recorded", exc_info=True)
     except Exception:
         logger.exception("Automatic FailureEvent persistence failed")
-
-
-def _discover_failure_event_tasks(rt: Any) -> dict[str, Any]:
-    """Promote fresh FailureEvents into pending repair tasks when possible."""
-    runner = getattr(rt, "task_runner", None)
-    discovery = getattr(runner, "discovery", None)
-    if discovery is None:
-        return {"ok": False, "inserted": 0, "reason": "runner_unavailable"}
-    try:
-        report = discovery.run(source_types={"failure_event"})
-        return {
-            "ok": True,
-            "discovered": report.discovered,
-            "inserted": report.inserted,
-            "by_source": report.by_source,
-            "skipped": report.skipped,
-        }
-    except Exception:
-        logger.exception("FailureEvent task discovery failed")
-        return {"ok": False, "inserted": 0, "reason": "discovery_failed"}
 
 
 def _build_session_context(history: list[dict[str, Any]]) -> str:
@@ -413,7 +391,6 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
         user_signal=_compact_failure_user_signal(payload),
         assistant_text=payload.assistant_text,
     )
-    discovery_report = _discover_failure_event_tasks(rt)
     try:
         rt.emit(
             "failure_event.recorded",
@@ -425,7 +402,6 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
                 "suspected_area": event.suspected_area,
                 "severity": event.severity,
                 "auto": False,
-                "discovered_tasks": discovery_report.get("inserted", 0),
             },
         )
     except Exception:

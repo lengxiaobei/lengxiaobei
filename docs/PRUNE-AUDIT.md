@@ -21,6 +21,9 @@ in the product tree.
   user-visible tools, artifacts, or verification. Internal repair queues cannot
   make a user task look completed; only real product tools such as filesystem,
   shell, browser, web, or code-engineer work count as delivery evidence.
+- Conversation FailureEvent recording no longer tries to promote failures into
+  hidden MicroTask discovery. FailureEvent remains durable evidence; repair
+  task generation must be rebuilt as an explicit product-visible loop.
 - Removed internal/debug HTTP surfaces from the product gateway:
   `/api/autonomy/v2`, `/api/skills`, `/api/trace`, `/api/crons`,
   `/api/system/tools/*`, and `/api/system/scheduler`.

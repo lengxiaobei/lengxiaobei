@@ -275,29 +275,6 @@ class _Runtime:
         self.events.append({"type": event_type, "payload": payload})
 
 
-class _Discovery:
-    def __init__(self):
-        self.source_types = None
-
-    def run(self, *, source_types=None):
-        self.source_types = source_types
-        return type(
-            "Report",
-            (),
-            {
-                "discovered": 1,
-                "inserted": 1,
-                "by_source": {"failure_event": 1},
-                "skipped": [],
-            },
-        )()
-
-
-class _TaskRunner:
-    def __init__(self):
-        self.discovery = _Discovery()
-
-
 def test_conversation_route_does_not_prepend_recall_context_to_user_message():
     rt = _Runtime()
 
@@ -458,7 +435,6 @@ def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
     rt = _Runtime(data_dir=tmp_path)
     rt.session_manager = _SessionManager()
     rt.commander = _BlockedCommander()
-    rt.task_runner = _TaskRunner()
 
     result = asyncio.run(
         create_message(ConversationInput(message="帮我打开桌面文档", channel="web"), rt=rt)
@@ -472,10 +448,9 @@ def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
     assert event["message_id"] == "run-blocked"
     assert "auto_task_failure status=blocked" in event["user_signal"]
     assert "帮我打开桌面文档" in event["user_signal"]
-    assert rt.task_runner.discovery.source_types == {"failure_event"}
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is True
-    assert rt.events[-1]["payload"]["discovered_tasks"] == 1
+    assert "discovered_tasks" not in rt.events[-1]["payload"]
 
 
 def test_conversation_route_uses_task_run_artifacts_for_recent_local_context():
@@ -559,7 +534,6 @@ def test_conversation_turns_share_session_without_pk_collision(tmp_path):
 
 def test_record_failure_event_route_writes_user_feedback(tmp_path):
     rt = _Runtime(data_dir=tmp_path)
-    rt.task_runner = _TaskRunner()
 
     result = asyncio.run(
         record_failure_event(
@@ -582,7 +556,6 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
     assert result["event"]["suspected_area"] == "commander"
     assert result["event"]["severity"] == "high"
     assert (tmp_path / "failure_events.jsonl").exists()
-    assert rt.task_runner.discovery.source_types == {"failure_event"}
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is False
-    assert rt.events[-1]["payload"]["discovered_tasks"] == 1
+    assert "discovered_tasks" not in rt.events[-1]["payload"]

@@ -422,6 +422,14 @@ def test_conversation_route_failure_learning_uses_task_run_not_legacy_assessment
     assert "_turn_mapping(result.get(\"task_run\"))" in source
 
 
+def test_conversation_failure_events_do_not_trigger_hidden_microtask_discovery():
+    source = _read("backend/api/routes/conversations.py")
+
+    assert "_discover_failure_event_tasks" not in source
+    assert "task_runner" not in source
+    assert "discovered_tasks" not in source
+
+
 def test_cli_debug_plan_counts_task_run_actions_not_raw_tool_calls():
     source = _read("backend/cli.py")
 
