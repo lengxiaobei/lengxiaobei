@@ -149,5 +149,12 @@ def test_public_turn_result_uses_adapter_default_text() -> None:
 
     assert result["text"] == EMPTY_ASSISTANT_REPLY
     assert "没拿到可用回复" in result["text"]
-    assert "这轮" not in result["text"]
+    assert "不能算完成" in result["text"]
     assert "假装完成" not in result["text"]
+
+
+def test_empty_assistant_reply_states_blocker_without_handoff() -> None:
+    assert "卡点" in EMPTY_ASSISTANT_REPLY
+    assert "不能算完成" in EMPTY_ASSISTANT_REPLY
+    assert "可以直接重试" not in EMPTY_ASSISTANT_REPLY
+    assert "把目标缩成" not in EMPTY_ASSISTANT_REPLY
