@@ -282,13 +282,13 @@ def _memory_search_miss_reply_if_needed(
     capabilities = set(getattr(contract, "capabilities", []) or [])
     if "memory_search" not in tools_used and "memory_search" not in capabilities:
         return ""
-    memory_results = [str(item).strip() for item in (getattr(evidence, "memory_results", []) or []) if str(item or "").strip()]
-    if memory_results:
-        return ""
     if not _memory_search_reply_punts_to_user(reply):
         return ""
 
     queries = [str(item).strip() for item in (getattr(evidence, "memory_queries", []) or []) if str(item or "").strip()]
+    memory_results = [str(item).strip() for item in (getattr(evidence, "memory_results", []) or []) if str(item or "").strip()]
+    if memory_results and not _memory_results_are_only_self_hits(memory_results, objective):
+        return ""
     query = short_list(queries, limit=1, width=80)
     target = f"「{query[0]}」" if query else "这件事"
     return (
@@ -322,6 +322,22 @@ def _memory_search_reply_punts_to_user(reply: str) -> bool:
         "paste",
     )
     return any(marker in text for marker in punt_markers)
+
+
+def _memory_results_are_only_self_hits(results: list[str], objective: str) -> bool:
+    objective_compact = "".join((objective or "").split())
+    if not objective_compact:
+        return False
+    for result in results:
+        result_compact = "".join((result or "").split())
+        if not result_compact:
+            continue
+        if result_compact == objective_compact:
+            continue
+        if result_compact in objective_compact or objective_compact in result_compact:
+            continue
+        return False
+    return True
 
 
 def _source_file_answer_from_evidence(objective: str, evidence: Any) -> str:

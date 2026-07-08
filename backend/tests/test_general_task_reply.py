@@ -13,10 +13,13 @@ class _Dispatcher:
         return {"ok": True, "tool": name, "args": args}
 
 
-class _MemorySearchEmptyDispatcher:
+class _MemorySearchDispatcher:
+    def __init__(self, results=None):
+        self.results = results if results is not None else []
+
     async def dispatch(self, name, args):
         assert name == "memory_search"
-        return {"ok": True, "tool": name, "result": []}
+        return {"ok": True, "tool": name, "result": self.results}
 
 
 def _make_commander(llm_completer=None, dispatcher=None) -> Commander:
@@ -165,7 +168,7 @@ def test_memory_search_miss_does_not_punt_keywords_back_to_user():
 
     cmd = _make_commander(
         llm_completer=fake_llm,
-        dispatcher=_MemorySearchEmptyDispatcher(),
+        dispatcher=_MemorySearchDispatcher(),
     )
 
     result = asyncio.run(cmd.handle_message("你去找找八项原则，其他会话里面有", include_debug=True))
@@ -179,3 +182,37 @@ def test_memory_search_miss_does_not_punt_keywords_back_to_user():
     assert "给我一个最小信息" not in result["text"]
     assert "关键词" not in result["text"]
     assert "贴过来" not in result["text"]
+
+
+def test_memory_search_self_hit_is_treated_as_miss_when_reply_punts():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return (
+                '<tool name="memory_search">\n'
+                '{"query": "八项原则", "limit": 5}\n'
+                '</tool>'
+            )
+        return (
+            "检索结果：没找到。命中的都只是当前的会话本身。"
+            "如果你记得大概的会话名、关键词或者时间点，告诉我我再去找；"
+            "或者直接把那八项贴出来。"
+        )
+
+    cmd = _make_commander(
+        llm_completer=fake_llm,
+        dispatcher=_MemorySearchDispatcher([
+            {"type": "conversation", "summary": "你去找找八项原则，其他会话里面有"},
+        ]),
+    )
+
+    result = asyncio.run(cmd.handle_message("你去找找八项原则，其他会话里面有", include_debug=True))
+
+    assert result["task_assessment"]["evidence"]["memory_results"] == [
+        "你去找找八项原则，其他会话里面有",
+    ]
+    assert "没找到「八项原则」的可用正文" in result["text"]
+    assert "关键词" not in result["text"]
+    assert "贴出来" not in result["text"]
