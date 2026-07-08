@@ -275,7 +275,7 @@ def assess_desktop_doc(path: Path, content: str, query: str) -> dict[str, Any]:
     haystack = f"{path.name}\n{content}".lower()
     keyword_groups = {
         "产品目标": ("冷小北", "lengxiaobei", "第二大脑", "桌面智能体", "智能体", "agent", "产品", "用户"),
-        "架构实现": ("架构", "commander", "autonomy", "microtask", "后端", "前端", "api", "工具", "filesystem"),
+        "架构实现": ("架构", "commander", "后端", "前端", "api", "工具", "filesystem"),
         "闭环验证": ("测试", "pytest", "验收", "验证", "闭环", "回归", "smoke", "check"),
         "取舍清理": ("删除", "砍掉", "无用", "重构", "简化", "债", "清理", "stalled"),
         "参考对象": ("hermes", "openclaw", "openhuman", "抖音", "小鱼", "claude", "mcp"),

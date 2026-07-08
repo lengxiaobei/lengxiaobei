@@ -129,8 +129,6 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
     evidence = TaskEvidence()
     for obs in tool_observations or []:
         tool = str(obs.get("tool") or "")
-        if tool.startswith("microtask_"):
-            continue
         args = obs.get("args") if isinstance(obs.get("args"), dict) else {}
         result = _unwrap_result(obs.get("result"))
         ok = _result_ok(result)

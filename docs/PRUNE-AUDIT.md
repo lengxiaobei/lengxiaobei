@@ -11,19 +11,21 @@ in the product tree.
 - Moved Commander runtime tool registration from `backend/autonomy/tools.py` to
   `backend/core/runtime_tools.py`; normal chat/tool setup no longer imports a
   misleading autonomy module.
-- Runtime construction no longer wires the MicroTask runner at all, and there
-  is no environment flag or internal API flag that can re-enable autonomous
-  ticking behind the product runtime.
+- Runtime construction no longer wires the MicroTask runner at all, the
+  detached runner stack has been deleted, and there is no environment flag or
+  internal API flag that can re-enable autonomous ticking behind the product
+  runtime.
 - The product FastAPI gateway never passes `include_internal_apis` through to
   runtime construction. Even when an internal flag is present, hidden MicroTask
   runners are not wired behind the product API.
-- Product task assessment no longer treats `microtask_*` observations as
-  user-visible tools, artifacts, or verification. Internal repair queues cannot
-  make a user task look completed; only real product tools such as filesystem,
-  shell, browser, web, or code-engineer work count as delivery evidence.
+- Product task assessment no longer contains a MicroTask-specific branch.
+  Internal repair queues cannot make a user task look completed; only real
+  product tools such as filesystem, shell, browser, web, or code-engineer work
+  count as delivery evidence.
 - Conversation FailureEvent recording no longer tries to promote failures into
   hidden MicroTask discovery. FailureEvent remains durable evidence; repair
-  task generation must be rebuilt as an explicit product-visible loop.
+  task generation must be rebuilt as an explicit product-visible loop, not by
+  reviving a hidden queue.
 - FailureEvent stalled classification now uses `execution_stalled` and verifies
   the product execution/assessment boundary. It no longer points at the
   detached autonomy runner or nonexistent autonomy loop.
@@ -33,16 +35,17 @@ in the product tree.
 - Removed user cron startup wiring and the dead `make sync` target.
 - Deleted the stale RSI/autonomy API doc and replaced the root README with the
   current core boundary.
-- Kept `backend/skills/*`, FailureEvent recording, and MicroTask library tests
-  because they still protect current prompt matching, user failure feedback, or
-  internal repair primitives.
+- Kept `backend/skills/*` and FailureEvent recording because they still
+  protect current prompt matching and user failure feedback. Deleted the old
+  MicroTask library, runner, worktree, patch, source, and ACI tests because
+  they protected a detached repair subsystem rather than a usable product path.
 - Removed the duplicate global `tool_traces` SQLite path. Tool execution
   evidence now belongs to run-scoped `agent_runs` / `agent_steps` /
   `tool_calls`; `Dispatcher` keeps only a small in-process recent trace list for
   immediate diagnostics.
-- Removed the old `TaskRunner` manual/demo/review template layer and later
-  detached the remaining runner from runtime construction. Local artifact
-  creation belongs to the product execution path instead.
+- Removed the old `TaskRunner` manual/demo/review template layer and then
+  deleted the remaining detached runner stack. Local artifact creation belongs
+  to the product execution path instead.
 - Split run-scoped trace schema and CRUD into `backend/storage/trace_store.py`.
   `SQLiteBackend.trace_*` remains as a compatibility facade, but trace tables
   no longer live inside the memory/session giant implementation.
@@ -59,9 +62,9 @@ in the product tree.
 - Split deterministic bounded execution flow tests for direct shell, browser
   actions, progress events, project checks, and verify-previous-task checks into
   `backend/tests/test_bounded_execution_flow.py`.
-- Split MicroTask queue and tick-history table schema into
-  `backend/storage/microtask_store.py`. The internal DAO still lives in
-  `backend/autonomy/microtask.py`, but `SQLiteBackend` no longer owns that DDL.
+- Removed the MicroTask queue and tick-history schema from new runtime
+  construction. `SQLiteBackend` no longer owns or creates those tables; do not
+  reintroduce a storage slice until a product-visible repair loop requires it.
 - Removed the AI-news topic scoring layer from `backend/core/fast_research.py`.
   Fast research now uses feed/search relevance plus source diversity instead of
   hard-coded news-topic ranking for vendors, markets, security, ads, and other
@@ -405,8 +408,9 @@ Delete or isolate code that only exists as:
 
 6. `backend/memory/sqlite_backend.py`
 
-   Trace, session, failure-pattern, profile, MicroTask, and memory-node schema
-   storage have been split out, and the obsolete flat-memory adapter is gone.
+   Trace, session, failure-pattern, profile, and memory-node schema storage
+   have been split out, the obsolete flat-memory adapter is gone, and the old
+   MicroTask schema is no longer created for new runtime databases.
    Continue only by moving another clearly owned table slice; do not put new
    table DDL, direct SQL, or legacy memory facades back into this file.
 

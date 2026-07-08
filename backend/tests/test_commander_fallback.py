@@ -354,7 +354,7 @@ def test_desktop_doc_assessment_reads_and_scores_documents(tmp_path):
     useful.write_text(
         "# 冷小北优化方案\n\n"
         "目标是让 lengxiaobei 具备第二大脑和桌面智能体能力。\n"
-        "下一步拆成 MicroTask，必须有 pytest、smoke 验证和前端可见入口。\n"
+        "下一步拆成明确修复任务，必须有 pytest、smoke 验证和前端可见入口。\n"
         "还要清理无用代码，避免 autonomy stalled 空转。\n",
         encoding="utf-8",
     )

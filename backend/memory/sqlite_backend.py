@@ -14,7 +14,6 @@ from typing import Any, Iterator
 
 from backend.storage.failure_pattern_store import SQLiteFailurePatternStore
 from backend.storage.memory_node_store import SQLiteMemoryNodeStore
-from backend.storage.microtask_store import SQLiteMicroTaskStore
 from backend.storage.profile_store import SQLiteProfileStore
 from backend.storage.session_store import SQLiteSessionStore
 from backend.storage.trace_store import SQLiteTraceStore
@@ -52,7 +51,6 @@ class SQLiteBackend:
         with self.connect() as conn:
             SQLiteMemoryNodeStore.ensure_schema(conn)
             SQLiteFailurePatternStore.ensure_schema(conn)
-            SQLiteMicroTaskStore.ensure_schema(conn)
             SQLiteProfileStore.ensure_schema(conn)
             SQLiteSessionStore.ensure_schema(conn)
             SQLiteTraceStore.ensure_schema(conn)

@@ -4,16 +4,9 @@ import pytest
 
 from backend.autonomy.failure_event import (
     FailureEventJournal,
-    FailureTaskOutcome,
-    FailureTaskOutcomeJournal,
     classify_failure_event,
     classify_failure_source,
-    failure_class_from_task_error,
-    failure_ids_from_task_error,
-    linked_failure_count_from_task_error,
     make_failure_event,
-    resolution_status_for_action,
-    summarize_failure_learning,
     verification_for_failure_class,
 )
 
@@ -86,17 +79,6 @@ def test_execution_stalled_verification_uses_product_boundary_tests():
     assert "test_autonomy_impact.py" not in command
 
 
-def test_failure_task_helpers_parse_class_and_resolution_status():
-    message = "no_tool_call:backend/core/commander.py\nfailure_ids=fail_1,fail_2\nlinked_failure_count=2"
-    assert failure_class_from_task_error(message) == "no_tool_call"
-    assert failure_ids_from_task_error(message) == ["fail_1", "fail_2"]
-    assert linked_failure_count_from_task_error(message) == 2
-    assert failure_class_from_task_error("") == "unknown"
-    assert resolution_status_for_action("passed") == "verified"
-    assert resolution_status_for_action("reverted") == "attempt_failed"
-    assert resolution_status_for_action("quarantined") == "stalled"
-
-
 def test_make_failure_event_trims_large_assistant_text():
     event = make_failure_event(
         source="bad_answer",
@@ -142,57 +124,3 @@ def test_failure_event_journal_appends_jsonl_and_reads_recent(tmp_path):
     assert [item.id for item in recent] == [second.id]
     assert recent[0].source == "didnt_act"
     assert first.id != second.id
-
-
-def test_failure_task_outcome_journal_appends_jsonl(tmp_path):
-    journal = FailureTaskOutcomeJournal(tmp_path / "failure_task_outcomes.jsonl")
-
-    outcome = journal.append(
-        task_id="task-1",
-        failure_class="no_tool_call",
-        failure_ids=["fail_1", "fail_2"],
-        linked_failure_count=2,
-        action="passed",
-        target_file="backend/core/commander.py",
-        verifiable_by="pytest backend/tests/test_unfulfilled_intent_guard.py -q",
-        test_status="passed",
-        detail="awaiting review",
-        branch="lengxb/autonomy/task-1",
-        sha="a" * 40,
-        elapsed_ms=12.5,
-    )
-
-    assert outcome.resolution_status == "verified"
-    assert outcome.linked_failure_count == 2
-    assert journal.recent(limit=1)[0].task_id == "task-1"
-    assert "no_tool_call" in journal.path.read_text(encoding="utf-8")
-
-
-def test_summarize_failure_learning_detects_regression_after_verified_fix():
-    first = make_failure_event(source="didnt_act", assistant_text="我来查", created_at=100.0)
-    recurring = make_failure_event(source="didnt_act", assistant_text="我来搜", created_at=300.0)
-    outcome = FailureTaskOutcome(
-        task_id="task-1",
-        failure_class="no_tool_call",
-        failure_ids=[first.id],
-        linked_failure_count=1,
-        resolution_status="verified",
-        action="passed",
-        target_file="backend/core/commander.py",
-        verifiable_by="pytest backend/tests/test_unfulfilled_intent_guard.py -q",
-        test_status="passed",
-        detail="awaiting review",
-        branch="branch",
-        sha="a" * 40,
-        elapsed_ms=10.0,
-        created_at=200.0,
-    )
-
-    summary = summarize_failure_learning([first, recurring], [outcome])
-    item = summary["classes"][0]
-
-    assert item["failure_class"] == "no_tool_call"
-    assert item["status"] == "regressed"
-    assert item["recurrence_count"] == 1
-    assert item["recurring_failure_ids"] == [recurring.id]
-    assert item["covered_failure_ids"] == [first.id]

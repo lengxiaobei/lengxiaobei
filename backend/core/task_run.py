@@ -2,7 +2,7 @@
 
 This module is the boundary between internal agent machinery and the
 product UI.  Internal concepts such as trace IDs, raw tool payloads, and
-microtask IDs may be stored on ``internal`` for debugging, but the normal
+developer-only IDs may be stored on ``internal`` for debugging, but the normal
 frontend contract should consume ``to_public_dict()``.
 """
 

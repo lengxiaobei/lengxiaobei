@@ -24,7 +24,7 @@ def test_public_dict_hides_internal_debug_fields():
         internal={
             "trace_id": "trace-1",
             "raw_tool_payload": {"secret_debug": True},
-            "microtask_id": "mt-1",
+            "developer_task_id": "task-1",
         },
     )
 
@@ -35,7 +35,7 @@ def test_public_dict_hides_internal_debug_fields():
     assert data["user_result"] == "小工具做好了，放在桌面。"
     assert "internal" not in data
     assert "trace_id" not in str(data)
-    assert "microtask_id" not in str(data)
+    assert "developer_task_id" not in str(data)
 
 
 def test_debug_dict_includes_internal_fields_for_developer_surfaces():
@@ -67,7 +67,7 @@ def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
             checks=["650 passed"],
         ),
         user_result="检查通过。",
-        internal={"trace_id": "trace-1", "microtask_id": "mt-1", "tool_call": {"raw": True}},
+        internal={"trace_id": "trace-1", "developer_task_id": "task-1", "tool_call": {"raw": True}},
     )
 
     data = run.to_public_dict()
@@ -77,7 +77,7 @@ def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
     assert data["presentation"]["status_label"] == "已完成并检查"
     assert "运行 1 项本地检查" in data["presentation"]["evidence_summary"]
     assert "trace_id" not in str(data["presentation"])
-    assert "microtask" not in str(data["presentation"])
+    assert "developer_task_id" not in str(data["presentation"])
     assert "tool_call" not in str(data["presentation"])
 
 

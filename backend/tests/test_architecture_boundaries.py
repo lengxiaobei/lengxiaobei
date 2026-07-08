@@ -598,6 +598,35 @@ def test_microtask_runner_is_not_wired_into_runtime_factory():
     assert "WorktreeManager" not in source
 
 
+def test_microtask_autonomy_system_is_removed_from_product_tree():
+    removed = [
+        "backend/autonomy/aci.py",
+        "backend/autonomy/llm_patch.py",
+        "backend/autonomy/microtask.py",
+        "backend/autonomy/task_runner.py",
+        "backend/autonomy/task_source.py",
+        "backend/autonomy/worktree.py",
+        "backend/storage/microtask_store.py",
+        "backend/tests/test_aci.py",
+        "backend/tests/test_llm_patch.py",
+        "backend/tests/test_microtask_store.py",
+        "backend/tests/test_task_runner.py",
+        "backend/tests/test_task_source.py",
+        "backend/tests/test_worktree_manager.py",
+    ]
+
+    for relative in removed:
+        assert not (ROOT / relative).exists()
+
+    sqlite_backend = _read("backend/memory/sqlite_backend.py")
+    failure_event = _read("backend/autonomy/failure_event.py")
+
+    assert "SQLiteMicroTaskStore" not in sqlite_backend
+    assert "FailureTaskOutcome" not in failure_event
+    assert "FailureTaskOutcomeJournal" not in failure_event
+    assert "failure_task_outcomes" not in failure_event
+
+
 def test_gateway_internal_flag_does_not_wire_internal_runtime():
     source = _read("backend/gateway/server.py")
     build_call = source.split("runtime = build_runtime(", 1)[-1].split(")", 1)[0]
@@ -610,6 +639,7 @@ def test_product_task_assessment_does_not_special_case_microtasks():
     source = _read("backend/core/task_assessment.py")
 
     forbidden = [
+        "microtask_",
         'tool == "microtask_run"',
         'tool == "microtask_preview"',
         "microtask verified",
