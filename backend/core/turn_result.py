@@ -7,7 +7,7 @@ from typing import Any
 
 EMPTY_ASSISTANT_REPLY = (
     "我这次没拿到可用回复。"
-    "这轮不能算完成；卡点在当前智能服务链路。"
+    "这轮不能算完成；智能服务没有返回内容。"
 )
 
 def public_turn_result(

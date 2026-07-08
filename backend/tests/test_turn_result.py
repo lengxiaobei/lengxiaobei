@@ -154,7 +154,8 @@ def test_public_turn_result_uses_adapter_default_text() -> None:
 
 
 def test_empty_assistant_reply_states_blocker_without_handoff() -> None:
-    assert "卡点" in EMPTY_ASSISTANT_REPLY
+    assert "没有返回内容" in EMPTY_ASSISTANT_REPLY
     assert "不能算完成" in EMPTY_ASSISTANT_REPLY
+    assert "链路" not in EMPTY_ASSISTANT_REPLY
     assert "可以直接重试" not in EMPTY_ASSISTANT_REPLY
     assert "把目标缩成" not in EMPTY_ASSISTANT_REPLY

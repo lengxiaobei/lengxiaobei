@@ -334,6 +334,11 @@ def test_plain_chat_does_not_regrow_static_conversation_contracts():
         "_looks_like_product_architecture_judgment",
         "_looks_like_project_state_baseline_feedback",
         "_scenario_turn_guide",
+        "_needs_feedback_completion",
+        "_is_collaboration_feedback",
+        "_completed_feedback_reply",
+        "问题在我这边",
+        "源头、事实和验证",
         "输出最多两句",
         "第二句后直接结束",
         "不让用户重说当前这句话",
@@ -646,6 +651,14 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert 'lower.includes("tool")' not in source
     assert "failure?.category" in source
     assert "failure?.layer" in source
+
+
+def test_task_outcome_primary_action_comes_from_task_run_presentation():
+    source = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+
+    assert "taskRun.presentation?.primary_action?.id" in source
+    assert "shouldShowVerifyAction" not in source
+    assert "!primaryActionId &&" not in source
 
 
 def test_workbench_surfaces_failure_reason_without_internal_failure_labels():

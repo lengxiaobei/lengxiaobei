@@ -246,6 +246,12 @@ in the product tree.
   into `build_chat_turn_system_prompt()`. The model now receives the user's
   current sentence as raw user content, while reply boundaries stay in the
   dedicated system prompt.
+- Rejected another ordinary-chat completion patch that matched feedback phrases
+  and replaced model output with a fixed reply. The guard now blocks that
+  helper family from returning.
+- Reworded generic LLM empty-result failures from "智能服务链路" to plain
+  "智能服务没有返回内容", keeping product error text out of implementation
+  jargon.
 - Guarded the project-size audit so it counts tracked source files through
   `git ls-files`, not local runtime artifacts such as `__pycache__`, build
   output, virtual environments, or node modules.

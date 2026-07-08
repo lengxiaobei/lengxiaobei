@@ -31,8 +31,8 @@ export function TaskOutcomePanel({
     || humanOutcomeReason(status, failure, failures);
   const next = failure?.next_step || taskOutcomeNextAction(status, failure, failures);
   const primaryActionId = taskRun.presentation?.primary_action?.id || "";
-  const verifyFirst = primaryActionId === "verify" || (!primaryActionId && shouldShowVerifyAction(status));
-  const splitFirst = !primaryActionId && shouldShowSplitSmallAction(status) && !verifyFirst;
+  const verifyFirst = primaryActionId === "verify";
+  const splitFirst = primaryActionId === "split_small";
   const copyReason = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(`${title}\n还差：${reason}\n建议：${next}`);
@@ -309,10 +309,6 @@ function shouldShowSplitSmallAction(status: string): boolean {
     || status === "stalled"
     || status === "incomplete"
     || status === "completed_unverified";
-}
-
-function shouldShowVerifyAction(status: string): boolean {
-  return status === "completed_unverified";
 }
 
 function taskOutcomeIcon(status: string) {
