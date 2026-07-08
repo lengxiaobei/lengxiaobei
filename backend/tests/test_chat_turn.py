@@ -36,6 +36,10 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "不问背景" in calls[0][0][0]["content"]
     assert "产品或架构判断" in calls[0][0][0]["content"]
     assert "不索取场景" in calls[0][0][0]["content"]
+    assert "承担下一步判断" in calls[0][0][0]["content"]
+    assert "对方指出哪一步错" in calls[0][0][0]["content"]
+    assert "当前能执行的最小动作" in calls[0][0][0]["content"]
+    assert "不把下一步绑定到用户再提供材料" in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
