@@ -464,6 +464,20 @@ def test_memory_search_has_single_get_contract():
     assert "async def search_memory_post" not in source
 
 
+def test_memory_fact_extraction_and_context_compression_are_not_autonomy_modules():
+    runtime_factory = _read("backend/core/runtime_factory.py")
+    runtime_context = _read("backend/core/context.py")
+
+    assert not (ROOT / "backend/autonomy/context_compressor.py").exists()
+    assert not (ROOT / "backend/autonomy/fact_extractor.py").exists()
+    assert "from backend.core.context_compression import ContextCompressor" in runtime_factory
+    assert "from backend.memory.fact_extractor import FactExtractor" in runtime_factory
+    assert "from backend.autonomy.context_compressor" not in runtime_context
+    assert "from backend.autonomy.fact_extractor" not in runtime_context
+    assert 'data / "autonomy" / "curator_audit.jsonl"' not in runtime_factory
+    assert 'data / "memory" / "curator_audit.jsonl"' in runtime_factory
+
+
 def test_memory_list_uses_tree_contract_not_root_get_alias():
     source = _read("backend/api/routes/memory.py")
 

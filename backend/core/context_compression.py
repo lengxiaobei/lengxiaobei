@@ -1,8 +1,4 @@
-"""Context compressor for long conversations.
-
-参考来源：TokenJuice 风格上下文压缩 — 当对话历史超过 token 阈值时，
-自动摘要旧消息，保留关键信息，减少 token 消耗。
-"""
+"""Context compressor for long conversations."""
 
 from __future__ import annotations
 

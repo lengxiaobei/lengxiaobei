@@ -1,9 +1,4 @@
-"""Shared runtime context for the YourAgent refactor.
-
-参考来源：
-- OpenClaw：把入口、会话、工具注册表收束到一个 runtime boundary。
-- Hermes：把反思和 SKILL.md playbook 边界收束到明确的内部接口，避免散落全局状态。
-"""
+"""Shared runtime context for the LengXiaobei gateway."""
 
 from __future__ import annotations
 
@@ -13,15 +8,15 @@ from pathlib import Path
 from typing import Any
 
 if False:  # TYPE_CHECKING
-    from backend.autonomy.context_compressor import ContextCompressor
-    from backend.autonomy.fact_extractor import FactExtractor
     from backend.autonomy.task_runner import TaskRunner
     from backend.core.commander import Commander
+    from backend.core.context_compression import ContextCompressor
     from backend.core.dispatcher import Dispatcher
     from backend.core.llm.router import ProviderRouter
     from backend.core.session import SessionManager
     from backend.skills import SkillLibrary
     from backend.memory.curator import MemoryCurator
+    from backend.memory.fact_extractor import FactExtractor
     from backend.memory.hooks import MemoryHooks
     from backend.memory.sqlite_backend import SQLiteBackend
     from backend.memory.tree import MemoryTree
@@ -33,7 +28,7 @@ if False:  # TYPE_CHECKING
 
 @dataclass
 class RuntimeEvent:
-    """轻量事件对象，参考 OpenClaw event bus 与 Hermes 轨迹记录。"""
+    """Lightweight in-process runtime event."""
 
     type: str
     payload: dict[str, Any]
@@ -42,11 +37,7 @@ class RuntimeEvent:
 
 @dataclass
 class RuntimeContext:
-    """应用级依赖容器。
-
-    这个对象替代散落的全局变量：Gateway/API/Channel 只依赖 RuntimeContext，
-    具体实现可替换，符合 OpenClaw 的接入边界和 OpenHuman 的数据边界思想。
-    """
+    """Application dependency container for gateway, API, and task execution."""
 
     project_root: Path
     data_dir: Path
@@ -67,7 +58,7 @@ class RuntimeContext:
     fact_extractor: FactExtractor | None = None
     memory_curator: MemoryCurator | None = None
     user_profile: Any | None = None
-    # Hermes-style SKILL.md library — the only active skill system.
+    # SKILL.md playbooks are the only active skill system.
     skill_library: "SkillLibrary | None" = None
     # v2 autonomy MicroTask runner.  Optional so legacy deploys that
     # don't wire it still construct a RuntimeContext cleanly.

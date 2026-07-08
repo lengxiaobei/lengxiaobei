@@ -23,8 +23,8 @@ from backend.tools.registry import ToolRegistry
 from backend.core.llm.router import get_router
 from backend.tools.mcp_client import get_mcp_manager, MCPManager
 from backend.memory.hooks import get_memory_hooks, MemoryHooks
-from backend.autonomy.context_compressor import ContextCompressor
-from backend.autonomy.fact_extractor import FactExtractor
+from backend.core.context_compression import ContextCompressor
+from backend.memory.fact_extractor import FactExtractor
 from backend.core.session import get_session_manager
 from backend.utils.logger import get_logger
 from backend.utils.task_queue import RuntimeScheduler
@@ -61,7 +61,7 @@ def build_runtime(
     memory_tree = MemoryTree(sqlite)  # VectorStore wired up below
     vector_store = VectorStore(memory_tree, sqlite=sqlite, persist_dir=str(data / "chroma"))
     memory_tree.vector_store = vector_store  # Enable hybrid search
-    # Hermes-style SKILL.md library — the only active skill system.
+    # SKILL.md playbooks are the only active skill system.
     skill_library = SkillLibrary(data / "skills")
     tools = ToolRegistry(
         root,
@@ -109,7 +109,7 @@ def build_runtime(
         sqlite=sqlite,
         memory=memory_tree,
         llm_completer=_llm_complete,
-        audit_log_path=data / "autonomy" / "curator_audit.jsonl",
+        audit_log_path=data / "memory" / "curator_audit.jsonl",
     )
 
     # ── Commander (unified handler) ───────────────────────────────────

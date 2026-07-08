@@ -234,6 +234,13 @@ in the product tree.
   `CapabilityRule` table in `backend/core/task_interpreter.py`.
   `infer_task_contract()` now orchestrates signal flow without repeated
   research/weather/browser/memory/status/reflection branches.
+- Moved context compression out of `backend/autonomy/` into
+  `backend/core/context_compression.py` and moved conversation fact extraction
+  into `backend/memory/fact_extractor.py`. These are product runtime and memory
+  capabilities, not autonomy experiments.
+- Moved the memory curator audit log from `data/autonomy/curator_audit.jsonl`
+  to `data/memory/curator_audit.jsonl` for new runtimes so memory maintenance
+  evidence no longer lands under the autonomy namespace.
 
 ## Current Size
 
@@ -266,6 +273,10 @@ Largest current files:
 - `backend/core/task_assessment.py`: about 0.32k lines.
 - `backend/core/commander.py`: about 0.9k lines after extracting tool
   iteration handling.
+- `backend/core/context_compression.py`: about 0.1k lines; core loop context
+  maintenance, not autonomy.
+- `backend/memory/fact_extractor.py`: about 0.1k lines; long-term memory fact
+  capture, not autonomy.
 - `backend/tests/test_commander_fallback.py`: about 1.0k lines after deleting
   phrase-tail sanitizer tests.
 - `backend/core/local_artifact_templates.py`: about 0.45k lines.

@@ -1,8 +1,4 @@
-"""Fact extractor — extracts key facts from conversations to long-term memory.
-
-参考来源：Hermes 的 memory hooks — 从对话中提取用户偏好、技术决策、
-项目约定等关键事实，写入长期记忆避免遗忘。
-"""
+"""Extract durable facts from conversations into long-term memory."""
 
 from __future__ import annotations
 
