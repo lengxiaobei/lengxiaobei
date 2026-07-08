@@ -223,6 +223,32 @@ def test_compose_chat_turn_treats_product_architecture_as_judgment_not_handoff()
     assert "不要说可以帮用户拉清单" in calls[0][0]["content"]
 
 
+def test_compose_chat_turn_treats_project_state_baseline_as_complete_feedback():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这个项目事实基线会影响后续判断。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="main项目之前都不能用，明白吗",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "校准项目事实基线" in calls[0][0]["content"]
+    assert "不是让你追问当前状态" in calls[0][0]["content"]
+    assert "一到两句" in calls[0][0]["content"]
+    assert "基线会影响判断" in calls[0][0]["content"]
+    assert "只输出当前事实句" in calls[0][0]["content"]
+    assert "不写承诺句" in calls[0][0]["content"]
+    assert "不要写我会、后面、后续、凡是、除非" in calls[0][0]["content"]
+    assert "讨论规则" in calls[0][0]["content"]
+    assert "下一步再处理或让用户补现状" in calls[0][0]["content"]
+
+
 def test_compose_chat_turn_treats_patch_debt_feedback_as_complete():
     calls: list[list[dict[str, str]]] = []
 

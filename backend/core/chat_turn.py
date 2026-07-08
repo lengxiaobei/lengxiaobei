@@ -115,6 +115,12 @@ def _scenario_turn_guide(user_text: str) -> str:
             "直接承认需要解决问题而不是表演聊天；这不是未来合作邀约，"
             "只收在你本轮已经怎么处理；最后一段不要写用户后续怎么派活或给活。"
         )
+    if _looks_like_project_state_baseline_feedback(text):
+        return (
+            "【本句判断】这是用户在校准项目事实基线，不是让你追问当前状态。"
+            "一到两句直接承认这个基线会影响判断；只输出当前事实句，不写承诺句。"
+            "不要写我会、后面、后续、凡是、除非、讨论规则、下一步再处理或让用户补现状。"
+        )
     if _looks_like_product_architecture_judgment(text):
         return (
             "【本句判断】这是产品架构判断，不是派活、待选型讨论或代码邀约。"
@@ -209,6 +215,17 @@ def _looks_like_product_architecture_judgment(text: str) -> bool:
         "应该", "对吧", "更方便", "考虑做", "方向",
     ))
     return has_arch_subject and has_judgment_shape
+
+
+def _looks_like_project_state_baseline_feedback(text: str) -> bool:
+    compact = _compact_under(text, 80)
+    if not compact:
+        return False
+    has_project_marker = _has_any(compact, ("main", "主项目", "项目"))
+    has_broken_baseline = _has_any(compact, ("之前", "本来", "一直")) and _has_any(compact, (
+        "不能用", "不可用", "没法用", "不能跑", "跑不起来",
+    ))
+    return has_project_marker and has_broken_baseline
 
 
 def _compact_text(text: str) -> str:
