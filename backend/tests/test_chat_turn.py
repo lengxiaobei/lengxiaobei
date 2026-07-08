@@ -144,6 +144,8 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "工作方式纠正" in prompt
     assert "不承诺撤回、删除、回滚、提交或修改任何具体文件" in prompt
     assert "方向、取舍和最小落地形态" in prompt
+    assert "事实和判断分开" in prompt
+    assert "取舍用条件句" in prompt
     assert "没有内容不设小标题" in prompt
     assert "并行会话或协作边界" in prompt
     assert "确认分工和冲突处理" in prompt
