@@ -400,6 +400,17 @@ def test_profile_api_keeps_single_whole_tier_edit_model():
     assert "async def remove_line" not in source
 
 
+def test_memory_curator_api_exposes_only_status_and_full_run():
+    source = _read("backend/api/routes/memory.py")
+
+    assert '@router.get("/curator/stats")' in source
+    assert '@router.post("/curator/run")' in source
+    assert '@router.post("/curator/consolidate")' not in source
+    assert '@router.post("/curator/decay")' not in source
+    assert '@router.post("/curator/prune")' not in source
+    assert '@router.get("/curator/archived")' not in source
+
+
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")

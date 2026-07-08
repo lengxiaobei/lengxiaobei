@@ -244,38 +244,3 @@ async def curator_run(
         similarity_threshold=similarity_threshold,
     )
     return _public_curator_report(report)
-
-
-@router.post("/curator/consolidate")
-async def curator_consolidate(
-    similarity_threshold: float = 0.85,
-    rt=Depends(runtime),
-) -> dict:
-    curator = getattr(rt, "memory_curator", None)
-    if curator is None:
-        return {"status": "unavailable"}
-    return curator.consolidate_duplicates(similarity_threshold=similarity_threshold)
-
-
-@router.post("/curator/decay")
-async def curator_decay(days: int = 30, rt=Depends(runtime)) -> dict:
-    curator = getattr(rt, "memory_curator", None)
-    if curator is None:
-        return {"status": "unavailable"}
-    return curator.decay_unused(days=days)
-
-
-@router.post("/curator/prune")
-async def curator_prune(grace_days: int = 7, rt=Depends(runtime)) -> dict:
-    curator = getattr(rt, "memory_curator", None)
-    if curator is None:
-        return {"status": "unavailable"}
-    return curator.prune_archived(grace_days=grace_days)
-
-
-@router.get("/curator/archived")
-async def curator_archived_list(limit: int = 100, rt=Depends(runtime)) -> dict:
-    """List currently-archived nodes so the user can audit / undo."""
-    if not rt.sqlite:
-        return {"items": []}
-    return {"items": _strip_heavy(rt.sqlite.list_archived(limit=limit))}

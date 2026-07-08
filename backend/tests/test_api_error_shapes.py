@@ -166,6 +166,13 @@ def test_profile_line_edit_endpoints_are_not_product_api(client):
     assert client.delete("/api/profile/user/line?substring=a").status_code == 404
 
 
+def test_memory_curator_step_endpoints_are_not_product_api(client):
+    assert client.post("/api/memory/curator/consolidate").status_code == 404
+    assert client.post("/api/memory/curator/decay").status_code == 404
+    assert client.post("/api/memory/curator/prune").status_code == 404
+    assert client.get("/api/memory/curator/archived").status_code == 404
+
+
 def test_chat_empty_message_returns_422(client):
     """Empty message is rejected by pydantic with a 422, not a 500."""
     r = client.post("/api/conversations", json={"message": ""})

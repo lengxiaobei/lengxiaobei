@@ -130,6 +130,10 @@ in the product tree.
   (`POST/PATCH /api/profile/{target}` and `DELETE /api/profile/{target}/line`).
   The product UI owns a simpler model: read the two profile tiers, save a whole
   tier, or clear a tier.
+- Removed unused memory-curator step endpoints
+  (`consolidate`, `decay`, `prune`, and `archived`). The product Memory page
+  exposes only status plus a full "organize memory" run, while step-level
+  housekeeping remains an internal curator concern.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
