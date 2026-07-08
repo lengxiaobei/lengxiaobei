@@ -157,10 +157,13 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
                 if ok and tool != "filesystem_delete":
                     evidence.artifacts.append(path)
         if tool == "code_engineer":
-            for item in _extract_code_engineer_files(result):
+            changed_files = _extract_code_engineer_files(result)
+            for item in changed_files:
                 evidence.files_changed.append(item)
                 evidence.artifacts.append(item)
-            if ok:
+            if changed_files and _code_engineer_verification_failed(result):
+                evidence.failures.append("代码任务改动后检查没通过")
+            elif ok:
                 evidence.verification.append("code_engineer completed")
         if tool in {"shell_readonly", "shell_exec"} and command:
             evidence.commands_run.append(command)
@@ -297,6 +300,30 @@ def _extract_code_engineer_files(result: Any) -> list[str]:
         item for item in candidates
         if not _is_self_report_artifact(item)
     ])
+
+
+def _code_engineer_verification_failed(result: Any) -> bool:
+    if not isinstance(result, dict):
+        return False
+    verification = result.get("verification")
+    if not isinstance(verification, dict):
+        return False
+    if verification.get("stage") == "skipped_no_changes":
+        return False
+    if verification.get("ok") is False:
+        return True
+    checks = verification.get("checks")
+    if not isinstance(checks, list):
+        return False
+    for check in checks:
+        if not isinstance(check, dict):
+            continue
+        if check.get("ok") is False:
+            return True
+        check_result = check.get("result")
+        if isinstance(check_result, dict) and not _result_ok(check_result):
+            return True
+    return False
 
 
 def _is_self_report_artifact(path: str) -> bool:

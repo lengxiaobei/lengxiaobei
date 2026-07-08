@@ -163,8 +163,9 @@ def format_code_engineer_reply(payload: Any) -> str:
     ]
     verification = payload.get("verification") if isinstance(payload.get("verification"), dict) else {}
     verification_summary = summarize_code_engineer_verification(verification)
+    verification_failed = _code_engineer_verification_failed(verification)
 
-    if payload.get("ok") and files_changed:
+    if payload.get("ok") and files_changed and not verification_failed:
         lines = ["改好了。"]
         lines.extend(f"- 改动：{path}" for path in files_changed[:6])
         if verification_summary:
@@ -174,6 +175,8 @@ def format_code_engineer_reply(payload: Any) -> str:
     reason = human_code_engineer_failure_reason(
         str(payload.get("error") or payload.get("summary") or "").strip()
     )
+    if verification_failed and files_changed:
+        reason = "代码已改动，但检查没通过"
     lines = [f"没改成：{reason}。"]
     if files_changed:
         lines.append("它报告过文件改动，但任务没有通过；先按上面的卡点处理。")
@@ -219,3 +222,25 @@ def summarize_code_engineer_verification(verification: dict[str, Any]) -> str:
         summary = summarize_check_output(stdout, stderr)
         parts.append(f"{label} {'通过' if ok else '未通过'}：{summary}")
     return "；".join(parts)
+
+
+def _code_engineer_verification_failed(verification: dict[str, Any]) -> bool:
+    if not verification:
+        return False
+    if verification.get("stage") == "skipped_no_changes":
+        return False
+    if verification.get("ok") is False:
+        return True
+    checks = verification.get("checks") if isinstance(verification.get("checks"), list) else []
+    for check in checks:
+        if not isinstance(check, dict):
+            continue
+        if check.get("ok") is False:
+            return True
+        result = check.get("result") if isinstance(check.get("result"), dict) else {}
+        if result.get("ok") is False:
+            return True
+        returncode = result.get("returncode")
+        if isinstance(returncode, int) and returncode != 0:
+            return True
+    return False
