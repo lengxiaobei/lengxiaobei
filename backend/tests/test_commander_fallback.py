@@ -1,5 +1,6 @@
 import asyncio
 
+from backend.core.agent_types import Phase
 from backend.core.bounded_execution import (
     bounded_plan_executor_intents,
     bounded_plan_executor_kinds,
@@ -994,6 +995,18 @@ def test_stable_prompt_keeps_memory_search_miss_from_punting_to_user():
     assert "用 memory_search" in prompt
     assert "没命中就直接说检索过什么、没找到什么" in prompt
     assert "不让用户贴关键词、时间点或原文来补" in prompt
+
+
+def test_tool_backed_final_reply_does_not_push_direction_choice_to_user():
+    prompt = prompt_builder.build_stable_prompt("filesystem_read: 读文件")
+    verify = prompt_builder.phase_guidance(Phase.VERIFY)
+
+    assert "最终回复优先说结果、变更、验证和当前判断" in prompt
+    assert "给你已经选定的一个最小动作" in prompt
+    assert "不列方向让用户选" in prompt
+    assert "不问用户往哪边走" in prompt
+    assert "最终回复只讲结果、验证和当前判断" in verify
+    assert "不让用户选方向" in verify
 
 
 def test_no_llm_conversation_fallback_is_work_partner_tone():
