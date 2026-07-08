@@ -17,7 +17,12 @@ from fastapi.responses import StreamingResponse
 
 from backend.api.routes import runtime
 from backend.api.schemas import ConversationInput, FailureFeedbackInput
-from backend.core.failure_event import FailureEventJournal
+from backend.core.failure_event import (
+    FailureEvent,
+    FailureEventJournal,
+    classify_failure_event,
+    verification_for_failure_class,
+)
 from backend.core.stream_events import set_event_sink, reset_event_sink
 from backend.core.turn_result import EMPTY_ASSISTANT_REPLY, public_turn_result
 
@@ -138,6 +143,24 @@ def _auto_failure_source(result: dict[str, Any]) -> str:
     return "didnt_act"
 
 
+def _failure_event_payload(event: FailureEvent, *, auto: bool) -> dict[str, Any]:
+    """Build the internal learning payload for a persisted FailureEvent."""
+    classification = classify_failure_event(event)
+    return {
+        "id": event.id,
+        "source": event.source,
+        "session_id": event.session_id,
+        "message_id": event.message_id,
+        "suspected_area": event.suspected_area,
+        "severity": event.severity,
+        "failure_class": classification.failure_class,
+        "suspected_owner": classification.suspected_owner,
+        "verification_command": verification_for_failure_class(classification.failure_class),
+        "actionable": classification.actionable,
+        "auto": auto,
+    }
+
+
 def _record_task_failure_event(
     rt: Any,
     *,
@@ -173,18 +196,7 @@ def _record_task_failure_event(
             assistant_text=str(result.get("text") or ""),
         )
         try:
-            rt.emit(
-                "failure_event.recorded",
-                {
-                    "id": event.id,
-                    "source": event.source,
-                    "session_id": event.session_id,
-                    "message_id": event.message_id,
-                    "suspected_area": event.suspected_area,
-                    "severity": event.severity,
-                    "auto": True,
-                },
-            )
+            rt.emit("failure_event.recorded", _failure_event_payload(event, auto=True))
         except Exception:
             logger.debug("Runtime did not accept automatic failure_event.recorded", exc_info=True)
     except Exception:
@@ -399,18 +411,7 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
         assistant_text=payload.assistant_text,
     )
     try:
-        rt.emit(
-            "failure_event.recorded",
-            {
-                "id": event.id,
-                "source": event.source,
-                "session_id": event.session_id,
-                "message_id": event.message_id,
-                "suspected_area": event.suspected_area,
-                "severity": event.severity,
-                "auto": False,
-            },
-        )
+        rt.emit("failure_event.recorded", _failure_event_payload(event, auto=False))
     except Exception:
         logger.debug("Runtime did not accept failure_event.recorded", exc_info=True)
     return {"ok": True}

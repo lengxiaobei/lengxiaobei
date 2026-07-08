@@ -185,6 +185,50 @@ class _BlockedCommander:
         }
 
 
+class _VerificationFailedCommander:
+    async def handle_message(
+        self,
+        text: str,
+        channel: str = "web",
+        session_context: str = "",
+        session_id: str | None = None,
+        include_debug: bool = False,
+    ):
+        return {
+            "text": "文件已经写入，但读回验证没有通过。",
+            "task_run": {
+                "id": "run-verify-failed",
+                "session_id": session_id or "",
+                "objective": text,
+                "kind": "local_artifact",
+                "status": "blocked",
+                "plan": ["写入本地页面", "读回验证"],
+                "actions": [{"label": "写入文件", "status": "done"}],
+                "evidence": {"failures": ["shell_readonly: failed"]},
+                "artifacts": [],
+                "verification": {
+                    "status": "failed",
+                    "summary": "检查没通过，不能确认任务已经完成",
+                    "checks": [],
+                },
+                "failure": {
+                    "layer": "verification",
+                    "category": "blocked",
+                    "summary": "shell_readonly: failed",
+                    "next_step": "修复验证命令后重新检查产物。",
+                    "evidence": ["shell_readonly: failed"],
+                },
+                "next_actions": [],
+                "user_result": "文件已经写入，但读回验证没有通过。",
+            },
+            "tool_calls": [],
+            "iterations": 0,
+            "elapsed_ms": 3.0,
+            "run_id": "run-verify-failed",
+            "skill_hits": [],
+        }
+
+
 def test_auto_failure_source_uses_task_run_as_authoritative_contract():
     result = {
         "text": "我需要重新拆一下再做。",
@@ -477,7 +521,31 @@ def test_conversation_route_auto_journals_blocked_task_run(tmp_path):
     assert "帮我打开桌面文档" in event["user_signal"]
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is True
+    assert rt.events[-1]["payload"]["failure_class"] == "no_tool_call"
+    assert rt.events[-1]["payload"]["suspected_owner"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in rt.events[-1]["payload"]["verification_command"]
     assert "discovered_tasks" not in rt.events[-1]["payload"]
+
+
+def test_conversation_route_auto_failure_event_emits_classification_and_verifier(tmp_path):
+    rt = _Runtime(data_dir=tmp_path)
+    rt.session_manager = _SessionManager()
+    rt.commander = _VerificationFailedCommander()
+
+    result = asyncio.run(
+        create_message(ConversationInput(message="帮我做一个桌面小游戏", channel="web"), rt=rt)
+    )
+
+    assert result["result"]["task_run"]["status"] == "blocked"
+    payload = rt.events[-1]["payload"]
+    assert payload["auto"] is True
+    assert payload["source"] == "tool_error"
+    assert payload["failure_class"] == "execution_stalled"
+    assert payload["suspected_owner"] == "backend/core/task_assessment.py"
+    assert "test_task_assessment.py" in payload["verification_command"]
+    assert "test_conversations_route.py" in payload["verification_command"]
+    assert payload["actionable"] is True
+    assert "discovered_tasks" not in payload
 
 
 def test_conversation_route_uses_task_run_artifacts_for_recent_local_context():
@@ -587,6 +655,9 @@ def test_record_failure_event_route_writes_user_feedback(tmp_path):
     assert event["severity"] == "high"
     assert rt.events[-1]["type"] == "failure_event.recorded"
     assert rt.events[-1]["payload"]["auto"] is False
+    assert rt.events[-1]["payload"]["failure_class"] == "no_tool_call"
+    assert rt.events[-1]["payload"]["suspected_owner"] == "backend/core/commander.py"
+    assert "test_unfulfilled_intent_guard.py" in rt.events[-1]["payload"]["verification_command"]
     assert "discovered_tasks" not in rt.events[-1]["payload"]
 
 
