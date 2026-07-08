@@ -29,6 +29,15 @@ def test_backend_runtime_source_does_not_name_reference_projects():
         assert marker not in source
 
 
+def test_execution_kernel_doc_records_current_public_boundaries():
+    source = _read("docs/EXECUTION-KERNEL-REBUILD.md")
+
+    assert "event: step" in source
+    assert "event: tool" in source
+    assert "Public feedback routes record the event and return only acknowledgement" in source
+    assert "`tool_error` and `no_tool_call` stay inside" in source
+
+
 def test_reply_sanitizer_does_not_regrow_material_analysis_patch():
     source = _read("backend/core/response_formatting.py")
 

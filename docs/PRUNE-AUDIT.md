@@ -103,9 +103,10 @@ in the product tree.
 - Removed the frontend streaming tool-detail panel and its dead CSS. The
   in-flight chat surface now shows product progress and completed-step counts,
   not per-tool labels or tool status cards.
-- Redacted `turn.tool` SSE payloads to a boolean completed-step signal and
-  changed chat streaming state to store only `completedSteps`, not tool names,
-  arguments, timings, or result previews.
+- Redacted `turn.tool` SSE payloads to a boolean completed-step signal, then
+  projected the public SSE event name to `step`. Chat streaming state stores
+  only `completedSteps`, not tool names, arguments, timings, or result
+  previews.
 - Removed plan intent from `turn.progress` payloads and frontend streaming
   state. Progress events now carry only stage, status, label, and user-facing
   detail.
@@ -132,6 +133,13 @@ in the product tree.
 - Removed `iterations` and `elapsed_ms` from public turn results, session
   metadata, and frontend message state. LLM loop metrics stay on the explicit
   debug path instead of becoming user-facing product data.
+- Changed the manual failure feedback endpoint to return only `{ ok: true }`.
+  The durable `FailureEvent` is still written and emitted internally, but
+  public callers no longer receive source, suspected area, severity, owner, or
+  classification fields.
+- Removed internal automatic failure sources (`tool_error` and `no_tool_call`)
+  from the public feedback schema and frontend feedback type. They remain
+  internal classifications derived from `TaskRun`, not user-facing inputs.
 - Deleted the standalone `backend/core/static_intents.py` file. The only
   remaining deterministic system-control gate, gateway restart protection, now
   lives inside `intent_router`, and the reply sanitizer no longer owns a second

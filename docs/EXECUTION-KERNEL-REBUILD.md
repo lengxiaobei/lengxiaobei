@@ -137,7 +137,7 @@ Responsibility:
 
 - execute the plan through files, shell, browser, web, memory, or code tools;
 - stream plain progress labels;
-- stream tool completion only as a step count signal;
+- project internal tool completion as public `step` events and step counts;
 - stream completed work through `TaskRun`, not raw contract or assessment
   payloads;
 - keep LLM round and phase events out of the product stream;
@@ -190,6 +190,8 @@ Deprecated frontend dependencies:
 - raw `tool_calls` as the primary task display;
 - `task_contract` / `task_assessment` as product cards;
 - `turn.contract` / `turn.assessment` SSE events;
+- public `event: tool` SSE events; internal `turn.tool` is projected to
+  `event: step`;
 - `turn.iteration`, LLM phase, or LLM round counters as product progress;
 - `plan.intent` as UI behavior;
 - skill hits, trace IDs, hidden task IDs, reflection names, and other internal
@@ -232,6 +234,12 @@ Sources:
 - tool failure;
 - model promise without action;
 - no artifact for artifact-required work.
+
+Public feedback routes record the event and return only acknowledgement.  They
+must not expose `FailureEvent.source`, suspected area, severity, owner, or
+classification details to the frontend.  Internal auto-failure sources such as
+`tool_error` and `no_tool_call` stay inside the task-run assessment path, not
+the public feedback schema.
 
 The repair loop is:
 
