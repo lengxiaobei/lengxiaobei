@@ -134,6 +134,21 @@ def test_failed_verification_tool_error_points_to_task_assessment():
     assert "test_task_assessment.py" in command
 
 
+def test_ui_misleading_failure_uses_frontend_build_verifier():
+    event = make_failure_event(
+        source="bad_answer",
+        user_signal="按钮显示 soon，没真支持",
+        assistant_text="前台动作是占位。",
+    )
+    classification = classify_failure_event(event)
+    command = verification_for_failure_class(classification.failure_class)
+
+    assert classification.failure_class == "ui_misleading"
+    assert classification.suspected_owner == "frontend/src/components/Chat/MessageList.tsx"
+    assert command == "npm run build --prefix frontend"
+    assert event.repair_task["verification_command"] == "npm run build --prefix frontend"
+
+
 def test_repair_task_for_failure_turns_classification_into_small_fix_task():
     event = make_failure_event(
         source="tool_error",

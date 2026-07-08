@@ -234,7 +234,7 @@ def verification_for_failure_class(failure_class: str) -> str:
     if failure_class == "execution_stalled":
         return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_task_assessment.py backend/tests/test_conversations_route.py -q"
     if failure_class == "ui_misleading":
-        return "npm run build"
+        return "npm run build --prefix frontend"
     return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_commander_fallback.py -q"
 
 
