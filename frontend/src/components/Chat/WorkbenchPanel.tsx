@@ -211,10 +211,12 @@ function WorkbenchEvidence({ taskRun }: { taskRun: NonNullable<ChatMessage["task
 }
 
 function WorkbenchFailureSummary({ taskRun }: { taskRun: NonNullable<ChatMessage["taskRun"]> }) {
-  const failure = taskRun.failure;
-  if (!failure) return null;
-  const reason = failure.summary || "这轮没有形成可确认的结果。";
-  const nextStep = failure.next_step || "把目标拆成更小一步，重新执行并留下验证记录。";
+  const shouldShow = Boolean(taskRun.failure)
+    || taskRun.presentation?.tone === "error"
+    || taskRun.status === "completed_unverified";
+  if (!shouldShow) return null;
+  const reason = taskRun.presentation?.detail || "这轮没有形成可确认的结果。";
+  const nextStep = taskRun.presentation?.next_step || "把目标拆成更小一步，重新执行并留下验证记录。";
   return (
     <div className="workbench-failure-summary">
       <div>

@@ -666,12 +666,15 @@ def test_task_outcome_primary_action_comes_from_task_run_presentation():
 
 def test_workbench_surfaces_failure_reason_without_internal_failure_labels():
     source = _read("frontend/src/components/Chat/WorkbenchPanel.tsx")
+    summary = source.split("function WorkbenchFailureSummary", 1)[1].split("function WorkbenchNextActions", 1)[0]
 
     assert "function WorkbenchFailureSummary" in source
-    assert "failure.summary" in source
-    assert "failure.next_step" in source
-    assert "failure.layer" not in source
-    assert "failure.category" not in source
+    assert "taskRun.presentation?.detail" in summary
+    assert "taskRun.presentation?.next_step" in summary
+    assert "failure.summary" not in summary
+    assert "failure.next_step" not in summary
+    assert "failure.layer" not in summary
+    assert "failure.category" not in summary
 
 
 def test_workbench_delivery_summary_uses_task_presentation():
