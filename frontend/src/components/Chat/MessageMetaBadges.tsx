@@ -50,17 +50,8 @@ function TaskRunStatusBadge({
 function humanBadgeDetail(value: string, tone: "check" | "failure"): string {
   const text = String(value || "").trim();
   if (!text) return "";
-  const lower = text.toLowerCase();
   if (
-    lower.includes("tool_call")
-    || lower.includes("tool calls")
-    || lower.includes("shell_")
-    || lower.includes("filesystem_")
-    || lower.includes("browser_")
-    || lower.includes("web_fetch")
-    || lower.includes("web_search")
-    || lower.includes("code_engineer")
-    || /^\/Users\//.test(text)
+    /^\/Users\//.test(text)
     || text.includes("{")
     || text.includes("\\n")
     || text.length > 120

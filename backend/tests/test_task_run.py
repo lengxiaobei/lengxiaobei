@@ -122,6 +122,46 @@ def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
     assert "tool_call" not in str(data["presentation"])
 
 
+def test_public_dict_humanizes_evidence_before_frontend_contract():
+    run = TaskRun(
+        id="run-public-evidence",
+        objective="修复执行失败",
+        kind="code_work",
+        status="blocked",
+        evidence={
+            "tools_used": ["code_engineer"],
+            "verification": ["code_engineer completed"],
+            "failures": ["tool code_engineer timed out after 30.0s"],
+        },
+        verification=TaskVerification(
+            status="failed",
+            summary="verification failed",
+            checks=["code_engineer completed"],
+        ),
+        failure=TaskFailure(
+            layer="execution",
+            category="failed",
+            summary="tool code_engineer timed out after 30.0s",
+            next_step="重试前缩小范围。",
+            evidence=["shell_exec: failed"],
+        ),
+    )
+
+    data = run.to_public_dict()
+    public_text = str(data)
+
+    assert "tools_used" not in data["evidence"]
+    assert data["evidence"]["verification"] == ["代码检查已完成"]
+    assert data["evidence"]["failures"] == ["代码任务没有跑通"]
+    assert data["verification"]["summary"] == "自动检查没有通过，还不能确认任务完成"
+    assert data["verification"]["checks"] == ["代码检查已完成"]
+    assert data["failure"]["summary"] == "代码任务没有跑通"
+    assert data["failure"]["evidence"] == ["本地命令没有执行成功"]
+    assert "code_engineer" not in public_text
+    assert "shell_exec" not in public_text
+    assert "tool_call" not in public_text
+
+
 def test_project_check_presentation_is_verification_not_code_task():
     run = task_run_from_assessment(
         run_id="turn-check-1",

@@ -108,10 +108,10 @@ class TaskRun:
             "status": self.status,
             "plan": list(self.plan),
             "actions": _public_actions(self.actions),
-            "evidence": {key: list(values) for key, values in self.evidence.items()},
+            "evidence": _public_evidence(self.evidence),
             "artifacts": [_serialize(item) for item in self.artifacts],
-            "verification": _serialize(self.verification),
-            "failure": _serialize(self.failure),
+            "verification": _public_verification(self.verification),
+            "failure": _public_failure(self.failure),
             "next_actions": _public_next_actions(self.next_actions),
             "user_result": self.user_result,
             "presentation": _serialize(task_presentation(self)),
@@ -279,6 +279,37 @@ def _public_next_actions(actions: list[dict[str, str]]) -> list[dict[str, str]]:
     ]
 
 
+def _public_evidence(evidence: dict[str, list[str]]) -> dict[str, list[str]]:
+    data = {key: list(values) for key, values in evidence.items() if key != "tools_used"}
+    if "failures" in data:
+        data["failures"] = [_user_evidence_text(item, "failure") for item in data["failures"]]
+    if "verification" in data:
+        data["verification"] = [_user_evidence_text(item, "check") for item in data["verification"]]
+    return data
+
+
+def _public_verification(verification: TaskVerification | None) -> dict[str, Any] | None:
+    if verification is None:
+        return None
+    return {
+        "status": verification.status,
+        "summary": _user_evidence_text(verification.summary, "check"),
+        "checks": [_user_evidence_text(item, "check") for item in verification.checks],
+    }
+
+
+def _public_failure(failure: TaskFailure | None) -> dict[str, Any] | None:
+    if failure is None:
+        return None
+    return {
+        "layer": failure.layer,
+        "category": failure.category,
+        "summary": _user_evidence_text(failure.summary, "failure"),
+        "next_step": failure.next_step,
+        "evidence": [_user_evidence_text(item, "failure") for item in failure.evidence],
+    }
+
+
 def _field(value: Any, key: str, default: Any = None) -> Any:
     if isinstance(value, dict):
         return value.get(key, default)
@@ -289,6 +320,53 @@ def _string_list(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
     return _dedupe(str(item).strip() for item in value if str(item or "").strip())
+
+
+def _user_evidence_text(value: str, tone: str = "failure") -> str:
+    text = str(value or "").strip()
+    lower = text.lower()
+    if not text:
+        return "检查没有返回结果。" if tone == "check" else "没有拿到可用结果。"
+    if (
+        "no edit/write file changes" in lower
+        or "no real source files were changed" in lower
+        or "produced no edit/write file changes" in lower
+    ):
+        return "代码任务没有产生真实源码改动"
+    if "skipped_no_changes" in lower:
+        return "未运行检查：没有源码改动可检查"
+    if (
+        "self-report" in lower
+        or "audit.jsonl" in lower
+        or "code_snapshot.md" in lower
+        or "state.json" in lower
+    ):
+        return "代码任务只尝试写自我报告，没有形成源码改动"
+    if "verification failed" in lower or "check failed" in lower:
+        return "自动检查没有通过，还不能确认任务完成"
+    if "code_engineer" in lower:
+        if tone == "check" and ("completed" in lower or "passed" in lower):
+            return "代码检查已完成"
+        return "代码任务没有跑通"
+    if "shell_exec" in lower or "shell_readonly" in lower:
+        return "本地命令没有执行成功"
+    if "filesystem_" in lower:
+        return "本地文件操作没有成功"
+    if "web_search" in lower or "web_fetch" in lower or "browser_fetch_text" in lower:
+        return "资料检索没有成功"
+    if "browser_" in lower:
+        return "浏览器操作没有成功"
+    if "tool_call" in lower or "tool calls" in lower:
+        return "执行步骤没有跑通"
+    if "timeout" in lower or "timed out" in lower:
+        return "等待时间太长，结果没有返回。"
+    if "permission" in lower or "forbidden" in lower or "unauthorized" in lower:
+        return "权限不足，动作没有执行成功。"
+    if "not found" in lower or "404" in lower:
+        return "目标内容没有找到。"
+    if text.startswith("/Users/") or "\\n" in text or "{" in text or len(text) > 90:
+        return "检查细节已记录。" if tone == "check" else "这一步没有产出可用结果，细节已记录。"
+    return text
 
 
 def _evidence_dict(value: Any) -> dict[str, list[str]]:
@@ -676,11 +754,11 @@ def _presentation_detail(run: TaskRun) -> str:
     if run.status == "answered" or run.kind == "chat":
         return run.user_result[:120] if run.user_result else ""
     if run.failure:
-        return run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。"
+        return _user_evidence_text(run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。")
     if run.verification and run.verification.status == "not_required" and run.user_result:
         return run.user_result[:120]
     if run.verification:
-        return run.verification.summary
+        return _user_evidence_text(run.verification.summary, "check")
     if run.user_result:
         return run.user_result[:120]
     return run.objective or "任务已有结果。"

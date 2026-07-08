@@ -22,48 +22,6 @@ export function humanTaskEvidenceText(
   const lower = text.toLowerCase();
   if (!text) return tone === "check" ? "检查没有返回结果。" : "没有拿到可用结果。";
 
-  if (
-    lower.includes("no edit/write file changes")
-    || lower.includes("no real source files were changed")
-    || lower.includes("produced no edit/write file changes")
-  ) {
-    return "代码任务没有产生真实源码改动";
-  }
-  if (lower.includes("skipped_no_changes")) {
-    return "未运行检查：没有源码改动可检查";
-  }
-  if (
-    lower.includes("self-report")
-    || lower.includes("audit.jsonl")
-    || lower.includes("code_snapshot.md")
-    || lower.includes("state.json")
-  ) {
-    return "代码任务只尝试写自我报告，没有形成源码改动";
-  }
-  if (lower.includes("verification failed") || lower.includes("check failed")) {
-    return "自动检查没有通过，还不能确认任务完成";
-  }
-  if (lower.includes("code_engineer")) {
-    if (tone === "check" && (lower.includes("completed") || lower.includes("passed"))) {
-      return "代码检查已完成";
-    }
-    return "代码任务没有跑通";
-  }
-  if (lower.includes("shell_exec") || lower.includes("shell_readonly")) {
-    return "本地命令没有执行成功";
-  }
-  if (lower.includes("filesystem_")) {
-    return "本地文件操作没有成功";
-  }
-  if (lower.includes("web_search") || lower.includes("web_fetch") || lower.includes("browser_fetch_text")) {
-    return "资料检索没有成功";
-  }
-  if (lower.includes("browser_")) {
-    return "浏览器操作没有成功";
-  }
-  if (lower.includes("tool_call") || lower.includes("tool calls")) {
-    return "执行步骤没有跑通";
-  }
   if (lower.includes("timeout") || lower.includes("timed out")) {
     return "等待时间太长，结果没有返回。";
   }

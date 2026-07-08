@@ -739,15 +739,20 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
 
 def test_frontend_task_evidence_is_humanized_before_rendering():
     utils = _read("frontend/src/components/Chat/taskResultUtils.ts")
+    badge = _read("frontend/src/components/Chat/MessageMetaBadges.tsx")
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
     cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
 
     assert "export function humanTaskEvidenceText" in utils
     assert "export function humanTaskEvidenceList" in utils
-    assert "代码任务没有产生真实源码改动" in utils
-    assert "代码检查已完成" in utils
-    assert "code_engineer" not in outcome
-    assert "code_engineer" not in cards
+    for source in (utils, badge, outcome, cards):
+        assert "code_engineer" not in source
+        assert "shell_exec" not in source
+        assert "shell_readonly" not in source
+        assert "filesystem_" not in source
+        assert "web_fetch" not in source
+        assert "web_search" not in source
+        assert "tool_call" not in source
     assert "humanTaskEvidenceList" in outcome
     assert "humanTaskEvidenceList" in cards
     assert "const failures = uniqueStrings([" not in outcome
