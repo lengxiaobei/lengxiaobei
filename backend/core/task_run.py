@@ -640,6 +640,12 @@ def _presentation_headline(run: TaskRun, tone: str) -> str:
         if tone == "warn":
             return "结果待确认"
         return "搜索没跑通"
+    if run.kind == "browser_work":
+        if tone == "ok":
+            return "浏览器动作已完成"
+        if tone == "warn":
+            return "浏览器动作待确认"
+        return "浏览器动作没跑通"
     if tone == "ok":
         return "已完成"
     if tone == "warn":

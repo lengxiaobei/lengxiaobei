@@ -153,6 +153,38 @@ def test_project_check_presentation_is_verification_not_code_task():
     assert "代码任务" not in str(run["presentation"])
 
 
+def test_browser_action_maps_to_browser_work_task_run():
+    run = task_run_from_assessment(
+        run_id="turn-browser-1",
+        session_id="session-1",
+        objective="打开浏览器搜索 Otoman 的视频",
+        kind="local_work",
+        plan_steps=["如果用户要求打开浏览器，必须产生真实浏览器动作"],
+        assessment={
+            "status": "completed",
+            "productive": True,
+            "reason": "work completed",
+            "evidence": {
+                "tools_used": ["browser_search"],
+                "files_read": [],
+                "files_changed": [],
+                "commands_run": [],
+                "web_queries": ["https://www.google.com/search?q=Otoman 的视频"],
+                "browser_actions": ["Otoman 的视频"],
+                "artifacts": [],
+                "verification": [],
+                "failures": [],
+            },
+        },
+        user_result="浏览器搜索已执行。",
+        plan_intent="browser_action",
+    ).to_public_dict()
+
+    assert run["kind"] == "browser_work"
+    assert run["presentation"]["headline"] == "浏览器动作已完成"
+    assert "完成 1 次浏览器操作" in run["presentation"]["evidence_summary"]
+
+
 def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     run = TaskRun(
         id="run-2",

@@ -332,6 +332,9 @@ def test_explicit_browser_search_runs_tool_and_closes_loop():
     assert result["task_assessment"]["evidence"]["web_queries"] == [
         "https://www.google.com/search?q=Otoman 的视频"
     ]
+    assert result["task_run"]["kind"] == "browser_work"
+    assert result["task_run"]["presentation"]["headline"] == "浏览器动作已完成"
+    assert "完成 1 次浏览器操作" in result["task_run"]["presentation"]["evidence_summary"]
     assert "浏览器搜索已执行" in result["text"]
     assert "可以直接打开上面的页面地址" in result["text"]
     assert "处理记录" not in result["text"]
@@ -377,6 +380,8 @@ def test_explicit_browser_failure_is_marked_blocked_with_human_reply():
     assert result["plan"]["intent"] == "browser_action"
     assert result["task_assessment"]["status"] == "blocked"
     assert result["task_assessment"]["evidence"]["failures"] == ["browser_search: browser unavailable"]
+    assert result["task_run"]["kind"] == "browser_work"
+    assert result["task_run"]["presentation"]["headline"] == "浏览器动作没跑通"
     assert "浏览器搜索没执行成功" in result["text"]
     assert "browser unavailable" in result["text"]
 

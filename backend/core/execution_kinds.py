@@ -25,10 +25,15 @@ CODE_WORK_PLAN_INTENTS = frozenset(
     }
 )
 
+BROWSER_WORK_PLAN_INTENTS = frozenset(
+    {
+        "browser_action",
+    }
+)
+
 RESEARCH_PLAN_INTENTS = frozenset(
     {
         "fast_research",
-        "browser_action",
     }
 )
 
@@ -61,6 +66,10 @@ USER_PROGRESS_LABELS_BY_PLAN_INTENT: dict[str, dict[str, str]] = {
 def execution_kind_for_plan_intent(plan_intent: str, contract_kind: str) -> str:
     """Return the user-facing task kind for a legacy plan intent."""
 
+    if plan_intent in BROWSER_WORK_PLAN_INTENTS:
+        return "browser_work"
+    if plan_intent in RESEARCH_PLAN_INTENTS:
+        return "research"
     if plan_intent in BOUNDED_PLAN_EXECUTOR_KINDS:
         return BOUNDED_PLAN_EXECUTOR_KINDS[plan_intent]
     return contract_kind or "local_work"
