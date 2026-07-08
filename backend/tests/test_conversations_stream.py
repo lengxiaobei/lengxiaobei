@@ -220,12 +220,12 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     events = _parse_sse_bytes(raw)
     assert rt.commander.include_debug_seen is False
 
-    # Order: start, tool, text, done (or no tool/text, but done last).
+    # Order: start, step, text, done (or no step/text, but done last).
     # LLM round/phase internals stay out of the public stream.
     names = [n for n, _ in events]
     assert names[0] == "start"
     assert "iteration" not in names
-    assert "tool" in names
+    assert "step" in names
     assert "text" in names
     assert names[-1] == "done"
 
@@ -235,9 +235,10 @@ def test_stream_endpoint_emits_event_sequence_in_order():
     assert start_payload["text"] == "北京今天天气怎么样"
     assert "matched_skills" not in start_payload
 
-    # tool payload is redacted to a product-safe completed-step signal.
-    tool_payload = next(p for n, p in events if n == "tool")
-    assert tool_payload == {"ok": True}
+    # Internal turn.tool events are projected to product-safe step events.
+    assert "tool" not in names
+    step_payload = next(p for n, p in events if n == "step")
+    assert step_payload == {"ok": True}
 
     # text payload is the final reply
     text_payload = next(p for n, p in events if n == "text")

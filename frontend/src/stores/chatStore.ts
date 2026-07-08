@@ -458,7 +458,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
                 },
               },
             })),
-          tool: () =>
+          step: () =>
             patchDraft((m) => {
               const cur = m.streaming || { completedSteps: 0 };
               return {

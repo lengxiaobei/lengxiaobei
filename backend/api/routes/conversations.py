@@ -105,6 +105,13 @@ def _public_stream_event_payload(event_type: str, payload: dict[str, Any]) -> di
     return payload
 
 
+def _public_stream_event_name(event_type: str) -> str:
+    """Return the frontend event name for an internal commander event."""
+    if event_type == "turn.tool":
+        return "step"
+    return event_type.split(".", 1)[-1] if "." in event_type else event_type
+
+
 def _auto_failure_source(result: dict[str, Any]) -> str:
     task_run = _turn_mapping(result.get("task_run"))
     if not task_run:
@@ -413,10 +420,11 @@ async def record_failure_event(payload: FailureFeedbackInput, rt=Depends(runtime
 async def stream_message(payload: ConversationInput, request: Request, rt=Depends(runtime)) -> StreamingResponse:
     """Server-sent events flavour of ``POST /api/conversations``.
 
-    Emits progressive events while the agent loop runs:
+    Emits progressive product events while the agent loop runs:
 
-      event: start    — turn begun, includes matched SKILL.md names
-      event: tool     — one backend step completed; payload is redacted
+      event: start    — turn begun with the user-visible text
+      event: progress — a user-facing work status changed
+      event: step     — one backend step completed; payload is redacted
       event: text     — final assistant text settled
       event: done     — full result mirrors the JSON POST endpoint
 
@@ -512,7 +520,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
                 if item is SENTINEL:
                     break
                 etype, ev_payload = item
-                short = etype.split(".", 1)[-1] if "." in etype else etype
+                short = _public_stream_event_name(etype)
                 public_payload = _public_stream_event_payload(etype, ev_payload)
                 yield (
                     f"event: {short}\n"

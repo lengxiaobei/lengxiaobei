@@ -733,6 +733,7 @@ def test_sessions_api_has_no_single_session_detail_endpoint():
 def test_chat_streaming_surface_hides_tool_detail_panel():
     source = _read("frontend/src/pages/ChatPage.tsx")
     store = _read("frontend/src/stores/chatStore.ts")
+    client = _read("frontend/src/api/client.ts")
     route = _read("backend/api/routes/conversations.py")
     styles = _read("frontend/src/styles.css")
 
@@ -766,6 +767,10 @@ def test_chat_streaming_surface_hides_tool_detail_panel():
         assert marker not in styles
     assert 'if event_type == "turn.tool"' in route
     assert 'return {"ok": payload.get("ok") is not False}' in route
+    assert 'return "step"' in route
+    assert "tool?: " not in client
+    assert "tool: () =>" not in store
+    assert "step: () =>" in store
 
 
 def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
