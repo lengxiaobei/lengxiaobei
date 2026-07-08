@@ -27,7 +27,7 @@ FailureSource = Literal[
 ]
 
 FailureSeverity = Literal["low", "medium", "high"]
-FailureArea = Literal["commander", "model_router", "tool", "frontend", "autonomy", "memory"]
+FailureArea = Literal["commander", "model_router", "tool", "frontend", "memory"]
 FailureClass = Literal[
     "no_tool_call",
     "wrong_answer",
@@ -37,7 +37,7 @@ FailureClass = Literal[
     "tool_error",
     "stream_broken",
     "ui_misleading",
-    "autonomy_stalled",
+    "execution_stalled",
     "memory_miss",
     "user_cancel",
 ]
@@ -207,10 +207,10 @@ def classify_failure_event(event: FailureEvent) -> FailureClassification:
     if any(word in text for word in ("stalled", "空转", "没产物", "无产物")):
         return _classification(
             event,
-            "autonomy_stalled",
-            "backend/autonomy/loop.py",
+            "execution_stalled",
+            "backend/core/task_assessment.py",
             0.76,
-            "autonomy attempted work without producing a useful artifact",
+            "the execution loop progressed without producing user-visible delivery evidence",
         )
     if any(word in text for word in ("按钮", "button", "占位", "soon", "没真支持")):
         return _classification(
@@ -241,8 +241,8 @@ def verification_for_failure_class(failure_class: str) -> str:
         return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_tool_guardrails.py backend/tests/test_tool_registry_list_files.py -q"
     if failure_class == "memory_miss":
         return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_memory_phase1.py backend/tests/test_memory_routes_helpers.py -q"
-    if failure_class == "autonomy_stalled":
-        return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_task_runner.py backend/tests/test_task_source.py -q"
+    if failure_class == "execution_stalled":
+        return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_task_assessment.py backend/tests/test_conversations_route.py -q"
     if failure_class == "ui_misleading":
         return "npm run build"
     return "env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_commander_fallback.py -q"

@@ -430,6 +430,17 @@ def test_conversation_failure_events_do_not_trigger_hidden_microtask_discovery()
     assert "discovered_tasks" not in source
 
 
+def test_failure_event_stalled_class_does_not_point_at_autonomy_runner():
+    source = _read("backend/autonomy/failure_event.py")
+
+    assert "autonomy_stalled" not in source
+    assert "backend/autonomy/loop.py" not in source
+    assert "test_task_runner.py" not in source
+    assert "test_task_source.py" not in source
+    assert "execution_stalled" in source
+    assert "backend/core/task_assessment.py" in source
+
+
 def test_cli_debug_plan_counts_task_run_actions_not_raw_tool_calls():
     source = _read("backend/cli.py")
 

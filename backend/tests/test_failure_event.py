@@ -66,11 +66,21 @@ def test_classify_failure_event_detects_model_unavailable():
     assert "test_llm_router" in verification_for_failure_class(classification.failure_class)
 
 
-def test_autonomy_stalled_verification_uses_existing_v2_tests():
-    command = verification_for_failure_class("autonomy_stalled")
+def test_execution_stalled_verification_uses_product_boundary_tests():
+    event = make_failure_event(
+        source="bad_answer",
+        user_signal="这轮 stalled 了，没有产物",
+        assistant_text="任务被标记为 stalled",
+    )
+    classification = classify_failure_event(event)
+    command = verification_for_failure_class(classification.failure_class)
 
-    assert "test_task_runner.py" in command
-    assert "test_task_source.py" in command
+    assert classification.failure_class == "execution_stalled"
+    assert classification.suspected_owner == "backend/core/task_assessment.py"
+    assert "test_task_assessment.py" in command
+    assert "test_conversations_route.py" in command
+    assert "test_task_runner.py" not in command
+    assert "test_task_source.py" not in command
     assert "test_autonomy_v2_api.py" not in command
     assert "test_autonomy_engine.py" not in command
     assert "test_autonomy_impact.py" not in command

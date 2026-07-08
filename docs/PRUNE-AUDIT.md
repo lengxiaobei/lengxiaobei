@@ -24,6 +24,9 @@ in the product tree.
 - Conversation FailureEvent recording no longer tries to promote failures into
   hidden MicroTask discovery. FailureEvent remains durable evidence; repair
   task generation must be rebuilt as an explicit product-visible loop.
+- FailureEvent stalled classification now uses `execution_stalled` and verifies
+  the product execution/assessment boundary. It no longer points at the
+  detached autonomy runner or nonexistent autonomy loop.
 - Removed internal/debug HTTP surfaces from the product gateway:
   `/api/autonomy/v2`, `/api/skills`, `/api/trace`, `/api/crons`,
   `/api/system/tools/*`, and `/api/system/scheduler`.
