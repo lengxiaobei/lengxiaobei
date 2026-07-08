@@ -28,6 +28,10 @@ from backend.core.llm_loop_round import (
 )
 from backend.core.llm_loop_iteration import handle_tool_call_iteration
 from backend.core.llm_loop_finalization import finalize_llm_loop
+from backend.core.llm_loop_text_gate import (
+    handle_forced_text_only_skill,
+    handle_text_only_tool_calls,
+)
 from backend.core.llm_loop_text import handle_text_only_reply
 from backend.core import failure_reflection
 from backend.core import chat_turn
@@ -467,52 +471,35 @@ class Commander:
             # Parse tool calls
             tool_calls = self._parse_tool_calls(llm_response)
 
-            if tool_calls and self._should_keep_turn_text_only(task_contract):
-                text_only = self._strip_tool_tags(llm_response).strip()
-                if (
-                    not getattr(state, "_plain_turn_tool_warned", False)
-                    and (
-                        not text_only
-                        or self._looks_like_unfulfilled_intent(text_only)
-                        or self._looks_like_deferred_tool_offer(text_only)
-                    )
-                ):
-                    state._plain_turn_tool_warned = True
-                    if text_only:
-                        state.conversation.append({"role": "assistant", "content": text_only})
-                    state.conversation.append({
-                        "role": "user",
-                        "content": (
-                            "这轮是普通聊天/回复评价，不需要工具。"
-                            f"请直接回答用户原话：{text[:500]}"
-                        ),
-                    })
-                    continue
-                state.final_reply = text_only or "这句不用查工具，我直接回应：你说得对，刚才回复偏了。"
+            text_tool_gate = handle_text_only_tool_calls(
+                text=text,
+                llm_response=llm_response,
+                tool_calls=tool_calls,
+                state=state,
+                task_contract=task_contract,
+                strip_tool_tags=self._strip_tool_tags,
+                looks_like_unfulfilled_intent=self._looks_like_unfulfilled_intent,
+                looks_like_deferred_tool_offer=self._looks_like_deferred_tool_offer,
+                should_keep_turn_text_only=self._should_keep_turn_text_only,
+            )
+            if text_tool_gate.action == "continue":
+                continue
+            if text_tool_gate.action == "break":
                 break
 
-            # ── General_task force-text-only gate ────────────────────
-            # When ONLY the fallback skill is in play, the model
-            # doesn't get to call tools on round 1 — its job is to
-            # produce a plan, an analysis, or a clarification, in
-            # text.  We strip any tool calls the model emitted and
-            # treat the rest as the final reply.  This is structural,
-            # not a prompt suggestion, because prompts are routinely
-            # ignored.
-            if (
-                state.round_num == 1
-                and tool_calls
-                and self._should_force_text_only(self._matched_skills, text, task_contract)
-            ):
-                text_only = self._strip_tool_tags(llm_response).strip()
-                if text_only:
-                    state.final_reply = text_only
-                else:
-                    state.final_reply = (
-                        "我目前没有针对此任务的专用 skill，所以这次回答"
-                        "先用文字形式说明——你可以把需求说得更具体一些，"
-                        "或者直接告诉我你想做什么。"
-                    )
+            force_text_gate = handle_forced_text_only_skill(
+                text=text,
+                llm_response=llm_response,
+                tool_calls=tool_calls,
+                state=state,
+                task_contract=task_contract,
+                matched_skills=self._matched_skills,
+                strip_tool_tags=self._strip_tool_tags,
+                should_force_text_only=self._should_force_text_only,
+            )
+            if force_text_gate.action == "continue":
+                continue
+            if force_text_gate.action == "break":
                 break
 
             # ── No tool calls → model produced a text reply ──────────

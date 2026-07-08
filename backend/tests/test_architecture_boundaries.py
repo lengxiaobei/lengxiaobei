@@ -1266,6 +1266,18 @@ def test_commander_streams_progress_and_task_run_not_raw_task_metadata():
     assert "streaming?.phase" not in page
 
 
+def test_commander_does_not_own_text_only_tool_gates():
+    source = _read("backend/core/commander.py")
+    text_gate = _read("backend/core/llm_loop_text_gate.py")
+
+    assert "handle_text_only_tool_calls" in source
+    assert "handle_forced_text_only_skill" in source
+    assert "_plain_turn_tool_warned" not in source
+    assert "没有针对此任务的专用 skill" not in source
+    assert "_plain_turn_tool_warned" in text_gate
+    assert "没有针对此任务的专用 skill" in text_gate
+
+
 def test_task_progress_events_do_not_expose_plan_intent():
     source = _read("backend/core/task_feedback.py")
     store = _read("frontend/src/stores/chatStore.ts")
