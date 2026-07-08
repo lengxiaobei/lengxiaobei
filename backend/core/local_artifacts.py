@@ -56,10 +56,7 @@ async def run_local_html_artifact(
     })
 
     verify_payload = unwrap_tool_payload(verify_obs.get("result"))
-    verified = (
-        isinstance(verify_payload, dict)
-        and int(verify_payload.get("returncode") or 0) == 0
-    )
+    verified = _tool_payload_succeeded(verify_payload)
     render_attempted = False
     render_ok = False
     render_path = html_preview_path(path)
@@ -71,11 +68,7 @@ async def run_local_html_artifact(
             "timeout_ms": 12000,
         })
         render_payload = unwrap_tool_payload(render_obs.get("result"))
-        render_ok = (
-            isinstance(render_payload, dict)
-            and bool(render_payload.get("ok", True))
-            and not render_payload.get("error")
-        )
+        render_ok = _tool_payload_succeeded(render_payload)
 
     open_attempted = False
     open_ok = False
@@ -95,10 +88,7 @@ async def run_local_html_artifact(
             "timeout": 10,
         })
         launcher_payload = unwrap_tool_payload(launcher_obs.get("result"))
-        launcher_ok = (
-            isinstance(launcher_payload, dict)
-            and int(launcher_payload.get("returncode") or 0) == 0
-        )
+        launcher_ok = _tool_payload_succeeded(launcher_payload)
 
     if verified and plan_args.get("open_after_create"):
         open_attempted = True
@@ -107,7 +97,7 @@ async def run_local_html_artifact(
             "timeout": 10,
         })
         open_payload = unwrap_tool_payload(open_obs.get("result"))
-        open_ok = isinstance(open_payload, dict) and int(open_payload.get("returncode") or 0) == 0
+        open_ok = _tool_payload_succeeded(open_payload)
 
     if verified:
         artifact_name = Path(path).parent.name or title
@@ -175,10 +165,7 @@ async def run_local_markdown_artifact(
         "timeout": 10,
     })
     verify_payload = unwrap_tool_payload(verify_obs.get("result"))
-    verified = (
-        isinstance(verify_payload, dict)
-        and int(verify_payload.get("returncode") or 0) == 0
-    )
+    verified = _tool_payload_succeeded(verify_payload)
 
     open_attempted = False
     open_ok = False
@@ -189,7 +176,7 @@ async def run_local_markdown_artifact(
             "timeout": 10,
         })
         open_payload = unwrap_tool_payload(open_obs.get("result"))
-        open_ok = isinstance(open_payload, dict) and int(open_payload.get("returncode") or 0) == 0
+        open_ok = _tool_payload_succeeded(open_payload)
 
     if not verified:
         return "文档已经写入，但文件检查没有通过。失败详情可以展开查看。", tool_calls, observations
@@ -223,6 +210,22 @@ def infer_html_artifact_kind(text: str) -> str:
     if "便签" in compact or "记事" in compact or "notepad" in lowered or "notes" in lowered:
         return "notes"
     return "generic"
+
+
+def _tool_payload_succeeded(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("ok") is False:
+        return False
+    if payload.get("error"):
+        return False
+    returncode = payload.get("returncode")
+    if isinstance(returncode, int) and returncode != 0:
+        return False
+    status = str(payload.get("status") or "").lower()
+    if status in {"error", "failed", "failure", "not_found", "unavailable"}:
+        return False
+    return True
 
 
 def should_open_html_artifact(text: str) -> bool:

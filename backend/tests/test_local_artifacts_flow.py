@@ -24,11 +24,12 @@ class _Dispatcher:
 
 
 class _ArtifactDispatcher:
-    def __init__(self, screenshot_ok=True, verify_ok=True):
+    def __init__(self, screenshot_ok=True, verify_ok=True, verify_shape="returncode"):
         self.calls = []
         self.files = {}
         self.screenshot_ok = screenshot_ok
         self.verify_ok = verify_ok
+        self.verify_shape = verify_shape
 
     async def dispatch(self, name, args):
         self.calls.append((name, args))
@@ -55,6 +56,15 @@ class _ArtifactDispatcher:
         if name == "shell_readonly":
             assert "read_text" in args["command"] or args["command"].startswith("test ")
             if not self.verify_ok:
+                if self.verify_shape == "ok_false":
+                    return {
+                        "ok": False,
+                        "tool": name,
+                        "result": {
+                            "ok": False,
+                            "error": "file check failed",
+                        },
+                    }
                 return {
                     "ok": True,
                     "tool": name,
@@ -794,6 +804,52 @@ def test_local_html_artifact_blocks_when_file_verification_fails():
     assert any(action["id"] == "verify" for action in result["task_run"]["next_actions"])
     assert "读回验证没有通过" in result["text"]
     assert "missing or invalid" not in result["text"]
+
+
+def test_local_html_artifact_blocks_when_file_verification_returns_ok_false_without_returncode():
+    dispatcher = _ArtifactDispatcher(verify_ok=False, verify_shape="ok_false")
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-local-html-artifact-verify-ok-false"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("帮我做一个番茄钟网页工具，保存到桌面", include_debug=True))
+
+    assert [name for name, _args in dispatcher.calls] == [
+        "filesystem_write",
+        "shell_readonly",
+    ]
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["status"] == "blocked"
+    assert result["task_run"]["verification"]["status"] == "failed"
+    assert "读回验证没有通过" in result["text"]
+    assert "做好了" not in result["text"]
+
+
+def test_local_markdown_artifact_blocks_when_file_verification_returns_ok_false_without_returncode():
+    dispatcher = _ArtifactDispatcher(verify_ok=False, verify_shape="ok_false")
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-local-markdown-artifact-verify-ok-false"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message("帮我写一份项目计划文档，保存到桌面", include_debug=True))
+
+    assert [name for name, _args in dispatcher.calls] == [
+        "filesystem_write",
+        "shell_readonly",
+    ]
+    assert result["task_assessment"]["status"] == "blocked"
+    assert result["task_run"]["status"] == "blocked"
+    assert result["task_run"]["verification"]["status"] == "failed"
+    assert "文件检查没有通过" in result["text"]
+    assert "写好了" not in result["text"]
 
 
 def test_recent_artifact_delete_failure_lists_problem_without_processing_record():
