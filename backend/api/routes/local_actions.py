@@ -76,9 +76,7 @@ async def open_local_path(payload: OpenLocalPathRequest, rt=Depends(runtime)) ->
     return {
         "ok": ok,
         "path": path,
-        "command": command,
-        "result": result,
-        "error": "" if ok else _open_error(result),
+        "error": "" if ok else _open_error(),
     }
 
 
@@ -87,7 +85,5 @@ async def preview_local_image(path: str) -> FileResponse:
     return _preview_file_response(path)
 
 
-def _open_error(result: object) -> str:
-    if isinstance(result, dict):
-        return str(result.get("stderr") or result.get("error") or result.get("stdout") or "").strip()
-    return "open command failed"
+def _open_error() -> str:
+    return "系统没能打开这个文件"

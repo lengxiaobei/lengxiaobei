@@ -9,8 +9,9 @@ from backend.api.routes import local_actions
 
 
 class _Tools:
-    def __init__(self):
+    def __init__(self, *, returncode: int = 0):
         self.calls: list[dict] = []
+        self.returncode = returncode
 
     def get(self, name: str):
         if name != "shell_exec":
@@ -18,19 +19,23 @@ class _Tools:
 
         def shell_exec(**kwargs):
             self.calls.append(kwargs)
-            return {"returncode": 0, "stdout": "", "stderr": ""}
+            return {
+                "returncode": self.returncode,
+                "stdout": "raw stdout",
+                "stderr": "raw stderr",
+            }
 
         return shell_exec
 
 
 class _Runtime:
-    def __init__(self):
-        self.tools = _Tools()
+    def __init__(self, *, returncode: int = 0):
+        self.tools = _Tools(returncode=returncode)
 
 
-def _client() -> tuple[TestClient, _Runtime]:
+def _client(*, returncode: int = 0) -> tuple[TestClient, _Runtime]:
     app = FastAPI()
-    rt = _Runtime()
+    rt = _Runtime(returncode=returncode)
     app.state.runtime = rt
     app.include_router(local_actions.router, prefix="/api/local-actions")
     return TestClient(app), rt
@@ -45,6 +50,10 @@ def test_open_local_path_runs_quoted_open_command():
     body = response.json()
     assert body["ok"] is True
     assert body["path"] == "/tmp/hello world.html"
+    assert "command" not in body
+    assert "result" not in body
+    assert "stdout" not in response.text
+    assert "stderr" not in response.text
     assert rt.tools.calls == [
         {"command": "open '/tmp/hello world.html'", "timeout": 10}
     ]
@@ -61,6 +70,24 @@ def test_open_local_path_accepts_file_url():
     assert response.status_code == 200
     assert response.json()["path"] == "/tmp/贪吃蛇/index.html"
     assert rt.tools.calls[0]["command"] == "open '/tmp/贪吃蛇/index.html'"
+
+
+def test_open_local_path_hides_shell_failure_details():
+    client, _rt = _client(returncode=1)
+
+    response = client.post("/api/local-actions/open", json={"path": "/tmp/missing.html"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "ok": False,
+        "path": "/tmp/missing.html",
+        "error": "系统没能打开这个文件",
+    }
+    assert "raw stdout" not in response.text
+    assert "raw stderr" not in response.text
+    assert "command" not in body
+    assert "result" not in body
 
 
 def test_open_local_path_rejects_remote_url():

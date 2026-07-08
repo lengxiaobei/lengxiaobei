@@ -484,6 +484,16 @@ def test_public_failure_feedback_endpoint_does_not_return_internal_event():
     assert '"no_tool_call"' not in feedback_source
 
 
+def test_local_action_open_response_hides_shell_execution_details():
+    source = _read("backend/api/routes/local_actions.py")
+    handler = source.split("async def open_local_path", 1)[1].split("@router.get(\"/preview\")", 1)[0]
+
+    assert '"command": command' not in handler
+    assert '"result": result' not in handler
+    assert "stdout" not in handler
+    assert "stderr" not in handler
+
+
 def test_failure_event_stalled_class_does_not_point_at_autonomy_runner():
     source = _read("backend/core/failure_event.py")
 

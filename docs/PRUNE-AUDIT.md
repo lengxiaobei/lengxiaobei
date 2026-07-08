@@ -213,6 +213,9 @@ in the product tree.
   `data/skills/.audit.log`. Current production code must not read or recreate
   those paths; scheduler, burn, clarification/todo scratch files, and
   agent-owned skill audit mutation are not product capabilities.
+- Projected `/api/local-actions/open` down to `{ ok, path, error }`. The route
+  still performs the trusted local open action, but the product HTTP response no
+  longer returns the shell command, raw tool result, stdout, or stderr.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.
