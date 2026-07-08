@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, ShieldCheck, X } from "lucide-react";
 import type { ChatMessage } from "../../stores/chatStore";
+import { humanTaskEvidenceText } from "./taskResultUtils";
 
 export function AssistantMetaBadges({
   message,
@@ -27,8 +28,14 @@ function TaskRunStatusBadge({
 }) {
   const tone = taskRun.presentation?.tone || taskRunStatusTone(taskRun.status || "unknown");
   const label = taskRun.presentation?.status_label || taskRunStatusLabel(taskRun.status || "unknown");
-  const evidence = taskRun.presentation?.evidence_summary?.slice(0, 2).join("；") || "";
-  const detail = taskRun.presentation?.detail || taskRun.failure?.summary || taskRun.verification?.summary || "";
+  const evidenceTone = taskRun.verification?.summary ? "check" : "failure";
+  const evidence = (taskRun.presentation?.evidence_summary || [])
+    .slice(0, 2)
+    .map((item) => humanBadgeDetail(item, evidenceTone))
+    .filter(Boolean)
+    .join("；");
+  const rawDetail = taskRun.presentation?.detail || taskRun.failure?.summary || taskRun.verification?.summary || "";
+  const detail = humanBadgeDetail(rawDetail, evidenceTone);
   return (
     <span
       className={`task-badge task-badge-${taskRunToneClass(tone)}`}
@@ -38,6 +45,29 @@ function TaskRunStatusBadge({
       {label}
     </span>
   );
+}
+
+function humanBadgeDetail(value: string, tone: "check" | "failure"): string {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const lower = text.toLowerCase();
+  if (
+    lower.includes("tool_call")
+    || lower.includes("tool calls")
+    || lower.includes("shell_")
+    || lower.includes("filesystem_")
+    || lower.includes("browser_")
+    || lower.includes("web_fetch")
+    || lower.includes("web_search")
+    || lower.includes("code_engineer")
+    || /^\/Users\//.test(text)
+    || text.includes("{")
+    || text.includes("\\n")
+    || text.length > 120
+  ) {
+    return humanTaskEvidenceText(text, tone);
+  }
+  return text;
 }
 
 function taskRunToneClass(tone: string): string {
