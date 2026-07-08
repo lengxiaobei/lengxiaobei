@@ -8,11 +8,17 @@ frontend contract should consume ``to_public_dict()``.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from backend.core.execution_kinds import execution_kind_for_plan_intent
+from backend.core.task_run_public import (
+    debug_task_run_dict,
+    public_task_run_dict,
+    serialize_value,
+    user_evidence_text,
+)
 
 
 TaskRunStatus = Literal[
@@ -102,28 +108,11 @@ class TaskRun:
 
     def to_public_dict(self) -> dict[str, Any]:
         """Return the contract ordinary frontend code should render."""
-        return {
-            "id": self.id,
-            "session_id": self.session_id,
-            "objective": self.objective,
-            "kind": self.kind,
-            "status": self.status,
-            "plan": list(self.plan),
-            "actions": _public_actions(self.actions),
-            "evidence": _public_evidence(self.evidence),
-            "artifacts": [_serialize(item) for item in self.artifacts],
-            "verification": _public_verification(self.verification),
-            "failure": _public_failure(self.failure),
-            "next_actions": _public_next_actions(self.next_actions),
-            "user_result": self.user_result,
-            "presentation": _serialize(task_presentation(self)),
-        }
+        return public_task_run_dict(self, task_presentation(self))
 
     def to_debug_dict(self) -> dict[str, Any]:
         """Return the public contract plus internal debug-only fields."""
-        data = self.to_public_dict()
-        data["internal"] = _serialize(self.internal)
-        return data
+        return debug_task_run_dict(self, task_presentation(self))
 
 
 def task_run_from_assessment(
@@ -176,7 +165,7 @@ def task_run_from_assessment(
     )
     merged_internal = {
         "plan_intent": plan_intent,
-        "plan_args": _serialize(args),
+        "plan_args": serialize_value(args),
         **(internal or {}),
     }
 
@@ -232,91 +221,6 @@ def task_presentation(run: TaskRun) -> TaskPresentation:
     )
 
 
-def _serialize(value: Any) -> Any:
-    if value is None:
-        return None
-    if is_dataclass(value):
-        return {key: _serialize(item) for key, item in asdict(value).items()}
-    if isinstance(value, dict):
-        return {str(key): _serialize(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_serialize(item) for item in value]
-    return value
-
-
-def _public_actions(actions: list[dict[str, Any]]) -> list[dict[str, str]]:
-    return [
-        projected
-        for item in actions
-        if (projected := _public_action(item)).get("label")
-    ]
-
-
-def _public_action(action: Any) -> dict[str, str]:
-    """Project action rows to the product contract.
-
-    Actions may be assembled near tool execution, where callers can accidentally
-    attach raw payloads.  The public UI only needs what happened and whether it
-    completed.
-    """
-    if not isinstance(action, dict):
-        return {"label": str(action or "").strip(), "status": ""}
-    return {
-        "label": str(action.get("label") or "").strip(),
-        "status": str(action.get("status") or "").strip(),
-    }
-
-
-def _public_next_action(action: Any) -> dict[str, str]:
-    if not isinstance(action, dict):
-        return {"id": "", "label": str(action or "").strip(), "path": ""}
-    allowed = ("id", "label", "path", "prompt")
-    return {
-        key: str(action.get(key) or "").strip()
-        for key in allowed
-        if str(action.get(key) or "").strip()
-    }
-
-
-def _public_next_actions(actions: list[dict[str, str]]) -> list[dict[str, str]]:
-    return [
-        projected
-        for item in actions
-        if (projected := _public_next_action(item)).get("id") or projected.get("label")
-    ]
-
-
-def _public_evidence(evidence: dict[str, list[str]]) -> dict[str, list[str]]:
-    data = {key: list(values) for key, values in evidence.items() if key != "tools_used"}
-    if "failures" in data:
-        data["failures"] = [_user_evidence_text(item, "failure") for item in data["failures"]]
-    if "verification" in data:
-        data["verification"] = [_user_evidence_text(item, "check") for item in data["verification"]]
-    return data
-
-
-def _public_verification(verification: TaskVerification | None) -> dict[str, Any] | None:
-    if verification is None:
-        return None
-    return {
-        "status": verification.status,
-        "summary": _user_evidence_text(verification.summary, "check"),
-        "checks": [_user_evidence_text(item, "check") for item in verification.checks],
-    }
-
-
-def _public_failure(failure: TaskFailure | None) -> dict[str, Any] | None:
-    if failure is None:
-        return None
-    return {
-        "layer": failure.layer,
-        "category": failure.category,
-        "summary": _user_evidence_text(failure.summary, "failure"),
-        "next_step": failure.next_step,
-        "evidence": [_user_evidence_text(item, "failure") for item in failure.evidence],
-    }
-
-
 def _field(value: Any, key: str, default: Any = None) -> Any:
     if isinstance(value, dict):
         return value.get(key, default)
@@ -327,53 +231,6 @@ def _string_list(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
     return _dedupe(str(item).strip() for item in value if str(item or "").strip())
-
-
-def _user_evidence_text(value: str, tone: str = "failure") -> str:
-    text = str(value or "").strip()
-    lower = text.lower()
-    if not text:
-        return "检查没有返回结果。" if tone == "check" else "没有拿到可用结果。"
-    if (
-        "no edit/write file changes" in lower
-        or "no real source files were changed" in lower
-        or "produced no edit/write file changes" in lower
-    ):
-        return "代码任务没有产生真实源码改动"
-    if "skipped_no_changes" in lower:
-        return "未运行检查：没有源码改动可检查"
-    if (
-        "self-report" in lower
-        or "audit.jsonl" in lower
-        or "code_snapshot.md" in lower
-        or "state.json" in lower
-    ):
-        return "代码任务只尝试写自我报告，没有形成源码改动"
-    if "verification failed" in lower or "check failed" in lower:
-        return "自动检查没有通过，还不能确认任务完成"
-    if "code_engineer" in lower:
-        if tone == "check" and ("completed" in lower or "passed" in lower):
-            return "代码检查已完成"
-        return "代码任务没有跑通"
-    if "shell_exec" in lower or "shell_readonly" in lower:
-        return "本地命令没有执行成功"
-    if "filesystem_" in lower:
-        return "本地文件操作没有成功"
-    if "web_search" in lower or "web_fetch" in lower or "browser_fetch_text" in lower:
-        return "资料检索没有成功"
-    if "browser_" in lower:
-        return "浏览器操作没有成功"
-    if "tool_call" in lower or "tool calls" in lower:
-        return "执行步骤没有跑通"
-    if "timeout" in lower or "timed out" in lower:
-        return "等待时间太长，结果没有返回。"
-    if "permission" in lower or "forbidden" in lower or "unauthorized" in lower:
-        return "权限不足，动作没有执行成功。"
-    if "not found" in lower or "404" in lower:
-        return "目标内容没有找到。"
-    if text.startswith("/Users/") or "\\n" in text or "{" in text or len(text) > 90:
-        return "检查细节已记录。" if tone == "check" else "这一步没有产出可用结果，细节已记录。"
-    return text
 
 
 def _evidence_dict(value: Any) -> dict[str, list[str]]:
@@ -715,8 +572,8 @@ def _task_recovery_next_action_prompt(
 ) -> str:
     target = objective or "当前任务"
     related = _dedupe(artifact.path for artifact in artifacts if artifact.path)[:6]
-    failure_items = _dedupe(failures)[:4]
-    check_items = _dedupe(verification_checks)[:4]
+    failure_items = _dedupe(user_evidence_text(item, "failure") for item in failures)[:4]
+    check_items = _dedupe(user_evidence_text(item, "check") for item in verification_checks)[:4]
     status_label = _status_label(status, None)
     if action_id == "split_small":
         lines = [
@@ -882,11 +739,11 @@ def _presentation_detail(run: TaskRun) -> str:
     if run.status == "answered" or run.kind == "chat":
         return run.user_result[:120] if run.user_result else ""
     if run.failure:
-        return _user_evidence_text(run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。")
+        return user_evidence_text(run.failure.summary or run.failure.next_step or "这轮没有形成可用结果。")
     if run.verification and run.verification.status == "not_required" and run.user_result:
         return run.user_result[:120]
     if run.verification:
-        return _user_evidence_text(run.verification.summary, "check")
+        return user_evidence_text(run.verification.summary, "check")
     if run.user_result:
         return run.user_result[:120]
     return run.objective or "任务已有结果。"

@@ -862,7 +862,8 @@ def test_task_run_exposes_recovery_actions_as_product_next_actions():
     assert actions["verify"]["prompt"].startswith("补一次检查，确认上一次处理真的可用。")
     assert "相关文件/产物：backend/core/commander.py" in actions["verify"]["prompt"]
     assert actions["split_small"]["prompt"].startswith("把上一次处理拆成一个最小可验证动作")
-    assert "失败点：code_engineer: no real source files were changed" in actions["split_small"]["prompt"]
+    assert "失败点：代码任务没有产生真实源码改动" in actions["split_small"]["prompt"]
+    assert "code_engineer" not in actions["split_small"]["prompt"]
     assert data["presentation"]["primary_action"]["id"] == "verify"
 
 

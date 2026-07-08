@@ -59,7 +59,10 @@ of the product path.
   formatting, and a compatibility wrapper only.
 - `backend/core/task_assessment.py` collects tool evidence and assesses whether
   the requested work was completed, blocked, incomplete, or unverified.
-- `backend/core/task_run.py` stores user-facing task-run structure.
+- `backend/core/task_run.py` stores user-facing task-run structure and
+  construction rules.
+- `backend/core/task_run_public.py` owns the frontend-safe public projection and
+  debug-field boundary for `TaskRun`.
 - `backend/core/task_feedback.py` formats progress and compact task replies.
 - `backend/core/response_formatting.py` strips internal markup/scaffolding and
   unverified local-state claims; it does not own ordinary chat style.
@@ -166,8 +169,9 @@ Verification examples:
 
 ### 5. TaskRun Product Contract
 
-`backend/core/task_run.py` is the product boundary.  Normal frontend code should
-render only `TaskRun.to_public_dict()` plus plain message text.
+`backend/core/task_run.py` and `backend/core/task_run_public.py` form the
+product boundary.  Normal frontend code should render only
+`TaskRun.to_public_dict()` plus plain message text.
 Normal adapters should call Commander with `include_debug=False`; internal
 debug fields are opt-in only.
 

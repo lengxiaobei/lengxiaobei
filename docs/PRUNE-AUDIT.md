@@ -259,6 +259,10 @@ in the product tree.
   follow-ups keep their user-visible target paths, next actions, and delivery
   state on the product contract instead of relying on frontend inference or raw
   task assessments.
+- Split the frontend-safe `TaskRun` public projection into
+  `backend/core/task_run_public.py`. `task_run.py` now owns model construction,
+  while the projection module owns the allowlist of public fields, evidence
+  humanization, and explicit debug-field boundary.
 - Split task-result assessment tests into
   `backend/tests/test_task_assessment.py` and planner routing tests into
   `backend/tests/test_task_planner.py`. `backend/tests/test_task_contract.py`
