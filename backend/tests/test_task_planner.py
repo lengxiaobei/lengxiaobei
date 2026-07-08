@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
 from backend.core.task_interpreter import infer_task_contract
@@ -21,6 +23,13 @@ def _make_commander() -> Commander:
     )
 
 
+def test_code_task_planning_does_not_regrow_phrase_specific_reply_router():
+    source = Path("backend/core/code_task_planning.py").read_text(encoding="utf-8")
+
+    assert "work_partner_reply_calibration" not in source
+    assert "_is_reply_surface_repair_request" in source
+
+
 def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
     cmd = _make_commander()
 
@@ -33,7 +42,7 @@ def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
     assert plan.args["max_iterations"] == 1
 
 
-def test_planner_routes_work_partner_reply_calibration_to_reply_sources():
+def test_planner_routes_reply_surface_repair_to_source_files():
     cmd = _make_commander()
     text = "把冷小北朝着工作搭子的方向更改，回复不要那么弱智"
 
@@ -52,6 +61,7 @@ def test_planner_routes_work_partner_reply_calibration_to_reply_sources():
     ]
     assert plan.args["max_iterations"] == 1
     assert "不要新增 response_formatting sanitizer" in plan.args["task"]
+    assert "用户明确要求改冷小北的回复/聊天表现" in plan.args["task"]
     assert "用户原话：把冷小北朝着工作搭子的方向更改" in plan.args["task"]
 
 
@@ -190,6 +200,22 @@ def test_actual_usage_feedback_routes_to_project_check():
     assert plan.intent == "project_check"
     assert plan.args["mode"] == "full"
     assert plan.args["purpose"] == "usage_validation"
+
+
+def test_product_review_quick_action_routes_to_project_check():
+    cmd = _make_commander()
+    text = "把当前项目当成产品看, 找出最影响用户体感的 3 个问题, 按优先级给改造方案"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert "先给方案、边界或判断，不进入代码执行" not in contract.acceptance_checks
+    assert plan.intent == "project_check"
+    assert plan.args["mode"] == "full"
+    assert plan.args["purpose"] == "product_review"
 
 
 def test_thread_coordination_notice_stays_plain_conversation():

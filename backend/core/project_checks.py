@@ -123,6 +123,19 @@ def format_project_check_reply(
             lines.append(f"\n结论：这次已经实际跑过验证，{passed} 项检查都通过。")
         return "\n".join(lines)
 
+    if purpose == "product_review":
+        if failed:
+            lines.append(
+                "\n结论：这次产品体检先抓到可复现阻塞；按上面的失败项修，"
+                "不要先编体验问题清单。"
+            )
+        else:
+            lines.append(
+                f"\n结论：这次产品体检先跑了真实门禁，{passed} 项检查都通过；"
+                "自动检查没有抓到可复现阻塞，不能硬编 3 个问题。"
+            )
+        return "\n".join(lines)
+
     if failed:
         lines.append("\n有检查没过；先按上面的失败摘要处理。")
     elif len(observations) == 1:

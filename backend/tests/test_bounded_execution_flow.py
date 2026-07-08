@@ -445,6 +445,32 @@ def test_usage_validation_feedback_runs_checks_without_handoff_copy():
     assert "代码任务" not in str(result["task_run"]["presentation"])
 
 
+def test_product_review_quick_action_runs_checks_without_inventing_three_issues():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-product-review-check"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "把当前项目当成产品看, 找出最影响用户体感的 3 个问题, 按优先级给改造方案",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"]["purpose"] == "product_review"
+    assert [call["name"] for call in result["tool_calls"]] == ["shell_exec", "shell_exec"]
+    assert "产品体检" in result["text"]
+    assert "自动检查没有抓到可复现阻塞" in result["text"]
+    assert "不能硬编 3 个问题" in result["text"]
+    assert "问题 1" not in result["text"]
+    assert "第一优先级" not in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
+
+
 def test_test_usefulness_question_uses_bounded_project_check():
     dispatcher = _ProjectCheckDispatcher()
     cmd = Commander(

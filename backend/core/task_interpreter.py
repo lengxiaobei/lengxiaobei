@@ -509,7 +509,7 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is giving thread coordination context, not requesting execution",
         )
 
-    if _looks_like_planning_or_advice_only(raw):
+    if _looks_like_planning_or_advice_only(raw) and not signals.wants_project_check:
         return _contract(
             signals,
             kind="chat",

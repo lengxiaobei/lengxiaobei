@@ -458,12 +458,12 @@ def test_static_intent_cleanup_uses_narrow_code_engineer_scope():
     ]
 
 
-def test_work_partner_reply_calibration_uses_reply_source_scope():
+def test_reply_surface_repair_uses_reply_source_scope():
     dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/chat_turn.py"])
     cmd = Commander(
         dispatcher=dispatcher,
         memory=MemoryStub(),
-        logger=logging.getLogger("test-work-partner-reply-calibration"),
+        logger=logging.getLogger("test-reply-surface-repair"),
         tools={},
         config=AgentConfig(max_tool_rounds=5),
     )
@@ -484,6 +484,7 @@ def test_work_partner_reply_calibration_uses_reply_source_scope():
     ]
     assert dispatcher.calls[0][1]["max_iterations"] == 1
     assert "不要新增 response_formatting sanitizer" in dispatcher.calls[0][1]["task"]
+    assert "用户明确要求改冷小北的回复/聊天表现" in dispatcher.calls[0][1]["task"]
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/chat_turn.py"]
 

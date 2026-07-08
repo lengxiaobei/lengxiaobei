@@ -55,7 +55,14 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "跑起来看", "实际跑起来", "实际跑过", "跑过用过",
         "真实路径走一遍", "真实用一遍", "先用一遍",
     )
+    product_review_markers = (
+        "产品体检", "当前项目当成产品", "当成产品看", "产品看",
+        "用户体感", "影响用户体感", "产品路径", "产品验收",
+        "product review", "product audit", "product acceptance",
+    )
     if not any(marker in compact or marker in lowered for marker in check_markers):
+        if any(marker in compact or marker in lowered for marker in product_review_markers):
+            return {"mode": "full", "purpose": "product_review"}
         if any(marker in compact or marker in lowered for marker in actual_usage_validation_markers):
             return {"mode": "full", "purpose": "usage_validation"}
         if _looks_like_test_usefulness_check(compact, lowered):
