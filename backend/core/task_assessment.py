@@ -87,7 +87,7 @@ def assess_task_result(
         return TaskAssessment(
             status="blocked",
             productive=bool(evidence.tools_used),
-            reason="verification failed or no usable verification was observed",
+            reason="检查没通过，不能确认任务已经完成",
             evidence=evidence,
         )
 
@@ -227,8 +227,22 @@ def _result_ok(result: Any) -> bool:
 
 def _failure_text(tool: str, result: Any) -> str:
     if isinstance(result, dict):
-        return f"{tool}: {result.get('error') or result.get('status') or 'failed'}"
+        detail = str(result.get("error") or result.get("status") or "failed")
+        if tool == "code_engineer":
+            return _code_engineer_failure_text(detail)
+        return f"{tool}: {detail}"
     return f"{tool}: failed"
+
+
+def _code_engineer_failure_text(detail: str) -> str:
+    lowered = detail.lower()
+    if "no edit/write file changes" in lowered or "no real source" in lowered or "produced no edit" in lowered:
+        return "代码任务没有产生真实源码改动"
+    if "self-report artifacts" in lowered:
+        return "代码任务只尝试写自我报告，没有形成源码改动"
+    if "test" in lowered or "pytest" in lowered or "check" in lowered or "failed" in lowered:
+        return "代码任务改动后检查没通过"
+    return f"代码任务没有跑通：{detail}"
 
 
 def _extract_path(args: dict[str, Any], result: Any) -> str:

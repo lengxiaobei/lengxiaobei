@@ -159,7 +159,8 @@ def test_code_engineer_failed_verification_blocks_even_with_file_change():
     assert assessment.productive is True
     assert assessment.evidence.files_changed == ["backend/core/commander.py"]
     assert assessment.evidence.verification == []
-    assert "verification failed" in assessment.reason
+    assert assessment.evidence.failures == ["代码任务改动后检查没通过"]
+    assert "检查没通过" in assessment.reason
 
 
 def test_code_engineer_target_files_are_not_changed_evidence():
@@ -183,6 +184,7 @@ def test_code_engineer_target_files_are_not_changed_evidence():
     assert assessment.status == "blocked"
     assert assessment.evidence.files_changed == []
     assert assessment.evidence.artifacts == []
+    assert assessment.evidence.failures == ["代码任务没有产生真实源码改动"]
 
 
 def test_code_engineer_failed_self_report_write_is_not_artifact_evidence():
@@ -217,6 +219,7 @@ def test_code_engineer_failed_self_report_write_is_not_artifact_evidence():
     assert assessment.status == "blocked"
     assert assessment.evidence.files_changed == []
     assert assessment.evidence.artifacts == []
+    assert assessment.evidence.failures == ["代码任务没有产生真实源码改动"]
 
 
 def test_assessment_treats_repeated_tool_loop_reply_as_blocked():

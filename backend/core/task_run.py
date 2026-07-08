@@ -426,7 +426,7 @@ def _task_verification(
     if run_status in {"blocked", "failed"}:
         return TaskVerification(
             status="failed",
-            summary=assessment_reason or "这轮没有通过完成度检查。",
+            summary=_user_verification_summary(assessment_reason),
             checks=[],
         )
     return TaskVerification(
@@ -458,10 +458,22 @@ def _task_failure(
     return TaskFailure(
         layer=layer,
         category=status_raw or run_status,
-        summary=assessment_reason or "这轮没有形成可确认的结果。",
+        summary=_user_verification_summary(assessment_reason),
         next_step="把目标拆成更小一步，重新执行并留下验证记录。",
         evidence=[],
     )
+
+
+def _user_verification_summary(reason: str) -> str:
+    text = str(reason or "").strip()
+    lowered = text.lower()
+    if "verification failed" in lowered or "no usable verification" in lowered or "检查没通过" in text:
+        return "检查没通过，不能确认这件事已经办完。"
+    if "no created/changed file" in lowered:
+        return "没有看到真实文件产物。"
+    if "no tool" in lowered:
+        return "这轮没有真正执行本地操作。"
+    return text or "这轮没有形成可确认的结果。"
 
 
 def _task_next_actions(

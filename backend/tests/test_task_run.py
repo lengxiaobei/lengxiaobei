@@ -158,6 +158,46 @@ def test_task_presentation_for_blocked_task_prefers_failure_next_step():
     assert presentation.progress_label == "需要下一步"
 
 
+def test_task_run_for_failed_code_verification_hides_internal_tool_names():
+    assessment = {
+        "status": "blocked",
+        "productive": True,
+        "reason": "检查没通过，不能确认任务已经完成",
+        "evidence": {
+            "tools_used": ["code_engineer"],
+            "files_read": [],
+            "files_changed": ["backend/core/commander.py"],
+            "commands_run": [],
+            "web_queries": [],
+            "browser_actions": [],
+            "artifacts": ["backend/core/commander.py"],
+            "verification": [],
+            "failures": ["代码任务改动后检查没通过"],
+        },
+    }
+
+    data = task_run_from_assessment(
+        run_id="turn-code-fail",
+        session_id="session-1",
+        objective="修复 commander 工具调用问题",
+        kind="code_work",
+        plan_steps=["修改源码", "运行检查"],
+        assessment=assessment,
+        user_result="没改成：检查没过。",
+        plan_intent="code_engineer_task",
+    ).to_public_dict()
+
+    assert data["status"] == "blocked"
+    assert data["verification"]["status"] == "failed"
+    assert data["failure"]["summary"] == "代码任务改动后检查没通过"
+    assert data["presentation"]["headline"] == "代码任务没跑通"
+    assert data["presentation"]["detail"] == "代码任务改动后检查没通过"
+    assert data["presentation"]["primary_action"]["id"] == "verify"
+    public_text = str(data["presentation"])
+    assert "code_engineer" not in public_text
+    assert "verification failed" not in public_text
+
+
 def test_answered_chat_run_stays_plain_for_frontend():
     assessment = {
         "status": "answered",
