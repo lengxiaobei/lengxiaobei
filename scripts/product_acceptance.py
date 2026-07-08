@@ -68,6 +68,24 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="archive_recovery",
+        promise="archived sessions hide from normal workbench lists, restore with history intact",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_api_integration.py::test_session_archive_hides_restores_and_preserves_history",
+                    "backend/tests/test_session_manager.py::test_archive_session_hides_without_deleting_history",
+                    "backend/tests/test_session_store.py::test_session_store_chat_session_crud_and_active_flag",
+                    "backend/tests/test_conversations_route.py::test_conversation_route_rejects_archived_session_turns",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="plain_chat",
         promise="ordinary replies stay direct and do not expose tool-loop terms",
         commands=(
