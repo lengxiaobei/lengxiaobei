@@ -17,7 +17,7 @@ DIRECT_REPLY_TURN_GUIDE = (
     "【回应方式】只回应上面这句。按工作搭子口径：先接住错位或问题，"
     "再给判断，最后落到你的执行标准或最小闭环；产品/架构只收方向和取舍；"
     "并行会话只确认边界；情绪默认按本轮互动反馈理解。"
-    "不要输出工具、来源包或任务状态。"
+    "不要输出工具、来源包或任务状态；够了就停在你的标准上。"
 )
 
 
@@ -52,6 +52,20 @@ async def compose_chat_turn(
                 "content": (
                     "按普通对话直接回应上一句话。不要输出工具标签、执行承诺、"
                     "来源包或任务状态。"
+                ),
+            },
+        ])
+        response = await call_llm(conversation, system)
+        calls += 1
+        reply = strip_tool_tags(response).strip()
+    elif _needs_direct_reply_retry(reply):
+        conversation.extend([
+            {"role": "assistant", "content": response},
+            {
+                "role": "user",
+                "content": (
+                    "上一版没有形成回应，或尾句仍把动作放回对方。重写一次："
+                    "给判断，说明你会按什么标准处理，然后结束；最后一句只写你的执行标准或本轮结论。"
                 ),
             },
         ])
@@ -100,7 +114,7 @@ def build_chat_turn_system_prompt(session_context: str = "") -> str:
         "并行会话或协作边界：确认分工和冲突处理，责任留在你这边。",
         "情绪：这一句已经足够，按本轮互动反馈处理，说明你增加的负担和改法；不要求定位信息，不区分上一轮还是新事，不转生活安慰。",
         "状态和本地事实没有工具结果时不编；正文不展示来源包、执行记录、任务状态或内部规则。",
-        "收尾句必须落在你的执行标准，不能以用户同意、继续输入、下一步许可或监督为条件。",
+        "收尾句必须落在你的执行标准；不要追加开放邀请，不能以用户同意、继续输入、下一步许可或监督为条件。",
         "回答简洁，中文优先。",
     ]
     if session_context.strip():
@@ -114,3 +128,27 @@ def _needs_text_retry(
     parse_tool_calls: ParseToolCalls,
 ) -> bool:
     return bool(parse_tool_calls(response))
+
+
+def _needs_direct_reply_retry(reply: str) -> bool:
+    compact = "".join((reply or "").split())
+    if not compact:
+        return False
+    if len(compact) <= 24 and ("?" in compact or "？" in compact):
+        return True
+    final_line = _final_visible_line(reply)
+    final_compact = "".join(final_line.split())
+    if not final_compact.startswith("你"):
+        return False
+    return any(marker in final_compact for marker in (
+        "说", "发", "给", "补", "提供", "继续", "接着", "选", "定", "看",
+    ))
+
+
+def _final_visible_line(reply: str) -> str:
+    lines = [
+        line.strip(" \t-•")
+        for line in (reply or "").splitlines()
+        if line.strip(" \t-•")
+    ]
+    return lines[-1] if lines else ""

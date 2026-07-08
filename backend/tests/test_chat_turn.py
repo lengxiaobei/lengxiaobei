@@ -38,6 +38,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "最小闭环" in calls[0][0][0]["content"]
     assert "并行会话只确认边界" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
+    assert "够了就停在你的标准上" in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
 
@@ -56,6 +57,51 @@ def test_compose_chat_turn_blank_reply_uses_empty_reply_boundary():
 
     assert result.reply == EMPTY_ASSISTANT_REPLY
     assert result.calls == 1
+
+
+def test_compose_chat_turn_retries_short_probe_once():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        if len(calls) == 1:
+            return "怎么了？说来听听。"
+        return "这句我该接住，不该把问题推回去；下一轮我先给判断，再给执行标准。"
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="我很无语，你知道吗",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert result.calls == 2
+    assert result.reply == "这句我该接住，不该把问题推回去；下一轮我先给判断，再给执行标准。"
+    assert "没有形成回应" in calls[1][-1]["content"]
+    assert "最后一句只写你的执行标准或本轮结论" in calls[1][-1]["content"]
+
+
+def test_compose_chat_turn_retries_second_person_action_tail_once():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        if len(calls) == 1:
+            return "这次是我把责任推回去了。\n\n你现在不用接着说，想说新的就直接说。"
+        return "这次是我把责任推回去了；下一轮我先给判断，再把执行标准收清楚。"
+
+    result = asyncio.run(compose_chat_turn(
+        user_text="我很无语，你知道吗",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert result.calls == 2
+    assert result.reply == "这次是我把责任推回去了；下一轮我先给判断，再把执行标准收清楚。"
+    assert "尾句仍把动作放回对方" in calls[1][-1]["content"]
 
 
 def test_compose_chat_turn_adds_emotion_feedback_boundary():
@@ -124,6 +170,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
     assert "收尾句必须落在你的执行标准" in prompt
+    assert "不要追加开放邀请" in prompt
     assert "不能以用户同意、继续输入、下一步许可或监督为条件" in prompt
 
 
