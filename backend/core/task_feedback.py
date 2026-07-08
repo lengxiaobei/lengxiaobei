@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from backend.core.execution_kinds import USER_PROGRESS_LABELS_BY_PLAN_INTENT
@@ -256,6 +257,7 @@ def _is_user_facing_general_task_reply(reply: str) -> bool:
     lowered = text.lower()
     internal_markers = (
         "## 执行日志",
+        "命令输出：",
         "进入诊断阶段",
         "当前阶段",
         "本轮任务契约",
@@ -265,8 +267,17 @@ def _is_user_facing_general_task_reply(reply: str) -> bool:
         "tool-backed work",
         "task_contract",
         "<tool",
+        "把输出贴回来",
+        "要我跑吗",
+        "要我执行吗",
+        "要我验证吗",
     )
-    return not any(marker.lower() in lowered for marker in internal_markers)
+    if any(marker.lower() in lowered for marker in internal_markers):
+        return False
+    compact = "".join(text.split())
+    if re.search(r"要我.{0,10}(跑|查|读|改|找|拆|列|整理|继续|动|执行|验证).{0,4}(吗|？|\?)", compact):
+        return False
+    return True
 
 
 def _memory_search_miss_reply_if_needed(

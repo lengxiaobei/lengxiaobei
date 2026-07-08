@@ -63,6 +63,34 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
     assert "内部过程说明" not in result["text"]
 
 
+def test_general_task_reply_compacts_raw_command_dump_and_permission_tail():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return '<tool name="shell_readonly">\n{"command": "pwd"}\n</tool>'
+        return (
+            "这轮卡在重复动作上，已经停止继续重复。\n"
+            "我已经拿到一些执行结果，先把能确认的部分直接给你：\n\n"
+            "- 命令输出：zsh:cd:1: no such file or directory: /tmp/missing\n\n"
+            "建议下一步：跑一次端到端冒烟，把输出贴回来。要我跑吗？"
+        )
+
+    cmd = _make_commander(llm_completer=fake_llm)
+
+    result = asyncio.run(cmd.handle_message("继续改造吧", include_debug=True))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert "继续改造吧" in result["text"]
+    assert "实际动作：" in result["text"]
+    assert "运行了 1 项本地命令" in result["text"]
+    assert "命令输出" not in result["text"]
+    assert "zsh:" not in result["text"]
+    assert "贴回来" not in result["text"]
+    assert "要我跑吗" not in result["text"]
+
+
 def test_general_task_reply_keeps_raw_commands_only_when_record_requested():
     calls = {"count": 0}
 

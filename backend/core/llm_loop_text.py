@@ -145,7 +145,7 @@ def _looks_like_permission_handoff(text: str) -> bool:
     if not any(marker in compact for marker in (
         "要不要我", "要我先", "要我现在", "要先做", "需要我继续", "需要我下次",
         "是否需要我", "我可以继续", "我可以接着", "你想往哪边走",
-    )):
+    )) and not re.search(r"要我.{0,10}(跑|查|读|改|找|拆|列|整理|继续|动|执行|验证)", compact):
         return False
     return "?" in compact or "？" in compact or "吗" in compact or "还是" in compact
 

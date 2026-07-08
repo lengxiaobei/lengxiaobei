@@ -217,6 +217,28 @@ def test_text_only_immediate_action_question_after_observations_gets_reprompt():
     assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
 
 
+def test_text_only_bare_action_question_after_observations_gets_reprompt():
+    state = RunState(round_num=2)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response=(
+            "建议下一步：直接跑一次端到端冒烟，把输出贴回来，我看哪段话还像审计腔。\n\n"
+            "要我跑吗？"
+        ),
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "continue"
+    assert state._deferred_tool_offer_warned is True
+    assert "能直接做的下一步又交还给用户" in state.conversation[-1]["content"]
+
+
 def test_repeated_deferred_tool_offer_after_observations_gets_reprompt_again():
     state = RunState(round_num=3)
     state._deferred_tool_offer_warned = True
@@ -298,6 +320,29 @@ def test_deferred_tool_offer_at_round_limit_uses_honest_fallback_when_only_hando
     assert decision.action == "break"
     assert "把动作确认交回给用户" in state.final_reply
     assert "要我现在" not in state.final_reply
+
+
+def test_deferred_bare_action_question_at_round_limit_drops_choice_tail():
+    state = RunState(round_num=3)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response=(
+            "已经看过最近提交和文件结构，主要问题还在任务收尾文案。\n\n"
+            "建议下一步：直接跑一次端到端冒烟，把输出贴回来，我看哪段话还像审计腔。要我跑吗？"
+        ),
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "break"
+    assert state.final_reply == "已经看过最近提交和文件结构，主要问题还在任务收尾文案。"
+    assert "要我跑吗" not in state.final_reply
+    assert "贴回来" not in state.final_reply
 
 
 def test_text_only_with_observations_becomes_final_reply():

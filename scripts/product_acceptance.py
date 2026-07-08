@@ -155,6 +155,9 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_commander_fallback.py::test_local_file_read_none_result_is_blocked_not_completed",
                     "backend/tests/test_commander_fallback.py::test_local_file_read_wrapped_none_result_is_blocked_not_completed",
                     "backend/tests/test_commander_fallback.py::test_local_file_read_top_level_error_is_blocked_not_completed",
+                    "backend/tests/test_general_task_reply.py::test_general_task_reply_compacts_raw_command_dump_and_permission_tail",
+                    "backend/tests/test_llm_loop_text.py::test_text_only_bare_action_question_after_observations_gets_reprompt",
+                    "backend/tests/test_llm_loop_text.py::test_deferred_bare_action_question_at_round_limit_drops_choice_tail",
                     "backend/tests/test_task_run.py::test_public_task_run_contract_preserves_complete_execution_loop",
                     "-q",
                 )
