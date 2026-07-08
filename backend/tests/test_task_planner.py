@@ -173,6 +173,38 @@ def test_user_frustration_stays_plain_conversation():
         assert plan.intent == "chat", text
 
 
+def test_other_session_lookup_routes_to_memory_search():
+    cmd = _make_commander()
+    samples = (
+        "你去找找八项原则，其他会话里面有",
+        "去之前会话里找一下八项原则",
+        "查一下聊天记录里我说过的八项原则",
+    )
+    for text in samples:
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "local_work", text
+        assert contract.requires_tools is True, text
+        assert contract.capabilities == ["memory_search"], text
+        assert "memory_search" in contract.preferred_tools, text
+        assert plan.intent == "general_task", text
+        assert plan.args["capabilities"] == ["memory_search"], text
+
+
+def test_rhetorical_other_session_complaint_stays_chat():
+    cmd = _make_commander()
+    text = "我让你看其他会话里的内容了吗"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert contract.capabilities == ["conversation"]
+    assert plan.intent == "chat"
+
+
 def test_evidence_packaging_complaint_stays_plain_conversation():
     cmd = _make_commander()
     samples = (

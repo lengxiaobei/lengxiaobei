@@ -422,6 +422,10 @@ def _collect_task_signals(text: str) -> TaskSignals:
     wants_delete_artifact = marker_signals["wants_delete_artifact"]
     wants_explicit_local_read = _asks_to_read_local_file(raw)
     wants_project_check = _asks_for_project_check(raw)
+    wants_memory_search = (
+        marker_signals["wants_memory_search"]
+        or _asks_to_search_conversation_history(raw)
+    )
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     has_action = _has_action(raw)
     wants_code = (code_target_hit or wants_project_check) and (
@@ -444,7 +448,7 @@ def _collect_task_signals(text: str) -> TaskSignals:
         wants_research=_wants_tool_backed_research(raw),
         wants_weather=marker_signals["wants_weather"],
         wants_browser=marker_signals["wants_browser"],
-        wants_memory_search=marker_signals["wants_memory_search"],
+        wants_memory_search=wants_memory_search,
         wants_system_status=marker_signals["wants_system_status"],
         wants_failure_reflection=_asks_for_failure_reflection(raw),
         wants_artifact=marker_signals["wants_artifact"],
@@ -779,6 +783,22 @@ def _asks_for_failure_reflection(text: str) -> bool:
         "失败", "错", "问题", "最近一次", "上一次", "last failure", "recent failure",
     ))
     return reflection and failure
+
+
+def _asks_to_search_conversation_history(text: str) -> bool:
+    raw = text or ""
+    if _has_any_marker(raw, ("我让你", "不是让你", "了吗", "吗？", "吗?")):
+        return False
+    history_surface = _has_any_marker(raw, (
+        "其他会话", "之前会话", "历史会话", "上个会话", "另一个会话",
+        "聊天记录", "对话记录", "会话里面", "会话里", "记录里",
+        "past conversation", "chat history", "previous session",
+    ))
+    search_shape = _has_any_marker(raw, (
+        "找", "找找", "查", "搜索", "翻", "翻一下", "看下", "看看",
+        "提到", "说过", "记得", "search", "find", "look up",
+    ))
+    return history_surface and search_shape
 
 
 def _asks_to_read_local_file(text: str) -> bool:

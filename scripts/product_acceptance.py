@@ -60,6 +60,8 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_conversations_route.py::test_conversation_route_uses_explicit_session_id_not_global_active",
                     "backend/tests/test_conversations_route.py::test_conversation_turns_share_session_without_pk_collision",
                     "backend/tests/test_frontend_chat_queue.py",
+                    "backend/tests/test_task_planner.py::test_other_session_lookup_routes_to_memory_search",
+                    "backend/tests/test_task_planner.py::test_rhetorical_other_session_complaint_stays_chat",
                     "-q",
                 )
             ),
