@@ -335,6 +335,7 @@ def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     assert data["next_actions"][0]["label"] == "预览页面"
     assert data["presentation"]["headline"] == "本地页面已生成，待确认"
     assert data["presentation"]["primary_action"]["id"] == "verify"
+    assert data["presentation"]["primary_action"]["prompt"].startswith("补一次检查")
     assert data["presentation"]["next_step"] == "补一次页面预览检查。"
 
 
@@ -657,6 +658,7 @@ def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assert data["artifacts"][0]["preview_path"].endswith("/preview.png")
     assert data["verification"]["status"] == "passed"
     assert data["next_actions"][0]["id"] == "open"
+    assert data["next_actions"][0]["prompt"].startswith("继续处理上一次任务：帮我做一个番茄钟网页工具")
     assert {action["id"] for action in data["next_actions"]} >= {"open", "preview", "install", "remove"}
     assert "raw_tool_payload" not in str(data)
 
@@ -733,6 +735,7 @@ def test_task_run_keeps_local_artifact_followup_targets_public():
     assert opened["presentation"]["headline"] == "本地页面已打开"
     assert opened["artifacts"][0]["path"] == "/tmp/lxb/snake/index.html"
     assert {action["id"] for action in opened["next_actions"]} >= {"open", "install", "remove"}
+    assert next(action for action in opened["next_actions"] if action["id"] == "open")["prompt"].startswith("继续处理上一次任务：打开刚才那个")
 
     assert installed["presentation"]["delivery_tone"] == "installed"
     assert installed["presentation"]["headline"] == "桌面入口已安装"

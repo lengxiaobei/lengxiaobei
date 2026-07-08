@@ -730,6 +730,10 @@ def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
     assert "displayText: buildVerifyDisplayText(message)" in message_list
     assert "displayText: buildSplitSmallDisplayText(message)" in message_list
     assert "displayText: buildWorkbenchFollowupDisplayText(label, path)" in workbench
+    assert "action.prompt || label" in workbench
+    assert "function buildFollowupPrompt" not in workbench
+    assert "继续处理上一次任务" not in workbench
+    assert "直接执行，不要写长解释" not in workbench
     assert 'displayText: "产品体检"' in workbench
     assert 'displayText: "启动检查"' in workbench
     assert 'displayText: "核心路径检查"' in workbench

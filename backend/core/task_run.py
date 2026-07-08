@@ -196,6 +196,7 @@ def task_run_from_assessment(
             failures=failures,
             verification_checks=verification_checks,
             plan_intent=plan_intent,
+            objective=objective,
         ),
         user_result=user_result,
         internal=merged_internal,
@@ -263,7 +264,7 @@ def _public_action(action: Any) -> dict[str, str]:
 def _public_next_action(action: Any) -> dict[str, str]:
     if not isinstance(action, dict):
         return {"id": "", "label": str(action or "").strip(), "path": ""}
-    allowed = ("id", "label", "path")
+    allowed = ("id", "label", "path", "prompt")
     return {
         key: str(action.get(key) or "").strip()
         for key in allowed
@@ -623,6 +624,7 @@ def _task_next_actions(
     failures: list[str],
     verification_checks: list[str],
     plan_intent: str,
+    objective: str,
 ) -> list[dict[str, str]]:
     if status == "answered":
         return []
@@ -633,18 +635,48 @@ def _task_next_actions(
     image = next((item for item in artifacts if item.kind == "image"), None)
     actions: list[dict[str, str]] = []
     if primary:
-        actions.append({"id": "open", "label": "打开", "path": primary.path})
+        actions.append(_task_next_action("open", "打开", objective, primary.path))
     elif launcher:
-        actions.append({"id": "open", "label": "打开", "path": launcher.path})
+        actions.append(_task_next_action("open", "打开", objective, launcher.path))
     if image:
-        actions.append({"id": "preview", "label": "看预览", "path": image.path})
+        actions.append(_task_next_action("preview", "看预览", objective, image.path))
     if primary and primary.kind == "html":
-        actions.append({"id": "install", "label": "装到桌面", "path": primary.path})
+        actions.append(_task_next_action("install", "装到桌面", objective, primary.path))
     if primary or launcher:
-        actions.append({"id": "remove", "label": "删除", "path": (primary or launcher).path})
+        actions.append(_task_next_action("remove", "删除", objective, (primary or launcher).path))
     if status != "completed" or failures:
-        actions.append({"id": "verify", "label": "补检查"})
+        actions.append(_task_next_action("verify", "补检查", objective, ""))
     return _dedupe_actions(actions)
+
+
+def _task_next_action(action_id: str, label: str, objective: str, path: str = "") -> dict[str, str]:
+    action = {"id": action_id, "label": label, "prompt": _task_next_action_prompt(action_id, label, objective, path)}
+    if path:
+        action["path"] = path
+    return action
+
+
+def _task_next_action_prompt(action_id: str, label: str, objective: str, path: str = "") -> str:
+    target = objective or "当前任务"
+    if action_id == "verify":
+        return "\n".join([
+            "补一次检查，确认上一次处理真的可用。",
+            "",
+            f"原目标：{target}",
+            "",
+            "要求：",
+            "- 必须实际运行检查命令或文件存在性检查。",
+            "- 只汇报检查结果，不要写长报告。",
+            "- 如果无法检查，直接说缺少什么。",
+        ])
+    lines = [
+        f"继续处理上一次任务：{target}",
+        f"下一步：{label}",
+    ]
+    if path:
+        lines.append(f"目标路径：{path}")
+    lines.append("直接执行，不要写长解释。")
+    return "\n".join(lines)
 
 
 def _dedupe(items: Any) -> list[str]:
@@ -808,7 +840,7 @@ def _presentation_primary_action(run: TaskRun) -> dict[str, str] | None:
         else ("open", "preview", "install", "remove", "verify")
     )
     if needs_verification and not any(action.get("id") == "verify" for action in actions):
-        return {"id": "verify", "label": "补检查"}
+        return _task_next_action("verify", "补检查", run.objective, "")
     for preferred in preferred_order:
         for action in actions:
             if action.get("id") == preferred:

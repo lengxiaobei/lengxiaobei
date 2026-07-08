@@ -252,7 +252,7 @@ function WorkbenchNextActions({
             key={`${label}-${path}-${index}`}
             type="button"
             onClick={() => void onSend(
-              buildFollowupPrompt(taskRun, label, path),
+              action.prompt || label,
               { displayText: buildWorkbenchFollowupDisplayText(label, path) },
             )}
           >
@@ -337,18 +337,4 @@ function shortWorkbenchPath(path: string): string {
   const parts = normalized.split("/").filter(Boolean);
   if (parts.length <= 3) return normalized;
   return `.../${parts.slice(-2).join("/")}`;
-}
-
-function buildFollowupPrompt(
-  taskRun: NonNullable<ChatMessage["taskRun"]>,
-  label: string,
-  path: string,
-): string {
-  const lines = [
-    `继续处理上一次任务：${taskRun.objective || "当前任务"}`,
-    `下一步：${label}`,
-  ];
-  if (path) lines.push(`目标路径：${path}`);
-  lines.push("直接执行，不要写长解释。");
-  return lines.join("\n");
 }
