@@ -82,6 +82,8 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "背景索取" in prompt
     assert "产品/架构判断" in prompt
     assert "任务邀约收尾" in prompt
+    assert "并行会话" in prompt
+    assert "同步责任" in prompt
     assert "评价本轮互动体验" in prompt
     assert "开放式陪聊收尾" in prompt
     assert "下一次回复的执行方式" in prompt
