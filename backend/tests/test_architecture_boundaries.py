@@ -146,6 +146,29 @@ def test_static_intent_file_does_not_regrow():
     assert not (ROOT / "backend/core/static_intents.py").exists()
 
 
+def test_skill_playbooks_do_not_regrow_runtime_registry_tools():
+    sources = "\n".join([
+        _read("backend/tools/registry.py"),
+        _read("backend/core/runtime_tools.py"),
+    ])
+
+    forbidden = [
+        "skill_list",
+        "skill_view",
+        "skill_reload",
+        "skill_manage",
+        "skill_backups",
+        "_skill_list",
+        "_skill_view",
+        "_skill_reload",
+        "_skill_manage",
+        "_skill_backups",
+    ]
+
+    for marker in forbidden:
+        assert marker not in sources
+
+
 def test_reply_sanitizer_does_not_own_system_control_intents():
     source = _read("backend/core/response_formatting.py")
 

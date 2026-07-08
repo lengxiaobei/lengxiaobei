@@ -58,7 +58,6 @@ def build_runtime(
     tools = ToolRegistry(
         root,
         memory=memory_tree,
-        skill_library=skill_library,
         vector_store=vector_store,
     )
     dispatcher = Dispatcher(tools=tools, logger=logger, sqlite=sqlite)

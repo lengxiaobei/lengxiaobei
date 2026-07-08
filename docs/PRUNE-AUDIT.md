@@ -156,6 +156,11 @@ in the product tree.
 - Removed the root `GET /api/memory` recent-list alias. The Memory page uses
   `/api/memory/tree` for paged list state, while root `POST /api/memory` remains
   the product "save memory" action.
+- Removed hidden SKILL.md management tools from `ToolRegistry`
+  (`skill_list`, `skill_view`, `skill_reload`, `skill_manage`, and
+  `skill_backups`). SKILL.md playbooks remain available through Commander's
+  match-and-inject context path; they are no longer advertised as runtime tools
+  or agent-owned CRUD actions without a product loop.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

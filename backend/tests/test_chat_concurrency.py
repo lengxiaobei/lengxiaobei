@@ -23,7 +23,7 @@ def _build_commander(tmp_path: Path) -> Commander:
     sqlite = SQLiteBackend(tmp_path / "agent.db")
     memory = MemoryTree(sqlite)
     library = SkillLibrary(tmp_path / "skills")
-    tools = ToolRegistry(tmp_path, memory=memory, skill_library=library)
+    tools = ToolRegistry(tmp_path, memory=memory)
     dispatcher = Dispatcher(tools, get_logger("test"), sqlite=sqlite)
 
     async def llm(prompt: str, system: str = "", history=None) -> str:
