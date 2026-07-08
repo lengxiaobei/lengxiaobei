@@ -35,10 +35,11 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "回应方式" not in calls[0][0][0]["content"]
     assert "工作搭子直接接话" in calls[0][1]
     assert "问题或反馈" in calls[0][1]
-    assert "第二人称批评默认指当前协作" in calls[0][1]
-    assert "先承担偏差" in calls[0][1]
-    assert "自己的源头判断和修正方向" in calls[0][1]
-    assert "不转生活安慰" in calls[0][1]
+    assert "说跑偏" in calls[0][1]
+    assert "第二人称批评，默认指当前协作" in calls[0][1]
+    assert "先担偏差" in calls[0][1]
+    assert "源头落到理解、展开或证据" in calls[0][1]
+    assert "不索要新输入、不转安慰" in calls[0][1]
     assert "上下文/原文不足时仍按这一句给当前判断" in calls[0][1]
     assert "不提缺材料，也不索取" in calls[0][1]
     assert "只给单一立场" in calls[0][1]
@@ -119,11 +120,12 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "只回应当前这一句" in prompt
     assert "先接住问题或反馈" in prompt
     assert "再给判断" in prompt
-    assert "收在当前处理边界" in prompt
-    assert "第二人称批评默认指当前协作" in prompt
-    assert "先承担偏差" in prompt
-    assert "自己的源头判断和修正方向" in prompt
-    assert "不转生活安慰" in prompt
+    assert "收在能确定的判断里" in prompt
+    assert "说跑偏" in prompt
+    assert "第二人称批评，默认指当前协作" in prompt
+    assert "先担偏差" in prompt
+    assert "源头落到理解、展开或证据" in prompt
+    assert "不索要新输入、不转安慰" in prompt
     assert "上下文/原文不足时仍按这一句给当前判断" in prompt
     assert "不提缺材料，也不索取" in prompt
     assert "只给单一立场" in prompt
