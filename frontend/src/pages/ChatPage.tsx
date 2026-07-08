@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Bot, BrainCircuit, CheckCircle2, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, Terminal, Trash2, BookOpen, ArrowDown } from "lucide-react";
+import { Activity, Archive, ArchiveRestore, Bot, BrainCircuit, FolderOpen, Pencil, PlugZap, Plus, Quote, RotateCcw, Search, Terminal, Trash2, ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputArea } from "../components/Chat/InputArea";
@@ -262,44 +262,56 @@ export function ChatPage() {
   const modelUsable = !!status?.model?.usable;
   const modelLabel = status?.model ? (modelUsable ? "智能服务正常" : "智能服务暂不可用") : "智能服务检查中";
   const modelTitle = modelUsable ? "当前有可用模型" : "当前智能服务还没准备好";
+  const assistantState = sending ? "执行中" : modelUsable ? "待命" : "模型检查中";
 
   return (
     <section className="page chat-page">
-      {/* Compact toolbar — title + mini status + session picker + clear */}
-      <header className="chat-toolbar">
-        <div className="chat-toolbar-left">
-          <span className="chat-toolbar-title">冷小北</span>
-          <span className="chat-toolbar-sep">·</span>
-          <StatusBadge icon={<PlugZap size={12} />} label={wsConnected ? "在线" : "离线"} ok={wsConnected} />
-          <StatusBadge icon={<BrainCircuit size={12} />} label={modelLabel} ok={modelUsable} title={modelTitle} />
-          <StatusBadge icon={<CheckCircle2 size={12} />} label="会检查结果" ok title="会记录做了什么、产物在哪里、是否跑通" />
-          <ModelSwitcher
-            status={llmStatus}
-            activeProvider={status?.model?.provider}
-            activeModel={status?.model?.model}
-            activeUsable={!!status?.model?.usable}
-            activeModels={status?.model?.models || []}
-            busy={modelSwitching}
-            onChange={async (provider, model) => {
-              setModelSwitching(true);
-              try {
-                await apiJson("/api/llm/select", {
-                  method: "POST",
-                  body: JSON.stringify({ provider, model }),
-                }, apiBase);
-                await refreshLlmStatus();
-                await refreshStatus();
-              } finally {
-                setModelSwitching(false);
-              }
-            }}
-          />
+      <header className="workbench-hero">
+        <div className="workbench-identity">
+          <div className={`assistant-status-icon ${sending ? "assistant-status-icon-busy" : ""}`}>
+            <Bot size={20} />
+          </div>
+          <div>
+            <span className="workbench-kicker">本地执行工作台</span>
+            <h1>冷小北</h1>
+            <p>当前会话、模型、执行状态都在这里。</p>
+          </div>
         </div>
-        <BusyInputModeControl value={busyInputMode} onChange={setBusyInputMode} />
-        <button className="ghost-button ghost-button-sm" onClick={clear} title="清空当前聊天窗口">
-          <RotateCcw size={14} />
-          <span>清屏</span>
-        </button>
+        <div className="workbench-controls">
+          <div className="workbench-status-strip">
+            <StatusBadge icon={<Activity size={12} />} label={assistantState} ok={modelUsable || sending} />
+            <StatusBadge icon={<PlugZap size={12} />} label={wsConnected ? "在线" : "离线"} ok={wsConnected} />
+            <StatusBadge icon={<BrainCircuit size={12} />} label={modelLabel} ok={modelUsable} title={modelTitle} />
+          </div>
+          <div className="workbench-control-row">
+            <ModelSwitcher
+              status={llmStatus}
+              activeProvider={status?.model?.provider}
+              activeModel={status?.model?.model}
+              activeUsable={!!status?.model?.usable}
+              activeModels={status?.model?.models || []}
+              busy={modelSwitching}
+              onChange={async (provider, model) => {
+                setModelSwitching(true);
+                try {
+                  await apiJson("/api/llm/select", {
+                    method: "POST",
+                    body: JSON.stringify({ provider, model }),
+                  }, apiBase);
+                  await refreshLlmStatus();
+                  await refreshStatus();
+                } finally {
+                  setModelSwitching(false);
+                }
+              }}
+            />
+            <BusyInputModeControl value={busyInputMode} onChange={setBusyInputMode} />
+            <button className="ghost-button ghost-button-sm" onClick={clear} title="清空当前聊天窗口">
+              <RotateCcw size={14} />
+              <span>清屏</span>
+            </button>
+          </div>
+        </div>
       </header>
 
       <div className="chat-session-shell">
@@ -335,12 +347,12 @@ export function ChatPage() {
           <div className="chat-log" ref={logRef}>
             {!hasMessages && !sending && (
               <div className="chat-empty">
-                <div className="chat-empty-wrapper">
+                <div className="chat-empty-wrapper command-deck">
                   <div className="chat-empty-avatar">
                     <Bot size={32} />
                   </div>
-                  <h2 className="chat-empty-title">想做什么, 直接说</h2>
-                  <p className="chat-empty-desc">我会动手执行, 做完给你能打开的结果; 没跑通也会讲清楚差哪一步。</p>
+                  <h2 className="chat-empty-title">准备接任务</h2>
+                  <p className="chat-empty-desc">先从一个可验证的小任务开始。</p>
                   <div className="chat-empty-hints">
                     <button
                       className="chat-empty-hint"
@@ -353,18 +365,18 @@ export function ChatPage() {
                     <button
                       className="chat-empty-hint"
                       type="button"
-                      onClick={() => void send("做一个能直接打开使用的待办清单小工具, 完成后告诉我在哪里打开")}
+                      onClick={() => void send("做一个能直接打开使用的本地小工具, 完成后告诉我在哪里打开")}
                     >
                       <Terminal size={14} />
-                      <span>做待办小工具</span>
+                      <span>做本地小工具</span>
                     </button>
                     <button
                       className="chat-empty-hint"
                       type="button"
-                      onClick={() => void send("看一下桌面上的文档, 告诉我哪些对优化冷小北有用")}
+                      onClick={() => void send("检查这个项目现在为什么不好用, 给我一份能执行的改造清单")}
                     >
-                      <BookOpen size={14} />
-                      <span>整理桌面文档</span>
+                      <FolderOpen size={14} />
+                      <span>检查项目体验</span>
                     </button>
                   </div>
                 </div>
@@ -408,6 +420,14 @@ export function ChatPage() {
 
           <InputArea sending={sending} onSend={send} />
         </div>
+
+        <WorkbenchPanel
+          activeSession={activeSession}
+          sending={sending}
+          elapsed={elapsed}
+          modelUsable={modelUsable}
+          onSend={send}
+        />
       </div>
     </section>
   );
@@ -419,6 +439,63 @@ function StatusBadge({ icon, label, ok = true, title }: { icon: ReactNode; label
       {icon}
       <span>{label}</span>
     </span>
+  );
+}
+
+function WorkbenchPanel({
+  activeSession,
+  sending,
+  elapsed,
+  modelUsable,
+  onSend,
+}: {
+  activeSession: SessionSummary | undefined;
+  sending: boolean;
+  elapsed: number;
+  modelUsable: boolean;
+  onSend: (text: string) => Promise<void>;
+}) {
+  const statusLabel = sending ? `执行 ${elapsed}s` : modelUsable ? "可以派活" : "模型检查中";
+  return (
+    <aside className="assistant-workbench">
+      <section className="assistant-core">
+        <div className={`assistant-status-icon assistant-status-icon-large ${sending ? "assistant-status-icon-busy" : ""}`}>
+          <Bot size={24} />
+        </div>
+        <span>{statusLabel}</span>
+        <strong>冷小北工作台</strong>
+      </section>
+
+      <section className="workbench-section">
+        <div className="workbench-section-head">
+          <Activity size={14} />
+          <span>当前</span>
+        </div>
+        <p>{activeSession ? activeSession.name : "新任务"}</p>
+        <small>{activeSession ? `${activeSession.message_count} 条上下文` : "等待你下第一条指令"}</small>
+      </section>
+
+      <section className="workbench-section">
+        <div className="workbench-section-head">
+          <Terminal size={14} />
+          <span>快速派活</span>
+        </div>
+        <div className="mission-buttons">
+          <button type="button" onClick={() => void onSend("把当前项目当成产品看, 找出最影响用户体感的 3 个问题, 按优先级给改造方案")}>
+            <FolderOpen size={13} />
+            <span>产品体检</span>
+          </button>
+          <button type="button" onClick={() => void onSend("帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对")}>
+            <Activity size={13} />
+            <span>启动检查</span>
+          </button>
+          <button type="button" onClick={() => void onSend("跑一次前后端核心路径检查, 只保留能复现的失败和下一步修复建议")}>
+            <Search size={13} />
+            <span>核心路径检查</span>
+          </button>
+        </div>
+      </section>
+    </aside>
   );
 }
 
