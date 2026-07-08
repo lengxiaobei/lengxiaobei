@@ -190,6 +190,8 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_conversations_route.py::test_conversation_route_auto_journals_blocked_task_run",
                     "backend/tests/test_conversations_route.py::test_record_failure_event_route_writes_user_feedback",
                     "backend/tests/test_conversations_route.py::test_public_failure_feedback_rejects_internal_failure_sources",
+                    "backend/tests/test_failure_event.py::test_classify_failure_event_maps_missing_verification_to_task_assessment",
+                    "backend/tests/test_failure_event.py::test_repair_task_for_failure_turns_classification_into_small_fix_task",
                     "backend/tests/test_failure_event.py::test_make_failure_event_persists_repair_evidence",
                     "backend/tests/test_failure_event.py::test_failure_event_journal_appends_jsonl_and_reads_recent",
                     "-q",
