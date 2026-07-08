@@ -1,5 +1,6 @@
 import { Activity, AlertTriangle, Bot, CheckCircle2, FileText, FolderOpen, ListChecks, Search, Terminal } from "lucide-react";
 import type { ChatMessage, SessionSummary } from "../../stores/chatStore";
+import { normalizeTaskStatus } from "./taskResultUtils";
 
 type SendOptions = {
   displayText?: string;
@@ -246,16 +247,15 @@ function buildWorkbenchFollowupDisplayText(label: string, path: string): string 
 }
 
 function workbenchStatusLabel(status: string | undefined): string {
+  const normalized = normalizeTaskStatus(status || "unknown");
   const labels: Record<string, string> = {
     completed: "已完成",
     completed_unverified: "待检查",
     blocked: "卡住了",
     failed: "没跑通",
-    incomplete: "没做完整",
-    stalled: "没有执行",
     answered: "已回答",
   };
-  return labels[String(status || "")] || "结果已记录";
+  return labels[normalized] || "结果已记录";
 }
 
 function workbenchTaskStatusLabel(taskRun: NonNullable<ChatMessage["taskRun"]>): string {
@@ -277,8 +277,9 @@ function workbenchDeliveryTone(taskRun: NonNullable<ChatMessage["taskRun"]>): "o
 }
 
 function fallbackDeliveryTone(status: string | undefined): "ok" | "warn" | "error" {
-  if (status === "completed" || status === "answered") return "ok";
-  if (status === "completed_unverified" || status === "incomplete") return "warn";
+  const normalized = normalizeTaskStatus(status || "unknown");
+  if (normalized === "completed" || normalized === "answered") return "ok";
+  if (normalized === "completed_unverified") return "warn";
   return "error";
 }
 

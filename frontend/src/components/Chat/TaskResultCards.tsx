@@ -226,7 +226,7 @@ function buildTaskWorkFromRun(message: ChatMessage): TaskWork | null {
   const tone: TaskWork["tone"] =
     taskPresentationTone(run)
     || (status === "completed" || status === "answered" ? "ok"
-      : status === "blocked" || status === "stalled" || status === "failed" ? "error"
+      : status === "blocked" || status === "failed" ? "error"
       : "warn");
 
   return {

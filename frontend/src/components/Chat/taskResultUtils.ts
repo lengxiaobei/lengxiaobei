@@ -1,5 +1,8 @@
 export function normalizeTaskStatus(status: string): string {
-  return status;
+  const value = String(status || "").trim();
+  if (value === "stalled") return "blocked";
+  if (value === "incomplete") return "failed";
+  return value;
 }
 
 export function uniqueStrings(items: Array<string | null | undefined>): string[] {

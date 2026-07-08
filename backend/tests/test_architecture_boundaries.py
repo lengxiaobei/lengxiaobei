@@ -815,6 +815,20 @@ def test_frontend_task_status_does_not_parse_reply_text():
         assert text not in combined
 
 
+def test_frontend_components_do_not_branch_on_internal_stalled_status():
+    sources = "\n".join([
+        _read("frontend/src/components/Chat/TaskOutcomePanel.tsx"),
+        _read("frontend/src/components/Chat/TaskResultCards.tsx"),
+        _read("frontend/src/components/Chat/WorkbenchPanel.tsx"),
+        _read("frontend/src/components/Chat/MessageMetaBadges.tsx"),
+    ])
+
+    assert '"stalled"' not in sources
+    assert "stalled:" not in sources
+    assert "status === \"stalled\"" not in sources
+    assert "normalizeTaskStatus" in _read("frontend/src/components/Chat/taskResultUtils.ts")
+
+
 def test_task_result_cards_do_not_recreate_task_presentation_copy():
     cards = _read("frontend/src/components/Chat/TaskResultCards.tsx")
 

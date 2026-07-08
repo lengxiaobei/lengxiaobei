@@ -170,8 +170,7 @@ export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]):
 export function taskOutcomeTitle(status: string): string {
   const labels: Record<string, string> = {
     blocked: "卡住了",
-    stalled: "没有执行",
-    incomplete: "事情没做完整",
+    failed: "事情没做完整",
     completed_unverified: "做了，但还没验证",
   };
   return labels[status] || "需要你确认";
@@ -179,7 +178,7 @@ export function taskOutcomeTitle(status: string): string {
 
 export function taskOutcomeTone(status: string): "warn" | "error" {
   if (status === "completed_unverified") return "warn";
-  if (status === "incomplete") return "warn";
+  if (status === "failed") return "warn";
   return "error";
 }
 
@@ -187,14 +186,11 @@ export function taskOutcomeReasonFallback(status: string): string {
   if (status === "completed_unverified") {
     return "已经有进展，但还没确认结果可用。";
   }
-  if (status === "incomplete") {
+  if (status === "failed") {
     return "只完成了一部分，还缺关键步骤或检查。";
   }
   if (status === "blocked") {
     return "当前条件不足，动作没有继续执行。";
-  }
-  if (status === "stalled") {
-    return "这轮没有形成新的有效动作。";
   }
   return "现在还不能确认这件事已经办完。";
 }
@@ -202,16 +198,13 @@ export function taskOutcomeReasonFallback(status: string): string {
 function taskOutcomeIcon(tone: "warn" | "error", status: string) {
   if (tone === "error") return <X size={14} />;
   if (status === "completed_unverified") return <ShieldCheck size={14} />;
-  if (status === "incomplete") return <AlertTriangle size={14} />;
+  if (status === "failed") return <AlertTriangle size={14} />;
   return <AlertTriangle size={14} />;
 }
 
 function taskOutcomeNextAction(status: string): string {
   if (status === "completed_unverified") {
     return "先补一次检查，确认文件、页面或命令真的可用。";
-  }
-  if (status === "stalled") {
-    return "优先拆小再试，避免它继续原地空转。";
   }
   return "重试前先把目标拆成一个更小、更明确的动作。";
 }
