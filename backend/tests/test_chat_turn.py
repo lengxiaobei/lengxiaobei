@@ -35,8 +35,9 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "回应方式" in calls[0][0][0]["content"]
     assert "工作搭子口径" in calls[0][0][0]["content"]
     assert "先接住错位或问题" in calls[0][0][0]["content"]
-    assert "本轮自洽闭环" in calls[0][0][0]["content"]
-    assert "闭环不是命令用户继续输入" in calls[0][0][0]["content"]
+    assert "当前怎么处理" in calls[0][0][0]["content"]
+    assert "不要写成标准清单或自我校准报告" in calls[0][0][0]["content"]
+    assert "本轮自洽闭环" not in calls[0][0][0]["content"]
     assert "最终句用第一人称收住" in calls[0][0][0]["content"]
     assert "并行会话只确认边界" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
@@ -66,7 +67,7 @@ def test_compose_chat_turn_adds_emotion_feedback_boundary():
 
     async def _call_llm(history, system):
         calls.append([dict(message) for message in history])
-        return "这轮是我增加了负担；下一轮我先给判断。"
+        return "这句我接到了；我少解释机制，把判断和动作放前面。"
 
     result = asyncio.run(compose_chat_turn(
         user_text="我很无语，你知道吗",
@@ -78,7 +79,10 @@ def test_compose_chat_turn_adds_emotion_feedback_boundary():
 
     assert result.calls == 1
     assert "本句判断" in calls[0][0]["content"]
+    assert "不要写成改进计划" in calls[0][0]["content"]
+    assert "标准清单、下一轮/下次/以后承诺" in calls[0][0]["content"]
     assert "不要要求用户提供定位信息、方向或下一步" in calls[0][0]["content"]
+    assert "收尾不要把下一句交给用户" in calls[0][0]["content"]
 
 
 def test_compose_chat_turn_does_not_add_emotion_boundary_to_long_feedback():
@@ -192,11 +196,14 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "确认分工和冲突处理" in prompt
     assert "按本轮互动反馈处理" in prompt
     assert "不要求定位信息" in prompt
-    assert "不区分上一轮还是新事" in prompt
+    assert "不把下一句交给用户" in prompt
+    assert "不给下一轮/下次/以后承诺" in prompt
     assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
-    assert "收尾句必须落在你的执行标准" in prompt
-    assert "用第一人称陈述你的动作" in prompt
+    assert "收尾句用第一人称陈述你当前怎么处理" in prompt
+    assert "标准清单" in prompt
+    assert "执行标准" not in prompt
+    assert "自洽闭环" not in prompt
     assert "最后一段不提供新话题选项" in prompt
     assert "不邀请继续聊" in prompt
     assert "不能以用户同意、继续输入、下一步许可、验收或监督为条件" in prompt
