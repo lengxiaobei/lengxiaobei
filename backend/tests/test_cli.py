@@ -6,6 +6,8 @@ import asyncio
 import io
 import json
 import logging
+import subprocess
+import sys
 from typing import Any
 
 from backend import cli
@@ -191,3 +193,15 @@ def test_main_json_prints_structured_result(monkeypatch, capsys) -> None:
     assert "plan" not in payload
     assert "tool_calls" not in payload
     assert "skill_hits" not in payload
+
+
+def test_cli_file_entrypoint_can_print_help_from_repo_root() -> None:
+    result = subprocess.run(
+        [sys.executable, "backend/cli.py", "--help"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0
+    assert "Run one LengXiaobei agent turn" in result.stdout
