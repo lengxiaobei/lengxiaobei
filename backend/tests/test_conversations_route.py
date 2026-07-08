@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.api.routes.conversations import (
@@ -474,8 +475,8 @@ class _SessionManager:
 class _ExplicitSessionManager:
     def __init__(self):
         self.sessions = {
-            "active-session": type("Session", (), {"id": "active-session"})(),
-            "target-session": type("Session", (), {"id": "target-session"})(),
+            "active-session": type("Session", (), {"id": "active-session", "archived": False})(),
+            "target-session": type("Session", (), {"id": "target-session", "archived": False})(),
         }
         self.active_id = "active-session"
         self.messages_by_session = {
@@ -547,6 +548,30 @@ def test_conversation_route_uses_explicit_session_id_not_global_active():
     assert rt.session_manager.active_id == active_before
     assert rt.session_manager.messages_by_session["active-session"] == [
         {"role": "user", "content": "旧会话里在聊 AI 资讯", "metadata": {}},
+    ]
+
+
+def test_conversation_route_rejects_archived_session_turns():
+    rt = _Runtime()
+    rt.session_manager = _ExplicitSessionManager()
+    rt.session_manager.sessions["target-session"].archived = True
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            create_message(
+                ConversationInput(
+                    message="继续写进已归档会话",
+                    channel="web",
+                    session_id="target-session",
+                ),
+                rt=rt,
+            )
+        )
+
+    assert exc.value.status_code == 409
+    assert rt.commander.seen is None
+    assert rt.session_manager.messages_by_session["target-session"] == [
+        {"role": "user", "content": "目标会话里在聊 SQLite 拆分", "metadata": {}},
     ]
 
 

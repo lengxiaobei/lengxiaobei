@@ -49,6 +49,8 @@ def _resolve_session(rt: Any, session_id: str | None):
             session = rt.session_manager.get_session(sid)
             if not session:
                 raise HTTPException(status_code=404, detail=f"session not found: {sid}")
+            if getattr(session, "archived", False):
+                raise HTTPException(status_code=409, detail=f"session archived: {sid}")
         else:
             session = rt.session_manager.get_or_create(sid)
         return session
