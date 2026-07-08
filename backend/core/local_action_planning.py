@@ -60,7 +60,19 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         "用户体感", "影响用户体感", "产品路径", "产品验收",
         "product review", "product audit", "product acceptance",
     )
+    startup_check_markers = (
+        "启动检查", "启动并检查", "检查冷小北本地应用", "本地应用启动",
+        "启动契约", "启动门禁", "startup check", "startup gate",
+    )
+    core_path_markers = (
+        "核心路径检查", "前后端核心路径", "前后端核心路径检查",
+        "核心路径验证", "核心门禁", "core path", "core checks",
+    )
     if not any(marker in compact or marker in lowered for marker in check_markers):
+        if any(marker in compact or marker in lowered for marker in startup_check_markers):
+            return {"mode": "startup", "purpose": "startup_check"}
+        if any(marker in compact or marker in lowered for marker in core_path_markers):
+            return {"mode": "full", "purpose": "core_path"}
         if any(marker in compact or marker in lowered for marker in product_review_markers):
             return {"mode": "full", "purpose": "product_review"}
         if any(marker in compact or marker in lowered for marker in actual_usage_validation_markers):
@@ -69,6 +81,10 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
             return {"mode": "backend", "purpose": "test_usefulness"}
         return None
 
+    if any(marker in compact or marker in lowered for marker in startup_check_markers):
+        return {"mode": "startup", "purpose": "startup_check"}
+    if any(marker in compact or marker in lowered for marker in core_path_markers):
+        return {"mode": "full", "purpose": "core_path"}
     if any(marker in compact or marker in lowered for marker in (
         "全量", "完整", "全部", "项目检查", "检查项目", "run checks",
     )):

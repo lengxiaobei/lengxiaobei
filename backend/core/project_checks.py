@@ -57,6 +57,15 @@ def project_check_mode_for_files(files: list[str]) -> str:
 
 
 def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
+    if mode == "startup":
+        return [
+            (
+                "启动契约检查",
+                "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_dev_startup_contract.py -q",
+                60,
+            ),
+            ("前端/构建检查", "cd frontend && npm run build", 120),
+        ]
     if mode == "frontend":
         return [("前端/构建检查", "cd frontend && npm run build", 120)]
     if mode == "backend":
@@ -134,6 +143,20 @@ def format_project_check_reply(
                 f"\n结论：这次产品体检先跑了真实门禁，{passed} 项检查都通过；"
                 "自动检查没有抓到可复现阻塞，不能硬编 3 个问题。"
             )
+        return "\n".join(lines)
+
+    if purpose == "startup_check":
+        if failed:
+            lines.append("\n结论：启动检查发现可复现阻塞；先修失败项，再启动本地应用。")
+        else:
+            lines.append(f"\n结论：启动检查通过，{passed} 项启动/页面门禁都通过。")
+        return "\n".join(lines)
+
+    if purpose == "core_path":
+        if failed:
+            lines.append("\n结论：核心路径检查发现可复现失败；只按失败项继续修。")
+        else:
+            lines.append(f"\n结论：核心路径检查通过，{passed} 项前后端门禁都通过。")
         return "\n".join(lines)
 
     if failed:

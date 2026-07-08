@@ -218,6 +218,36 @@ def test_product_review_quick_action_routes_to_project_check():
     assert plan.args["purpose"] == "product_review"
 
 
+def test_startup_check_quick_action_routes_to_startup_project_check():
+    cmd = _make_commander()
+    text = "帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert plan.intent == "project_check"
+    assert plan.args["mode"] == "startup"
+    assert plan.args["purpose"] == "startup_check"
+
+
+def test_core_path_quick_action_routes_to_full_project_check():
+    cmd = _make_commander()
+    text = "跑一次前后端核心路径检查, 只保留能复现的失败和下一步修复建议"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
+    assert plan.intent == "project_check"
+    assert plan.args["mode"] == "full"
+    assert plan.args["purpose"] == "core_path"
+
+
 def test_thread_coordination_notice_stays_plain_conversation():
     cmd = _make_commander()
     text = "你是同时在工作，如果有问题不妨沟通下。另一个会话名称是查看冷小北优化"

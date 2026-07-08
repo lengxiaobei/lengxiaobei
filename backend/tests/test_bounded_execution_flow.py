@@ -471,6 +471,56 @@ def test_product_review_quick_action_runs_checks_without_inventing_three_issues(
     assert result["task_run"]["kind"] == "local_work"
 
 
+def test_startup_check_quick_action_runs_startup_gate():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-startup-check"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "帮我启动并检查冷小北本地应用, 如果页面不对就直接指出哪里不对",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"] == {"mode": "startup", "purpose": "startup_check"}
+    assert [name for name, _args in dispatcher.calls] == ["shell_exec", "shell_exec"]
+    assert [args["command"] for _name, args in dispatcher.calls] == [
+        "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests/test_dev_startup_contract.py -q",
+        "cd frontend && npm run build",
+    ]
+    assert "启动检查通过" in result["text"]
+    assert "启动/页面门禁" in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
+
+
+def test_core_path_quick_action_runs_full_project_check():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-core-path-check"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "跑一次前后端核心路径检查, 只保留能复现的失败和下一步修复建议",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"] == {"mode": "full", "purpose": "core_path"}
+    assert [name for name, _args in dispatcher.calls] == ["shell_exec", "shell_exec"]
+    assert "核心路径检查通过" in result["text"]
+    assert "前后端门禁" in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
+
+
 def test_test_usefulness_question_uses_bounded_project_check():
     dispatcher = _ProjectCheckDispatcher()
     cmd = Commander(
