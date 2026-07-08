@@ -68,7 +68,7 @@ async def open_local_path(payload: OpenLocalPathRequest, rt=Depends(runtime)) ->
     path = _normalize_local_path(payload.path)
     shell_exec = rt.tools.get("shell_exec") if rt and rt.tools else None
     if not shell_exec:
-        raise HTTPException(status_code=503, detail="shell_exec unavailable")
+        return {"ok": False, "path": path, "error": _open_error()}
 
     command = f"open {shlex.quote(path)}"
     result = shell_exec(command=command, timeout=10)

@@ -29,13 +29,13 @@ class _Tools:
 
 
 class _Runtime:
-    def __init__(self, *, returncode: int = 0):
-        self.tools = _Tools(returncode=returncode)
+    def __init__(self, *, returncode: int = 0, with_shell: bool = True):
+        self.tools = _Tools(returncode=returncode) if with_shell else {}
 
 
-def _client(*, returncode: int = 0) -> tuple[TestClient, _Runtime]:
+def _client(*, returncode: int = 0, with_shell: bool = True) -> tuple[TestClient, _Runtime]:
     app = FastAPI()
-    rt = _Runtime(returncode=returncode)
+    rt = _Runtime(returncode=returncode, with_shell=with_shell)
     app.state.runtime = rt
     app.include_router(local_actions.router, prefix="/api/local-actions")
     return TestClient(app), rt
@@ -88,6 +88,22 @@ def test_open_local_path_hides_shell_failure_details():
     assert "raw stderr" not in response.text
     assert "command" not in body
     assert "result" not in body
+
+
+def test_open_local_path_hides_missing_shell_tool_name():
+    client, _rt = _client(with_shell=False)
+
+    response = client.post("/api/local-actions/open", json={"path": "/tmp/missing.html"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "ok": False,
+        "path": "/tmp/missing.html",
+        "error": "系统没能打开这个文件",
+    }
+    assert "shell_exec" not in response.text
+    assert "unavailable" not in response.text
 
 
 def test_open_local_path_rejects_remote_url():

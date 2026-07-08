@@ -542,6 +542,7 @@ def test_local_action_open_response_hides_shell_execution_details():
     assert '"result": result' not in handler
     assert "stdout" not in handler
     assert "stderr" not in handler
+    assert "shell_exec unavailable" not in handler
 
 
 def test_failure_event_stalled_class_does_not_point_at_autonomy_runner():
