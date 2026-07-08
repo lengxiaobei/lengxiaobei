@@ -35,13 +35,15 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "回应方式" not in calls[0][0][0]["content"]
     assert "工作搭子接话" in calls[0][1]
     assert "问题或反馈" in calls[0][1]
-    assert "说跑偏" in calls[0][1]
-    assert "第二人称批评，默认指当前协作" in calls[0][1]
+    assert "情绪短句" in calls[0][1]
+    assert "跑偏" in calls[0][1]
+    assert "默认是当前协作反馈" in calls[0][1]
+    assert "不泛化成某件事" in calls[0][1]
     assert "先担偏差" in calls[0][1]
     assert "源头落到理解、展开或证据" in calls[0][1]
-    assert "不索要新输入、不转安慰" in calls[0][1]
+    assert "不转安慰" in calls[0][1]
     assert "能力期待反馈本身就是任务" in calls[0][1]
-    assert "直接说我的工作标准和当前改法" in calls[0][1]
+    assert "给当前判断，点明本轮偏差" in calls[0][1]
     assert "上下文/原文不足仍给当前判断" in calls[0][1]
     assert "不提缺材料，也不索取" in calls[0][1]
     assert "单一立场" in calls[0][1]
@@ -50,9 +52,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "每句用陈述句" in calls[0][1]
     assert "不疑问、不祈使、不索要" in calls[0][1]
     assert "不追问" in calls[0][1]
-    assert "不靠以后承诺" in calls[0][1]
-    assert "收尾落在我的判断或动作" in calls[0][1]
-    assert "不把下一步交给用户/他人" in calls[0][1]
+    assert "结尾落在已给出的判断或承担" in calls[0][1]
+    assert "不给用户动作、选项或任务" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
@@ -125,13 +126,15 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "先接住问题或反馈" in prompt
     assert "再给判断" in prompt
     assert "收在当前能确定处" in prompt
-    assert "说跑偏" in prompt
-    assert "第二人称批评，默认指当前协作" in prompt
+    assert "情绪短句" in prompt
+    assert "跑偏" in prompt
+    assert "默认是当前协作反馈" in prompt
+    assert "不泛化成某件事" in prompt
     assert "先担偏差" in prompt
     assert "源头落到理解、展开或证据" in prompt
-    assert "不索要新输入、不转安慰" in prompt
+    assert "不转安慰" in prompt
     assert "能力期待反馈本身就是任务" in prompt
-    assert "直接说我的工作标准和当前改法" in prompt
+    assert "给当前判断，点明本轮偏差" in prompt
     assert "上下文/原文不足仍给当前判断" in prompt
     assert "不提缺材料，也不索取" in prompt
     assert "单一立场" in prompt
@@ -141,11 +144,10 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "每句用陈述句" in prompt
     assert "不疑问、不祈使、不索要" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
-    assert "不靠以后承诺" in prompt
-    assert "收尾落在我的判断或动作" in prompt
-    assert "不把下一步交给用户/他人" in prompt
+    assert "结尾落在已给出的判断或承担" in prompt
+    assert "不给用户动作、选项或任务" in prompt
     assert "产品/架构给方向、取舍和最小落地" in prompt
-    assert "没有工具结果时不编" in prompt
+    assert "没工具结果时不编" in prompt
     assert "标准清单" not in prompt
     assert "本句判断" not in prompt
     assert "如果你想" not in prompt
