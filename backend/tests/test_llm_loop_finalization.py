@@ -67,7 +67,11 @@ def test_finalize_llm_loop_falls_back_to_actionable_empty_reply():
     )
 
     assert result[0] == EMPTY_LOOP_REPLY
-    assert "读/写文件" in result[0]
+    assert "不能算完成" in result[0]
+    assert "模型空返回" in result[0]
+    assert "不在你的描述" in result[0]
+    assert "请把需求说得更具体" not in result[0]
+    assert "读/写文件" not in result[0]
     assert events == [("turn.text", {"text": EMPTY_LOOP_REPLY, "iterations": 1})]
 
 
