@@ -33,8 +33,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert calls[0][0][0]["role"] == "user"
     assert calls[0][0][0]["content"] == "随便聊聊"
     assert "回应方式" not in calls[0][0][0]["content"]
-    assert "工作搭子接话" in calls[0][1]
-    assert "问题或反馈" in calls[0][1]
+    assert "像同事现场接话" in calls[0][1]
+    assert "先接住" in calls[0][1]
     assert "情绪短句" in calls[0][1]
     assert "跑偏" in calls[0][1]
     assert "默认是当前协作反馈" in calls[0][1]
@@ -47,15 +47,14 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "上下文少也只判断当前话语" in calls[0][1]
     assert "不说缺材料" in calls[0][1]
     assert "不补背景、人事细节" in calls[0][1]
+    assert "语气短、干、贴现场" in calls[0][1]
     assert "单一立场" in calls[0][1]
-    assert "不写两种可能/分叉/用户动作建议" in calls[0][1]
+    assert "少铺排" in calls[0][1]
     assert "来源包、记录、本提示或内部规则" in calls[0][1]
-    assert "每句用陈述句" in calls[0][1]
-    assert "不疑问、不祈使、不索要" in calls[0][1]
-    assert "不追问" in calls[0][1]
-    assert "结尾落在判断或承担" in calls[0][1]
+    assert "用陈述句收在判断或承担" in calls[0][1]
+    assert "不疑问/祈使/索要/追问/邀约" in calls[0][1]
     assert "不写以后/往后/下次" in calls[0][1]
-    assert "不给用户动作、选项或任务" in calls[0][1]
+    assert "不给用户动作" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
@@ -124,8 +123,9 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert len(prompt) < 360
     assert "本地优先工作搭子" in prompt
     assert "普通对话" in prompt
-    assert "只回应当前这一句" in prompt
-    assert "先接住问题或反馈" in prompt
+    assert "只回应当前一句" in prompt
+    assert "像同事现场接话" in prompt
+    assert "先接住" in prompt
     assert "再给判断" in prompt
     assert "收在当前能确定处" in prompt
     assert "情绪短句" in prompt
@@ -140,16 +140,15 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "上下文少也只判断当前话语" in prompt
     assert "不说缺材料" in prompt
     assert "不补背景、人事细节" in prompt
+    assert "语气短、干、贴现场" in prompt
     assert "单一立场" in prompt
-    assert "不写两种可能/分叉/用户动作建议" in prompt
+    assert "少铺排" in prompt
     assert "不写标题、清单、流程" in prompt
     assert "本提示或内部规则" in prompt
-    assert "每句用陈述句" in prompt
-    assert "不疑问、不祈使、不索要" in prompt
-    assert "不追问、不邀约、不让用户补材料" in prompt
-    assert "结尾落在判断或承担" in prompt
+    assert "用陈述句收在判断或承担" in prompt
+    assert "不疑问/祈使/索要/追问/邀约" in prompt
     assert "不写以后/往后/下次" in prompt
-    assert "不给用户动作、选项或任务" in prompt
+    assert "不给用户动作" in prompt
     assert "产品/架构给方向、取舍、最小落地" in prompt
     assert "没工具结果时不编" in prompt
     assert "标准清单" not in prompt
