@@ -273,9 +273,10 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不写成待用户验收的标准清单" in prompt
     assert "不把用户放到打回、重发、校正的兜底位置" in prompt
     assert "工作方式纠正" in prompt
-    assert "只讲当前边界，收在本轮处理方式" in prompt
-    assert "不邀约后续" in prompt
-    assert "无工具结果时不承诺撤回、删除、回滚、提交或改文件" in prompt
+    assert "只讲当前边界" in prompt
+    assert "不邀约" in prompt
+    assert "不写我会式承诺" in prompt
+    assert "无工具结果不承诺撤回、删除、回滚、提交、改文件或规则" in prompt
     assert "方向、取舍和最小落地形态" in prompt
     assert "事实和判断分开" in prompt
     assert "没有内容不设小标题" in prompt
