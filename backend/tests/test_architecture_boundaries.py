@@ -1539,6 +1539,23 @@ def test_static_intent_cleanup_does_not_have_phrase_specific_route():
     assert "def _is_static_intent_cleanup_request" not in code_planning
 
 
+def test_reply_repair_routing_does_not_depend_on_user_complaint_phrases():
+    sources = "\n".join([
+        _read("backend/core/task_interpreter.py"),
+        _read("backend/core/code_task_planning.py"),
+    ])
+
+    forbidden = [
+        "回复都回复不好",
+        "聊天只能力",
+        "聊天智能力",
+        "回复弱智",
+        "不像工作搭子",
+    ]
+    for marker in forbidden:
+        assert marker not in sources
+
+
 def test_task_interpreter_has_thread_coordination_boundary():
     source = _read("backend/core/task_interpreter.py")
     code_planning = _read("backend/core/code_task_planning.py")

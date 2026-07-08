@@ -146,6 +146,7 @@ class CodeEngineer:
                 }
 
             # Step 2: Execute plan
+            snapshots = self._snapshot_plan_files(plan)
             execution_log = self._execute_plan(plan)
             iteration_changes = self._files_changed_from_execution(execution_log)
             if not iteration_changes:
@@ -163,6 +164,14 @@ class CodeEngineer:
 
             # Step 3: Verify
             verification = self._verify()
+            if not verification.get("ok"):
+                rollback = self._restore_snapshots(snapshots, iteration_changes)
+                if rollback.get("files"):
+                    execution_log.append(rollback)
+                    verification = {
+                        **verification,
+                        "rolled_back_files": rollback.get("files", []),
+                    }
 
             iteration = {
                 "iteration": i + 1,
@@ -441,6 +450,46 @@ class CodeEngineer:
             log.append(result)
         return log
 
+    def _snapshot_plan_files(self, plan: list[CodeStep]) -> dict[str, dict[str, Any]]:
+        snapshots: dict[str, dict[str, Any]] = {}
+        for step in plan:
+            if step.action not in {"edit", "write"} or not step.file:
+                continue
+            if step.file in snapshots:
+                continue
+            target = self._resolve_local_path(step.file)
+            if target.exists():
+                snapshots[step.file] = {
+                    "exists": True,
+                    "content": target.read_text(encoding="utf-8", errors="replace"),
+                }
+            else:
+                snapshots[step.file] = {"exists": False, "content": ""}
+        return snapshots
+
+    def _restore_snapshots(
+        self,
+        snapshots: dict[str, dict[str, Any]],
+        changed_files: list[str],
+    ) -> dict[str, Any]:
+        restored: list[str] = []
+        for file_path in changed_files:
+            snapshot = snapshots.get(file_path)
+            if not snapshot:
+                continue
+            target = self._resolve_local_path(file_path)
+            if snapshot.get("exists"):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(str(snapshot.get("content") or ""), encoding="utf-8")
+            elif target.exists():
+                target.unlink()
+            restored.append(file_path)
+        return {"action": "rollback", "ok": True, "files": restored}
+
+    def _resolve_local_path(self, path: str) -> Path:
+        expanded = Path(path).expanduser()
+        return (expanded if expanded.is_absolute() else self.project_root / expanded).resolve()
+
     @staticmethod
     def _blocked_self_report_result(step: CodeStep) -> dict[str, Any]:
         return {
@@ -589,6 +638,9 @@ class CodeEngineer:
         changed: list[str] = []
         seen: set[str] = set()
         for iteration in iterations:
+            verification = iteration.get("verification") or {}
+            if not isinstance(verification, dict) or verification.get("ok") is not True:
+                continue
             for value in CodeEngineer._files_changed_from_execution(iteration.get("execution") or []):
                 if value in seen:
                     continue

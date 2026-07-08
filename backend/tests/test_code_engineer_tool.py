@@ -319,6 +319,39 @@ def test_code_engineer_reports_real_changed_files_for_assessment(tmp_path) -> No
     assert assessment.evidence.verification == ["code_engineer completed"]
 
 
+def test_code_engineer_rolls_back_failed_verification(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+
+    async def fake_llm(prompt: str) -> str:
+        return """
+[
+  {
+    "action": "edit",
+    "file": "app.py",
+    "old_string": "VALUE = 1",
+    "new_string": "VALUE = 2",
+    "reason": "update value"
+  }
+]
+"""
+
+    engineer = CodeEngineer(tmp_path, fake_llm)
+    engineer._verify = lambda: {"ok": False, "stage": "tests", "error": "syntax failed"}
+
+    result = asyncio.run(engineer.execute(CodeTask("change VALUE", target_files=["app.py"], max_iterations=1)))
+
+    assert result["ok"] is False
+    assert result["files_changed"] == []
+    assert source.read_text(encoding="utf-8") == "VALUE = 1\n"
+    assert result["verification"]["rolled_back_files"] == ["app.py"]
+    assert result["iterations"][0]["execution"][-1] == {
+        "action": "rollback",
+        "ok": True,
+        "files": ["app.py"],
+    }
+
+
 def test_code_engineer_assessment_blocks_when_reported_ok_but_verification_failed() -> None:
     assessment = assess_task_result(
         infer_task_contract("帮我修改项目代码"),
@@ -601,7 +634,7 @@ def test_reply_surface_repair_uses_reply_source_scope():
     assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/chat_turn.py"]
 
 
-def test_work_partner_expectation_feedback_uses_code_engineer():
+def test_work_partner_expectation_feedback_without_action_does_not_use_code_engineer():
     dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/task_interpreter.py"])
     cmd = Commander(
         dispatcher=dispatcher,
@@ -616,16 +649,9 @@ def test_work_partner_expectation_feedback_uses_code_engineer():
         include_debug=True,
     ))
 
-    assert result["plan"]["intent"] == "code_engineer_task"
-    assert result["task_contract"]["kind"] == "code_work"
-    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
-    assert dispatcher.calls[0][1]["target_files"] == [
-        "backend/core/chat_turn.py",
-        "backend/tests/test_chat_turn.py",
-        "backend/core/task_interpreter.py",
-        "backend/tests/test_task_planner.py",
-    ]
-    assert "用户明确要求改冷小北的回复/聊天表现" in dispatcher.calls[0][1]["task"]
+    assert result["plan"]["intent"] == "chat"
+    assert result.get("task_contract") is None
+    assert dispatcher.calls == []
 
 
 def test_code_engineer_task_blocks_when_no_real_code_change():

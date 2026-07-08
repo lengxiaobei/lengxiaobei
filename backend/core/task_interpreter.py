@@ -762,14 +762,14 @@ def _looks_like_chat_surface_code_target(text: str) -> bool:
     ))
     if not surface_hit:
         return False
-    mutation_or_project_hit = _has_any_marker(raw, (
-        "优化", "改进", "改造", "更改", "修改", "修复", "调整", "重构",
-        "清理", "删掉", "删除", "收紧", "代码", "源码", "项目", "前端",
-        "后端", "界面", "页面", "ui", "webui", "web ui", "源头", "定位",
-        "文件名", "哪个文件", "导致", "僵硬", "生硬", "答非所问",
-        "解决问题", "聊天只能力", "聊天智能力", "回复都回复不好",
-    ))
-    return mutation_or_project_hit
+    return (
+        _asks_to_mutate_code(raw)
+        or _asks_to_locate_reply_source(raw)
+        or _has_any_marker(raw, (
+            "代码", "源码", "项目", "前端", "后端", "界面", "页面",
+            "ui", "webui", "web ui",
+        ))
+    )
 
 
 def _has_pasted_data(text: str) -> bool:

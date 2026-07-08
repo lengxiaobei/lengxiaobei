@@ -78,7 +78,6 @@ def _is_reply_surface_repair_request(compact: str, lowered: str) -> bool:
     mutation = any(marker in compact or marker in lowered for marker in (
         "更改", "改成", "改为", "改造", "修改", "修复", "优化", "改进",
         "调整", "收紧", "校准", "fix", "patch", "improve", "update",
-        "解决问题", "聊天只能力", "聊天智能力", "回复都回复不好",
     ))
     return product_subject and reply_surface and mutation
 

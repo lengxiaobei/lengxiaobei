@@ -191,25 +191,17 @@ def test_agent_feedback_stays_plain_conversation():
         assert plan.intent == "chat", text
 
 
-def test_work_partner_expectation_feedback_routes_to_reply_source_repair():
+def test_work_partner_expectation_feedback_without_action_stays_chat():
     cmd = _make_commander()
     text = "我需要的是一个可以帮我解决问题的工作达子，不是一个回复都回复不好的聊天只能力"
 
     contract = infer_task_contract(text)
     plan = cmd._plan(text)
 
-    assert contract.kind == "code_work"
-    assert contract.requires_tools is True
-    assert contract.verification_required is True
-    assert plan.intent == "code_engineer_task"
-    assert plan.tool == "code_engineer"
-    assert plan.args["target_files"] == [
-        "backend/core/chat_turn.py",
-        "backend/tests/test_chat_turn.py",
-        "backend/core/task_interpreter.py",
-        "backend/tests/test_task_planner.py",
-    ]
-    assert "不要新增 response_formatting sanitizer" in plan.args["task"]
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert contract.verification_required is False
+    assert plan.intent == "chat"
 
 
 def test_actual_usage_feedback_routes_to_project_check():
