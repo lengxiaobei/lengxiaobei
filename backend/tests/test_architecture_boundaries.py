@@ -566,21 +566,24 @@ def test_memory_fact_extraction_and_context_compression_are_not_autonomy_modules
     assert 'data / "memory" / "curator_audit.jsonl"' in runtime_factory
 
 
-def test_microtask_runner_cannot_be_enabled_by_environment_flag():
+def test_microtask_runner_is_not_wired_into_runtime_factory():
     source = _read("backend/core/runtime_factory.py")
-    runner_section = source.split("def _wire_microtask_runner", 1)[-1]
 
     assert "AUTONOMY_V2_AUTO_TICK" not in source
     assert "autonomy-v2-tick" not in source
     assert "autonomy-v2-cleanup" not in source
-    assert "scheduler.add_interval_job" not in runner_section
+    assert "enable_internal_runtime" not in source
+    assert "def _wire_microtask_runner" not in source
+    assert "TaskRunner" not in source
+    assert "MicroTaskStore" not in source
+    assert "WorktreeManager" not in source
 
 
 def test_gateway_internal_flag_does_not_wire_internal_runtime():
     source = _read("backend/gateway/server.py")
     build_call = source.split("runtime = build_runtime(", 1)[-1].split(")", 1)[0]
 
-    assert "enable_internal_runtime=False" in build_call
+    assert "enable_internal_runtime" not in build_call
     assert "enable_internal_runtime=internal_apis_enabled" not in source
 
 

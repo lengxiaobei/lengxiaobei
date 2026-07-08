@@ -11,9 +11,9 @@ in the product tree.
 - Moved Commander runtime tool registration from `backend/autonomy/tools.py` to
   `backend/core/runtime_tools.py`; normal chat/tool setup no longer imports a
   misleading autonomy module.
-- Default runtime no longer wires the MicroTask runner, and there is no
-  environment flag that can re-enable autonomous ticking. It is only constructed
-  for explicit internal runtime mode, without scheduled tick jobs.
+- Runtime construction no longer wires the MicroTask runner at all, and there
+  is no environment flag or internal API flag that can re-enable autonomous
+  ticking behind the product runtime.
 - The product FastAPI gateway never passes `include_internal_apis` through to
   runtime construction. Even when an internal flag is present, hidden MicroTask
   runners are not wired behind the product API.
@@ -34,10 +34,9 @@ in the product tree.
   evidence now belongs to run-scoped `agent_runs` / `agent_steps` /
   `tool_calls`; `Dispatcher` keeps only a small in-process recent trace list for
   immediate diagnostics.
-- Removed the old `TaskRunner` manual/demo/review template layer. The remaining
-  runner is limited to internal MicroTask discovery, patch attempts,
-  verification, failure-outcome evidence, and stale-state cleanup; local
-  artifact creation belongs to the product execution path instead.
+- Removed the old `TaskRunner` manual/demo/review template layer and later
+  detached the remaining runner from runtime construction. Local artifact
+  creation belongs to the product execution path instead.
 - Split run-scoped trace schema and CRUD into `backend/storage/trace_store.py`.
   `SQLiteBackend.trace_*` remains as a compatibility facade, but trace tables
   no longer live inside the memory/session giant implementation.

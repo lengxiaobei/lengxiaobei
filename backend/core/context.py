@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 if False:  # TYPE_CHECKING
-    from backend.autonomy.task_runner import TaskRunner
     from backend.core.commander import Commander
     from backend.core.context_compression import ContextCompressor
     from backend.core.dispatcher import Dispatcher
@@ -58,9 +57,6 @@ class RuntimeContext:
     user_profile: Any | None = None
     # SKILL.md playbooks are the only active skill system.
     skill_library: "SkillLibrary | None" = None
-    # v2 autonomy MicroTask runner.  Optional so legacy deploys that
-    # don't wire it still construct a RuntimeContext cleanly.
-    task_runner: "TaskRunner | None" = None
     last_activity_at: float = 0.0
     events: list[RuntimeEvent] = field(default_factory=list)
 

@@ -37,7 +37,6 @@ def create_app(
     runtime = build_runtime(
         project_root=project_root,
         data_dir=data_dir,
-        enable_internal_runtime=False,
     )
     settings = get_settings()
     app = FastAPI(

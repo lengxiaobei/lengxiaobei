@@ -39,7 +39,7 @@ def test_internal_routes_are_hidden_by_default(tmp_path):
     app = create_app(project_root=tmp_path, data_dir=tmp_path / "data")
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
-        assert app.state.runtime.task_runner is None
+        assert not hasattr(app.state.runtime, "task_runner")
         assert app.state.runtime.scheduler.has_job("autonomy-v2-tick") is False
         assert app.state.runtime.scheduler.has_job("user-cron-hidden-cron") is False
         assert c.get("/api/skills/does-not-exist-12345").status_code == 404
@@ -62,7 +62,7 @@ def test_internal_flag_does_not_expand_product_routes(tmp_path):
     )
     with TestClient(app) as c:
         assert not hasattr(app.state.runtime, "autonomy")
-        assert app.state.runtime.task_runner is None
+        assert not hasattr(app.state.runtime, "task_runner")
         api_index = c.get("/api").json()
         assert api_index["internal_apis_enabled"] is True
         assert "/api/autonomy" not in api_index["routes"]

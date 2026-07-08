@@ -35,7 +35,6 @@ def build_runtime(
     project_root: Path | None = None,
     data_dir: Path | None = None,
     logger_name: str = "backend.gateway",
-    enable_internal_runtime: bool = False,
 ) -> RuntimeContext:
     """Build the shared agent runtime once per app process."""
     settings = get_settings()
@@ -172,71 +171,9 @@ def build_runtime(
         last_activity_at=time.time(),
     )
 
-    if enable_internal_runtime:
-        _wire_microtask_runner(
-            runtime,
-            sqlite=sqlite,
-            root=root,
-            data=data,
-            llm_complete=_llm_complete,
-            logger=logger,
-        )
-    else:
-        logger.info("autonomy v2 runner: disabled for core runtime")
+    logger.info("autonomy v2 runner: not wired into core runtime")
 
     return runtime
-
-
-def _wire_microtask_runner(
-    runtime: RuntimeContext,
-    *,
-    sqlite: SQLiteBackend,
-    root: Path,
-    data: Path,
-    llm_complete: Any,
-    logger: Any,
-) -> None:
-    """Wire the internal MicroTask runner only for debug/internal runtime."""
-    try:
-        from backend.autonomy.llm_patch import make_llm_patch_generator
-        from backend.autonomy.microtask import MicroTaskStore
-        from backend.autonomy.task_runner import TaskRunner
-        from backend.autonomy.task_source import (
-            FailureEventSource,
-            PytestLastFailedSource,
-            RuffSource,
-            TaskDiscovery,
-        )
-        from backend.autonomy.worktree import WorktreeManager
-
-        microtask_store = MicroTaskStore(sqlite)
-        failure_outcome_path = data / "autonomy" / "failure_task_outcomes.jsonl"
-        discovery = TaskDiscovery(
-            microtask_store,
-            root,
-            sources=[
-                FailureEventSource(
-                    journal_path=data / "failure_events.jsonl",
-                    outcome_journal_path=failure_outcome_path,
-                ),
-                PytestLastFailedSource(),
-                RuffSource(),
-            ],
-        )
-        worktree_mgr = WorktreeManager(root, worktree_root=data / "autonomy" / "worktrees")
-        patch_generator = make_llm_patch_generator(llm_complete)
-        runtime.task_runner = TaskRunner(
-            store=microtask_store,
-            discovery=discovery,
-            worktree_manager=worktree_mgr,
-            project_root=root,
-            patch_generator=patch_generator,
-            failure_outcome_journal_path=failure_outcome_path,
-        )
-
-        logger.info("autonomy v2 runner: ENABLED for internal queue/manual use")
-    except Exception as exc:  # noqa: BLE001
-        _logger.warning("MicroTask runner setup failed; v2 endpoints will 503: %s", exc)
 
 
 async def _run_promotion(hooks: MemoryHooks, settings: Any) -> None:

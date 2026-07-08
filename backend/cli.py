@@ -120,7 +120,6 @@ async def run_once(
         project_root=project_root,
         data_dir=data_dir,
         logger_name="backend.cli",
-        enable_internal_runtime=False,
     )
     try:
         if hasattr(rt, "touch_activity"):

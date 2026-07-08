@@ -485,8 +485,9 @@ The project is still too large. Biggest pressure points:
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.
-- `backend/autonomy/task_runner.py` should stay internal-only; do not add demo,
-  review, or product UI paths back into it.
+- `backend/autonomy/task_runner.py` should stay detached from runtime and
+  gateway construction unless it is rebuilt behind a complete product-visible
+  repair loop.
 - Long docs should stay concise and current.
 
 ## Verification Floor
