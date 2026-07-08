@@ -330,7 +330,9 @@ Delete or isolate code that only exists as:
    `SignalMarkerRule` table. New branches must use `_contract()` instead of
    hand-writing full `TaskContract(...)` blocks. Simple capability families
    must go through the `CapabilityRule` table; execution-path state must flow
-   through `TaskContractDraft` instead of scattered local variables.
+   through `TaskContractDraft` instead of scattered local variables. Commander
+   must not keep compatibility wrappers for local-document shortcuts; those
+   belong to `intent_router` and `local_doc_shortcuts`.
 
 5. Frontend task-result presentation
 

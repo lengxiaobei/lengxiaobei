@@ -9,7 +9,7 @@ Failure mode the user hit in production (lengxiaobei trace 991d2f2a):
                 让我搜索一下新架构文档：
 
 The model said "search the desktop" when the project literally contains
-``docs/EXECUTION-KERNEL-REBUILD.md``.  The shortcut in ``_check_local_doc``
+``docs/EXECUTION-KERNEL-REBUILD.md``.  The shortcut in ``check_local_doc``
 matches the user's request, and
 ``handle_message`` short-circuits straight to ``filesystem_read``
 without going through the LLM loop.
@@ -19,52 +19,49 @@ from __future__ import annotations
 
 from backend.core.commander import Commander
 from backend.core.direct_turns import format_local_doc_reply
+from backend.core.local_doc_shortcuts import check_local_doc
 
 
-# ── _check_local_doc ────────────────────────────────────────
+# ── check_local_doc ─────────────────────────────────────────
 
 
 def test_matches_new_architecture_doc():
     """The exact user query from the failure trace."""
-    label, path = Commander._check_local_doc("提供下新架构的文档", "提供下新架构的文档")
+    label, path = check_local_doc("提供下新架构的文档", "提供下新架构的文档")
     assert label is not None
     assert "EXECUTION-KERNEL-REBUILD" in path
     assert path.endswith(".md")
 
 
 def test_matches_architecture_doc_keyword():
-    label, path = Commander._check_local_doc("看下架构文档", "看下架构文档")
+    label, path = check_local_doc("看下架构文档", "看下架构文档")
     assert path is not None
     assert "EXECUTION-KERNEL-REBUILD" in path
 
 
 def test_matches_architecture_english():
-    label, path = Commander._check_local_doc("show me the architecture doc", "show me the architecture doc")
+    label, path = check_local_doc("show me the architecture doc", "show me the architecture doc")
     assert path is not None
     assert "EXECUTION-KERNEL-REBUILD" in path
 
 
-def test_missing_shortcut_file_does_not_match(monkeypatch):
+def test_missing_shortcut_file_does_not_match():
     """A stale shortcut must not route the user to a deleted document."""
-    monkeypatch.setattr(
-        Commander,
-        "_LOCAL_DOC_SHORTCUTS",
-        [
-            (
-                "Missing Doc",
-                "MISSING_DOC.md",
-                ("missing doc",),
-                ("看下",),
-                ("missing doc",),
-                ("show",),
-            )
-        ],
-    )
-    assert Commander._check_local_doc("missing doc 看下", "missing doc 看下") is None
+    shortcuts = [
+        (
+            "Missing Doc",
+            "MISSING_DOC.md",
+            ("missing doc",),
+            ("看下",),
+            ("missing doc",),
+            ("show",),
+        )
+    ]
+    assert check_local_doc("missing doc 看下", "missing doc 看下", shortcuts=shortcuts) is None
 
 
 def test_matches_prune_audit_doc():
-    label, path = Commander._check_local_doc("清理审计清单给我看下", "清理审计清单给我看下")
+    label, path = check_local_doc("清理审计清单给我看下", "清理审计清单给我看下")
     assert path is not None
     assert "PRUNE-AUDIT" in path
 
@@ -72,7 +69,7 @@ def test_matches_prune_audit_doc():
 def test_does_not_match_prune_question():
     """"项目边界是什么" is a question about the boundary, not a request
     for the doc.  The shortcut must NOT fire."""
-    result = Commander._check_local_doc("项目边界是什么", "项目边界是什么")
+    result = check_local_doc("项目边界是什么", "项目边界是什么")
     assert result is None
 
 
@@ -85,7 +82,7 @@ def test_does_not_fire_on_questions():
         "清理审计 怎么做",  # how to audit/prune
     ]
     for q in queries:
-        assert Commander._check_local_doc(q, q) is None, f"should not match question: {q}"
+        assert check_local_doc(q, q) is None, f"should not match question: {q}"
 
 
 def test_does_not_fire_on_unrelated_query():
@@ -96,13 +93,13 @@ def test_does_not_fire_on_unrelated_query():
         "跑一下 pytest",
     ]
     for q in queries:
-        assert Commander._check_local_doc(q, q) is None, f"should not match unrelated: {q}"
+        assert check_local_doc(q, q) is None, f"should not match unrelated: {q}"
 
 
 def test_does_not_fire_on_unrelated_keyword_overlap():
     """Even with a known doc phrase in the text, a question should not short-circuit."""
-    assert Commander._check_local_doc("清理审计进度多少", "清理审计进度多少") is None
-    assert Commander._check_local_doc("执行内核多少分", "执行内核多少分") is None
+    assert check_local_doc("清理审计进度多少", "清理审计进度多少") is None
+    assert check_local_doc("执行内核多少分", "执行内核多少分") is None
 
 
 # ── _plan integration ───────────────────────────────────────

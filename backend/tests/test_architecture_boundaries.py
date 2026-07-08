@@ -856,3 +856,20 @@ def test_task_interpreter_keeps_capability_application_out_of_main_builder():
 
     for marker in forbidden:
         assert marker not in infer_source
+
+
+def test_commander_does_not_own_local_doc_shortcuts_or_reference_docs():
+    source = _read("backend/core/commander.py")
+
+    forbidden = [
+        "LOCAL_DOC_SHORTCUTS",
+        "check_local_doc",
+        "_check_local_doc",
+        "_LOCAL_DOC_SHORTCUTS",
+        "Hermes-style",
+        "OpenClaw",
+        "OpenHuman",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source

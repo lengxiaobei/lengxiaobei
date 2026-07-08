@@ -1,16 +1,11 @@
 """Unified commander — the single conversation handler for LengXiaobei.
 
-Uses a single Hermes-style loop:
+Uses a single execution loop:
 
     message → intent routing → [control reply | multi-turn LLM loop] → memory → response
 
 Natural-language turns enter the model or a bounded task executor.
 Only narrow system-control intents get deterministic replies.
-
-参考来源：
-- OpenClaw：Gateway 将多渠道消息交给 Commander，Commander 规划再交给 Dispatcher。
-- OpenHuman：规划前先检索长期记忆，把记忆树作为上下文血脉。
-- Hermes：单循环 — 感知→思考→行动→反思→技能沉淀。
 """
 
 from __future__ import annotations
@@ -26,10 +21,6 @@ from backend.core.agent_types import (
     AgentConfig, Phase, RunState, ToolSpec,
 )
 from backend.core.bounded_execution import run_bounded_plan
-from backend.core.local_doc_shortcuts import (
-    LOCAL_DOC_SHORTCUTS,
-    check_local_doc,
-)
 from backend.core.llm_loop_round import (
     LLMCallFailedError,
     prepare_llm_round,
@@ -861,21 +852,10 @@ class Commander:
         """Load active goals from stored data."""
         self._active_goals = [s.get("metadata", s) for s in stored] if stored else []
 
-    # ------------------------------------------------------------------
-    # Planner helpers — normalized / compact forms computed once in _plan
-    # ------------------------------------------------------------------
-
-    _LOCAL_DOC_SHORTCUTS = LOCAL_DOC_SHORTCUTS
-
-    @classmethod
-    def _check_local_doc(cls, compact: str, norm: str) -> tuple[str, str] | None:
-        return check_local_doc(compact, norm, shortcuts=cls._LOCAL_DOC_SHORTCUTS)
-
     def _plan(self, text: str, session_context: str = "") -> TaskPlan:
         return intent_router.plan_text(
             text,
             session_context=session_context,
-            local_doc_shortcuts=self._LOCAL_DOC_SHORTCUTS,
         )
 
     # ------------------------------------------------------------------
