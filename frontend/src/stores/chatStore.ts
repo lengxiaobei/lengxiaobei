@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { apiJson, streamSse, ApiError } from "../api/client";
 import { recordFailureFeedback } from "../api/failureFeedback";
+import {
+  nextQueuedForSession,
+  popQueuedForSession,
+  type QueuedMessage,
+  type QueueBySession,
+} from "./chatQueue";
 
 const EMPTY_ASSISTANT_REPLY = "我这次没拿到可用回复。可以直接重试；如果还不行，就把目标缩成一个更小的动作。";
 
@@ -157,11 +163,6 @@ type ChatStore = {
 };
 
 /** A message parked in the per-session queue. */
-export type QueuedMessage = {
-  id: string;
-  text: string;
-};
-
 // Generate ids that match the backend's ``client_id`` convention
 // (``u-<uuid>`` for user, ``a-<uuid>`` for assistant). Same id space
 // lets optimistic messages and backend history keep stable identity.
@@ -606,23 +607,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         // already idle.  Done async without await so the finally
         // block doesn't block on a network call.
         if (!fellBack && get().busyInputMode === "queue") {
-          const sid = sessionIdForTurn;
-          if (sid) {
-            const list = get().queueBySession[sid] || [];
-            if (list.length > 0 && get().activeSessionId === sid) {
-              const next = list[0];
-              // Drop the head synchronously so the UI updates
-              // before the next send() appends a fresh user msg.
-              set((s) => {
-                const remaining = (s.queueBySession[sid] || []).slice(1);
-                const nextMap = { ...s.queueBySession };
-                if (remaining.length === 0) delete nextMap[sid];
-                else nextMap[sid] = remaining;
-                return { queueBySession: nextMap };
-              });
-              // Fire-and-forget — same flow as the user clicking Send.
-              void get().send(next.text);
-            }
+          const next = nextQueuedForSession(get().queueBySession, get().activeSessionId);
+          if (next) {
+            // Drop the head synchronously so the UI updates before
+            // send() appends a fresh user + draft pair for that same
+            // visible session.
+            set((s) => ({
+              queueBySession: popQueuedForSession(s.queueBySession, next.sessionId),
+            }));
+            // Fire-and-forget — same flow as the user clicking Send.
+            void get().send(next.message.text);
           }
         }
         if (!fellBack) {
@@ -750,6 +744,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const messages = await loadHistoryMessages(sessionId);
       set({ activeSessionId: sessionId, messages });
       saveMessagesForSession(messages, sessionId);
+      const next = nextQueuedForSession(get().queueBySession, sessionId);
+      if (next && !get().sending) {
+        set((s) => ({
+          queueBySession: popQueuedForSession(s.queueBySession, next.sessionId),
+        }));
+        void get().send(next.message.text);
+      }
       // refresh badges (is_active flag moves)
       get().loadSessions().catch(() => undefined);
     } catch {
@@ -901,7 +902,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     set((s) => {
       const list = s.queueBySession[sid] || [];
       const next = list.filter((q) => q.id !== queueId);
-      const nextMap = { ...s.queueBySession };
+      const nextMap: QueueBySession = { ...s.queueBySession };
       if (next.length === 0) delete nextMap[sid];
       else nextMap[sid] = next;
       return { queueBySession: nextMap };
