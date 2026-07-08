@@ -143,7 +143,7 @@ def _looks_like_permission_handoff(text: str) -> bool:
     if not compact:
         return False
     if not any(marker in compact for marker in (
-        "要不要我", "要我先", "要我现在", "需要我继续", "需要我下次",
+        "要不要我", "要我先", "要我现在", "要先做", "需要我继续", "需要我下次",
         "是否需要我", "我可以继续", "我可以接着", "你想往哪边走",
     )):
         return False

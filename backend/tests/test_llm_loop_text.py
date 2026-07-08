@@ -259,6 +259,28 @@ def test_deferred_tool_offer_at_round_limit_drops_permission_tail():
     assert "要我现在" not in state.final_reply
 
 
+def test_deferred_direction_choice_at_round_limit_drops_choice_tail():
+    state = RunState(round_num=3)
+    state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
+
+    decision = handle_text_only_reply(
+        llm_response=(
+            "根因清楚了：commander.py 没变小，是因为新增决策点持续回填。\n\n"
+            "要先做 1 还是 2？做 1 我读 handle_message，做 2 我列新增决策点。"
+        ),
+        state=state,
+        task_contract=_contract(),
+        max_tool_rounds=3,
+        strip_tool_tags=_strip,
+        looks_like_unfulfilled_intent=lambda _text: False,
+        looks_like_deferred_tool_offer=looks_like_deferred_tool_offer,
+    )
+
+    assert decision.action == "break"
+    assert state.final_reply == "根因清楚了：commander.py 没变小，是因为新增决策点持续回填。"
+    assert "还是" not in state.final_reply
+
+
 def test_deferred_tool_offer_at_round_limit_uses_honest_fallback_when_only_handoff():
     state = RunState(round_num=3)
     state.tool_observations.append({"tool": "shell_readonly", "args": {}, "result": {"ok": True}})
