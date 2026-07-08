@@ -7,6 +7,7 @@ decides whether a request is a bounded local task, control reply, or chat loop.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -103,6 +104,8 @@ def plan_text(
         return TaskPlan("chat", None, {}, "能力边界问题交给模型回答")
     if "reference_agent_boundary" in task_contract.capabilities:
         return TaskPlan("chat", None, {}, "外部 Agent 参考边界交给模型回答")
+    if not session_context.strip() and looks_like_unanchored_continue_request(text):
+        return TaskPlan("unanchored_continue", None, {}, "缺少可继续的上文，不能自由猜测本地任务")
 
     split_small_task = extract_split_small_task_request(text, task_contract)
     if split_small_task:
@@ -320,3 +323,24 @@ def plan_text(
         )
 
     return TaskPlan("chat", None, {}, "普通对话，由模型自主决定工具使用")
+
+
+def looks_like_unanchored_continue_request(text: str) -> bool:
+    compact = re.sub(r"\s+", "", text or "")
+    if not compact:
+        return False
+    return compact in {
+        "继续",
+        "继续吧",
+        "继续做",
+        "继续做吧",
+        "继续改",
+        "继续改吧",
+        "继续改造",
+        "继续改造吧",
+        "接着",
+        "接着做",
+        "接着做吧",
+        "接着改",
+        "接着改吧",
+    }

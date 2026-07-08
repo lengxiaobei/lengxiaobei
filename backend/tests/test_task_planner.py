@@ -412,10 +412,19 @@ def test_pronoun_followup_does_not_guess_static_ui_targets():
     assert plan.args["objective"] == "我让你优化他"
 
 
-def test_planner_keeps_generic_action_as_general_task_not_chat():
+def test_planner_keeps_unanchored_continue_text_only_without_context():
     cmd = _make_commander()
 
     plan = cmd._plan("继续改造吧")
+
+    assert plan.intent == "unanchored_continue"
+    assert plan.tool is None
+
+
+def test_planner_keeps_anchored_continue_as_general_task_with_context():
+    cmd = _make_commander()
+
+    plan = cmd._plan("继续改造吧", session_context="上一轮：正在修 backend/core/task_feedback.py")
 
     assert plan.intent == "general_task"
     assert plan.args["kind"] == "local_work"

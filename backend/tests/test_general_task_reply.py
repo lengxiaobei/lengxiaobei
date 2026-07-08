@@ -48,12 +48,12 @@ def test_general_task_reply_is_compacted_to_user_readable_summary():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("继续改造吧", include_debug=True))
+    result = asyncio.run(cmd.handle_message("跑一下当前文件结构检查", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_assessment"]["evidence"]["commands_run"] == ["pwd"]
-    assert "只拿到了执行摘要，还没有形成可用结论：继续改造吧" in result["text"]
+    assert "只拿到了执行摘要，还没有形成可用结论：跑一下当前文件结构检查" in result["text"]
     assert "实际动作：" in result["text"]
     assert "执行细节：" not in result["text"]
     assert "运行了 1 项本地命令" in result["text"]
@@ -79,10 +79,10 @@ def test_general_task_reply_compacts_raw_command_dump_and_permission_tail():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("继续改造吧", include_debug=True))
+    result = asyncio.run(cmd.handle_message("跑一下当前文件结构检查", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
-    assert "继续改造吧" in result["text"]
+    assert "跑一下当前文件结构检查" in result["text"]
     assert "实际动作：" in result["text"]
     assert "运行了 1 项本地命令" in result["text"]
     assert "命令输出" not in result["text"]
@@ -102,7 +102,7 @@ def test_general_task_reply_keeps_raw_commands_only_when_record_requested():
 
     cmd = _make_commander(llm_completer=fake_llm)
 
-    result = asyncio.run(cmd.handle_message("继续改造吧，带上执行记录", include_debug=True))
+    result = asyncio.run(cmd.handle_message("检查当前文件结构，带上执行记录", include_debug=True))
 
     assert result["plan"]["intent"] == "general_task"
     assert "执行细节：" in result["text"]

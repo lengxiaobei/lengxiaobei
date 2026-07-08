@@ -78,7 +78,7 @@ def test_start_detached_uses_new_session_and_pid_file():
 
 
 def test_acceptance_runs_real_dev_runtime_check():
-    script = _read("scripts/product_acceptance.py")
+    script = _read("scripts/product_acceptance_scenarios.py")
 
     startup_block = script.split('name="startup_workbench"', 1)[1].split("Scenario(", 1)[0]
     assert "scripts/check_dev_runtime.py" in startup_block

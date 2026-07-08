@@ -774,6 +774,25 @@ def test_gateway_restart_request_is_deterministic():
     assert "/home/xpz" not in reply
 
 
+def test_unanchored_continue_stops_without_tools_or_llm():
+    async def unused_llm(**kwargs):
+        raise AssertionError("unanchored continue should not call the LLM")
+
+    commander = Commander(
+        dispatcher=None,
+        memory=_Memory(),
+        logger=None,
+        llm_completer=unused_llm,
+    )
+
+    result = asyncio.run(commander.handle_message("继续改造吧", include_debug=True))
+
+    assert result["plan"]["intent"] == "unanchored_continue"
+    assert result["text"] == "这句缺少可继续的对象。我不能在没有上文锚点时乱跑本地工具。"
+    assert result["tool_calls"] == []
+    assert result["task_run"] is None
+
+
 def test_bounded_deterministic_intent_does_not_need_commander_object():
     plan = TaskPlan(
         "gateway_restart",
