@@ -35,7 +35,7 @@ def test_code_engineer_fails_without_concrete_plan_and_writes_no_report(tmp_path
     assert not (tmp_path / "data/autonomy/code_snapshot.md").exists()
 
 
-def test_code_engineer_rejects_read_only_plan_even_when_verification_passes(tmp_path) -> None:
+def test_code_engineer_skips_verification_for_read_only_plan(tmp_path) -> None:
     source = tmp_path / "app.py"
     source.write_text("VALUE = 1\n", encoding="utf-8")
 
@@ -48,14 +48,68 @@ def test_code_engineer_rejects_read_only_plan_even_when_verification_passes(tmp_
 """
 
     engineer = CodeEngineer(tmp_path, fake_llm)
-    engineer._verify = lambda: {"ok": True, "stage": "tests"}
+    verify_called = False
 
-    result = asyncio.run(engineer.execute(CodeTask("fix VALUE", target_files=["app.py"])))
+    def fail_if_called():
+        nonlocal verify_called
+        verify_called = True
+        raise AssertionError("read-only plans must not run project verification")
+
+    engineer._verify = fail_if_called
+
+    result = asyncio.run(engineer.execute(CodeTask("fix VALUE", target_files=["app.py"], max_iterations=1)))
 
     assert result["ok"] is False
     assert result["files_changed"] == []
-    assert "no real source files" in result["summary"]
+    assert result["iterations"][0]["verification"]["stage"] == "skipped_no_changes"
+    assert "no edit/write file changes" in result["iterations"][0]["verification"]["error"]
+    assert "no edit/write file changes" in result["error"]
+    assert verify_called is False
     assert source.read_text(encoding="utf-8") == "VALUE = 1\n"
+
+
+def test_code_engineer_retries_after_no_change_plan_and_then_verifies(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+    calls = {"plan": 0, "verify": 0}
+
+    async def fake_llm(prompt: str) -> str:
+        calls["plan"] += 1
+        if calls["plan"] == 1:
+            return """
+[
+  {"action": "read", "file": "app.py", "reason": "inspect"}
+]
+"""
+        assert "no edit/write file changes" in prompt
+        return """
+[
+  {
+    "action": "edit",
+    "file": "app.py",
+    "old_string": "VALUE = 1",
+    "new_string": "VALUE = 2",
+    "reason": "apply fix"
+  }
+]
+"""
+
+    engineer = CodeEngineer(tmp_path, fake_llm)
+
+    def fake_verify():
+        calls["verify"] += 1
+        return {"ok": True, "stage": "project_checks", "checks": []}
+
+    engineer._verify = fake_verify
+
+    result = asyncio.run(engineer.execute(CodeTask("fix VALUE", target_files=["app.py"], max_iterations=2)))
+
+    assert result["ok"] is True
+    assert result["files_changed"] == ["app.py"]
+    assert calls == {"plan": 2, "verify": 1}
+    assert result["iterations"][0]["verification"]["stage"] == "skipped_no_changes"
+    assert result["iterations"][1]["verification"]["stage"] == "project_checks"
+    assert source.read_text(encoding="utf-8") == "VALUE = 2\n"
 
 
 def test_code_engineer_rejects_self_report_artifact_writes(tmp_path) -> None:
@@ -72,13 +126,15 @@ def test_code_engineer_rejects_self_report_artifact_writes(tmp_path) -> None:
 """
 
     engineer = CodeEngineer(tmp_path, fake_llm)
-    engineer._verify = lambda: {"ok": True, "stage": "tests"}
+    engineer._verify = lambda: (_ for _ in ()).throw(AssertionError("self-report writes must not run verification"))
 
-    result = asyncio.run(engineer.execute(CodeTask("fix the project")))
+    result = asyncio.run(engineer.execute(CodeTask("fix the project", max_iterations=1)))
 
     assert result["ok"] is False
     assert result["files_changed"] == []
     assert not (tmp_path / "data/autonomy/code_snapshot.md").exists()
+    assert result["iterations"][0]["verification"]["stage"] == "skipped_no_changes"
+    assert "no edit/write file changes" in result["error"]
     assert result["iterations"][0]["execution"][0]["ok"] is False
     assert "self-report artifacts" in result["iterations"][0]["execution"][0]["error"]
 
@@ -102,13 +158,15 @@ def test_code_engineer_rejects_self_report_artifact_edits(tmp_path) -> None:
 """
 
     engineer = CodeEngineer(tmp_path, fake_llm)
-    engineer._verify = lambda: {"ok": True, "stage": "tests"}
+    engineer._verify = lambda: (_ for _ in ()).throw(AssertionError("self-report edits must not run verification"))
 
-    result = asyncio.run(engineer.execute(CodeTask("fix the project")))
+    result = asyncio.run(engineer.execute(CodeTask("fix the project", max_iterations=1)))
 
     assert result["ok"] is False
     assert result["files_changed"] == []
     assert report.read_text(encoding="utf-8") == "{}\n"
+    assert result["iterations"][0]["verification"]["stage"] == "skipped_no_changes"
+    assert "no edit/write file changes" in result["error"]
     assert "self-report artifacts" in result["iterations"][0]["execution"][0]["error"]
 
 

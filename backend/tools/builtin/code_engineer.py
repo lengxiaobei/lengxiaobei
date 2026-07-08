@@ -147,6 +147,19 @@ class CodeEngineer:
 
             # Step 2: Execute plan
             execution_log = self._execute_plan(plan)
+            iteration_changes = self._files_changed_from_execution(execution_log)
+            if not iteration_changes:
+                verification = self._skipped_verification_no_changes()
+                iterations.append({
+                    "iteration": i + 1,
+                    "plan": [self._step_to_dict(s) for s in plan],
+                    "execution": execution_log,
+                    "verification": verification,
+                })
+                current_description = self._build_retry_prompt(
+                    task.description, execution_log, verification
+                )
+                continue
 
             # Step 3: Verify
             verification = self._verify()
@@ -183,11 +196,24 @@ class CodeEngineer:
                 task.description, execution_log, verification
             )
 
+        files_changed = self._files_changed_from_iterations(iterations)
+        last_verification = (
+            iterations[-1].get("verification")
+            if iterations and isinstance(iterations[-1], dict)
+            else {}
+        )
+        last_error = (
+            str(last_verification.get("error") or "").strip()
+            if isinstance(last_verification, dict)
+            else ""
+        )
         return {
             "ok": False,
             "iterations": iterations,
-            "files_changed": self._files_changed_from_iterations(iterations),
+            "files_changed": files_changed,
+            "verification": last_verification if isinstance(last_verification, dict) else {},
             "summary": f"Task failed after {task.max_iterations} iterations",
+            "error": last_error or f"code_engineer failed after {task.max_iterations} iteration(s)",
         }
 
     # ------------------------------------------------------------------
@@ -404,6 +430,15 @@ class CodeEngineer:
             "checks": checks,
         }
 
+    @staticmethod
+    def _skipped_verification_no_changes() -> dict[str, Any]:
+        return {
+            "ok": False,
+            "stage": "skipped_no_changes",
+            "checks": [],
+            "error": "code_engineer produced no edit/write file changes",
+        }
+
     def _build_retry_prompt(self, original: str, execution_log: list[dict[str, Any]], verification: dict[str, Any]) -> str:
         """Build a prompt for retrying with error context."""
         errors = [item for item in execution_log if not item.get("ok")]
@@ -446,21 +481,30 @@ class CodeEngineer:
         changed: list[str] = []
         seen: set[str] = set()
         for iteration in iterations:
-            for item in iteration.get("execution") or []:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("action") not in {"edit", "write"}:
-                    continue
-                path = item.get("file") or item.get("path")
-                if not path:
-                    continue
-                value = str(path)
-                if CodeEngineer._is_self_report_artifact(value):
-                    continue
+            for value in CodeEngineer._files_changed_from_execution(iteration.get("execution") or []):
                 if value in seen:
                     continue
                 seen.add(value)
                 changed.append(value)
+        return changed
+
+    @staticmethod
+    def _files_changed_from_execution(execution_log: list[dict[str, Any]]) -> list[str]:
+        changed: list[str] = []
+        for item in execution_log:
+            if not isinstance(item, dict):
+                continue
+            if item.get("action") not in {"edit", "write"}:
+                continue
+            if item.get("ok") is not True:
+                continue
+            path = item.get("file") or item.get("path")
+            if not path:
+                continue
+            value = str(path)
+            if CodeEngineer._is_self_report_artifact(value):
+                continue
+            changed.append(value)
         return changed
 
     @staticmethod
