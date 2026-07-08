@@ -117,8 +117,29 @@ def test_compose_chat_turn_adds_reply_quality_feedback_boundary():
     assert result.calls == 1
     assert "这是对助手回复质量的完整反馈" in calls[0][0]["content"]
     assert "不是让用户补案例" in calls[0][0]["content"]
+    assert "收在本轮响应边界" in calls[0][0]["content"]
     assert "不要要求用户点名哪条" in calls[0][0]["content"]
     assert "重发问题、补场景或继续验证" in calls[0][0]["content"]
+    assert "不能写用户下一条该怎么输入" in calls[0][0]["content"]
+
+
+def test_compose_chat_turn_treats_colloquial_mismatched_reply_feedback_as_complete():
+    calls: list[list[dict[str, str]]] = []
+
+    async def _call_llm(history, system):
+        calls.append([dict(message) for message in history])
+        return "这轮回复没对上，我按当前反馈收住。"
+
+    asyncio.run(compose_chat_turn(
+        user_text="他这回复驴冲不对马嘴",
+        session_context="",
+        call_llm=_call_llm,
+        parse_tool_calls=parse_tool_calls,
+        strip_tool_tags=str.strip,
+    ))
+
+    assert "这是对助手回复质量的完整反馈" in calls[0][0]["content"]
+    assert "不是让用户补案例" in calls[0][0]["content"]
 
 
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():

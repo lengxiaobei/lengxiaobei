@@ -80,8 +80,8 @@ def _scenario_turn_guide(user_text: str) -> str:
     if _looks_like_reply_quality_feedback(text):
         return (
             "【本句判断】这是对助手回复质量的完整反馈，不是让用户补案例。"
-            "直接承认错位，收在你的下一轮处理边界；不要要求用户点名哪条、"
-            "重发问题、补场景或继续验证，结尾不能把下一步交给用户。"
+            "直接承认错位，收在本轮响应边界；不要要求用户点名哪条、"
+            "重发问题、补场景或继续验证，结尾不能把下一步交给用户，也不能写用户下一条该怎么输入。"
         )
     return ""
 
@@ -102,7 +102,7 @@ def _looks_like_reply_quality_feedback(text: str) -> bool:
     return (
         any(subject in compact for subject in ("回复", "回答", "答复", "聊天"))
         and any(issue in compact for issue in (
-            "驴唇不对马嘴", "答非所问", "没对上", "不对位", "弱智", "离谱",
+            "不对马嘴", "答非所问", "没对上", "不对位", "弱智", "离谱",
         ))
     )
 
