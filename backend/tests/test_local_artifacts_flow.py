@@ -7,7 +7,7 @@ import logging
 
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
-from backend.core.local_artifact_actions import run_remove_recent_artifact
+from backend.core.local_artifact_actions import run_open_recent_artifact, run_remove_recent_artifact
 from backend.core.local_artifact_planning import extract_local_markdown_artifact_request
 
 
@@ -891,3 +891,34 @@ def test_recent_artifact_delete_failure_lists_problem_without_processing_record(
     assert "没有完全删干净" in reply
     assert "/tmp/old-page/index.html" in reply
     assert "处理记录" not in reply
+
+
+def test_recent_artifact_open_failure_uses_product_target_label():
+    async def fake_open(name, args):
+        assert name == "shell_exec"
+        assert args["command"].startswith("open ")
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "open failed",
+            },
+        }
+
+    reply, tool_calls, _observations = asyncio.run(run_open_recent_artifact(
+        {
+            "title": "贪吃蛇小游戏",
+            "path": "/tmp/lxb/贪吃蛇小游戏 启动.command",
+            "target_path": "/tmp/lxb/贪吃蛇小游戏 启动.command",
+            "target_kind": "launcher",
+        },
+        execute_tool=fake_open,
+        unwrap_tool_payload=lambda value: value.get("result") if isinstance(value, dict) else value,
+    ))
+
+    assert len(tool_calls) == 1
+    assert "没有成功" in reply
+    assert "- 目标：桌面入口" in reply
+    assert "launcher" not in reply

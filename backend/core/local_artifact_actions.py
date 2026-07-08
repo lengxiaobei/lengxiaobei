@@ -39,9 +39,10 @@ async def run_open_recent_artifact(
     error = ""
     if isinstance(payload, dict):
         error = str(payload.get("stderr") or payload.get("error") or payload.get("stdout") or "").strip()
+    target_label = recent_artifact_display_label(target_kind, target_path)
     return (
         f"我尝试打开「{title}」，但没有成功。\n"
-        f"- 目标：{target_kind}\n"
+        f"- 目标：{target_label}\n"
         f"- 原因：{error or '系统没有返回更多错误信息'}"
     ), tool_calls, observations
 

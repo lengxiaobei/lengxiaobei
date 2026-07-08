@@ -193,6 +193,11 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_bounded_execution_flow.py::test_explicit_browser_search_runs_tool_and_closes_loop",
                     "backend/tests/test_local_artifacts_flow.py::test_local_html_artifact_writes_verifies_and_closes_loop",
                     "backend/tests/test_local_artifacts_flow.py::test_local_html_artifact_installs_desktop_launcher_when_requested",
+                    "backend/tests/test_local_artifacts_flow.py::test_recent_artifact_install_writes_launcher_and_chmods",
+                    "backend/tests/test_local_artifacts_flow.py::test_recent_artifact_open_runs_shell_open",
+                    "backend/tests/test_local_artifacts_flow.py::test_recent_artifact_remove_deletes_targets",
+                    "backend/tests/test_local_artifacts_flow.py::test_recent_html_artifact_revision_writes_visible_update_and_reopens",
+                    "backend/tests/test_local_artifacts_flow.py::test_recent_artifact_open_failure_uses_product_target_label",
                     "-q",
                 )
             ),
