@@ -786,6 +786,9 @@ def test_frontend_task_evidence_is_humanized_before_rendering():
         assert "tool_call" not in source
     assert "humanTaskEvidenceList" not in outcome
     assert "humanTaskEvidenceList" in cards
+    assert "run.evidence" not in outcome
+    assert "taskRunArtifactPaths" not in outcome
+    assert "taskStatusLabel" not in outcome
     assert "const failures = uniqueStrings([" not in outcome
     assert "const failures = uniqueStrings([" not in cards
     assert "const checks = uniqueStrings([" not in cards

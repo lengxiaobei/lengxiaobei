@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Copy, ListChecks, RefreshCw, ShieldCheck, X } fro
 import { useCallback, useState } from "react";
 import type { ChatMessage } from "../../stores/chatStore";
 import { shortPath } from "./evidenceLabels";
-import { normalizeTaskStatus, uniqueStrings } from "./taskResultUtils";
+import { normalizeTaskStatus } from "./taskResultUtils";
 
 export function TaskOutcomePanel({
   taskRun,
@@ -121,24 +121,14 @@ export function taskOutcomeActionPayloadText(message: ChatMessage, actionId: str
 export function buildVerifyDisplayText(message: ChatMessage): string {
   const run = message.taskRun;
   if (!run) return "补检查：上一次处理";
-  const evidence = run.evidence || {};
-  const changed = uniqueStrings([
-    ...(evidence?.files_changed ?? []),
-    ...(evidence?.artifacts ?? []),
-    ...taskRunArtifactPaths(run),
-  ]);
-  const target = changed[0] || run.objective || "上一次处理";
+  const target = taskOutcomeDisplayTarget(run, "verify");
   return `补检查：${shortActionTarget(target)}`;
 }
 
 export function buildSplitSmallDisplayText(message: ChatMessage): string {
   const run = message.taskRun;
-  const target = run?.objective || "上一次处理";
+  const target = run ? taskOutcomeDisplayTarget(run, "split_small") : "上一次处理";
   return `拆小再试：${shortActionTarget(target)}`;
-}
-
-function taskRunArtifactPaths(run?: ChatMessage["taskRun"]): string[] {
-  return uniqueStrings((run?.artifacts ?? []).map((item) => item.path));
 }
 
 function hasTaskOutcomeAction(run: NonNullable<ChatMessage["taskRun"]>, actionId: string): boolean {
@@ -158,28 +148,13 @@ function taskOutcomeActionFallbackLabel(actionId: string): string {
   return "继续处理";
 }
 
-export function taskStatusLabel(
-  status: string,
-  run?: ChatMessage["taskRun"],
-): string {
-  const evidence = run?.evidence;
-  if (status === "completed") {
-    if (evidence?.artifacts?.length) return "已生成产物";
-    if (evidence?.browser_actions?.length) return "浏览器已操作";
-    if (evidence?.web_queries?.length) return "已整理资料";
-    if (evidence?.files_read?.length) return "已读文件";
-    if (evidence?.files_changed?.length) return "已处理文件";
-    if (evidence?.commands_run?.length) return "命令已执行";
-    return "已完成";
-  }
-  const labels: Record<string, string> = {
-    answered: "已回答",
-    completed_unverified: "做了，待检查",
-    incomplete: "没做完整",
-    blocked: "卡住了",
-    stalled: "没有执行",
-  };
-  return labels[status] || status;
+function taskOutcomeDisplayTarget(run: NonNullable<ChatMessage["taskRun"]>, actionId: string): string {
+  const action = findTaskOutcomeAction(run, actionId);
+  return action?.path
+    || run.presentation?.artifact_summary?.[0]
+    || run.presentation?.headline
+    || run.objective
+    || "上一次处理";
 }
 
 export function shouldShowTaskRunOutcomePanel(taskRun?: ChatMessage["taskRun"]): boolean {

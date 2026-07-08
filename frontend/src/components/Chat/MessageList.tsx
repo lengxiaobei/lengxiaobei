@@ -23,7 +23,6 @@ import {
   buildVerifyDisplayText,
   shouldShowTaskRunOutcomePanel,
   taskOutcomeActionPayloadText,
-  taskStatusLabel,
 } from "./TaskOutcomePanel";
 import {
   TaskCodeChangeCard,
