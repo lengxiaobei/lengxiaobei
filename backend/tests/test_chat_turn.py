@@ -47,11 +47,12 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "单一立场" in calls[0][1]
     assert "不写两种可能、条件分叉、用户动作建议" in calls[0][1]
     assert "来源包、记录、本提示或内部规则" in calls[0][1]
-    assert "每句都用陈述句" in calls[0][1]
-    assert "不用疑问、祈使或索要内容" in calls[0][1]
+    assert "每句用陈述句" in calls[0][1]
+    assert "不疑问、不祈使、不索要" in calls[0][1]
     assert "不追问" in calls[0][1]
-    assert "不靠以后承诺收尾" in calls[0][1]
-    assert "工程工作、下一步或修正责任交给用户/他人" in calls[0][1]
+    assert "不靠以后承诺" in calls[0][1]
+    assert "收尾落在我的判断或动作" in calls[0][1]
+    assert "不把下一步交给用户/他人" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
@@ -123,7 +124,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "只回应当前这一句" in prompt
     assert "先接住问题或反馈" in prompt
     assert "再给判断" in prompt
-    assert "收在能确定的判断里" in prompt
+    assert "收在当前能确定处" in prompt
     assert "说跑偏" in prompt
     assert "第二人称批评，默认指当前协作" in prompt
     assert "先担偏差" in prompt
@@ -137,11 +138,12 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "不写两种可能、条件分叉、用户动作建议" in prompt
     assert "不写标题、清单、流程框架" in prompt
     assert "本提示或内部规则" in prompt
-    assert "每句都用陈述句" in prompt
-    assert "不用疑问、祈使或索要内容" in prompt
+    assert "每句用陈述句" in prompt
+    assert "不疑问、不祈使、不索要" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
-    assert "不靠以后承诺收尾" in prompt
-    assert "工程工作、下一步或修正责任交给用户/他人" in prompt
+    assert "不靠以后承诺" in prompt
+    assert "收尾落在我的判断或动作" in prompt
+    assert "不把下一步交给用户/他人" in prompt
     assert "产品/架构给方向、取舍和最小落地" in prompt
     assert "没有工具结果时不编" in prompt
     assert "标准清单" not in prompt
