@@ -40,6 +40,35 @@ def _wait_for(url: str, label: str) -> None:
     raise RuntimeError(f"{label} was not reachable at {url}: {last_error}")
 
 
+def _assert_dev_workbench(frontend_url: str) -> None:
+    """Check the served Vite modules still expose the product workbench."""
+    workbench = _get(f"{frontend_url}/src/components/Chat/WorkbenchPanel.tsx")
+    chat_page = _get(f"{frontend_url}/src/pages/ChatPage.tsx")
+    required = (
+        "冷小北工作台",
+        "快速派活",
+        "产品体检",
+        "启动检查",
+        "核心路径检查",
+        "最近交付",
+    )
+    missing = [item for item in required if item not in workbench]
+    if missing:
+        raise RuntimeError(f"frontend workbench module is missing product labels: {missing}")
+
+    served = "\n".join([workbench, chat_page])
+    forbidden = (
+        "task_contract",
+        "task_assessment",
+        "tool_call",
+        "raw tool",
+        "trace id",
+    )
+    leaked = [item for item in forbidden if item in served.lower()]
+    if leaked:
+        raise RuntimeError(f"frontend workbench module leaks internal labels: {leaked}")
+
+
 def main() -> int:
     backend_port = _free_port()
     frontend_port = _free_port()
@@ -87,6 +116,7 @@ def main() -> int:
             html = _get(frontend_url)
             if "root" not in html:
                 raise RuntimeError("frontend returned unexpected HTML")
+            _assert_dev_workbench(frontend_url)
             print(f"dev runtime ok: {frontend_url} -> {backend_url}")
             return 0
         finally:

@@ -94,3 +94,15 @@ def test_dev_runtime_check_uses_temp_state_and_verifies_after_start_returns():
     assert '["bash", "scripts/dev_stop.sh"]' in script
     assert "time.sleep(1)" in script
     assert "frontend proxy health" in script
+
+
+def test_dev_runtime_check_verifies_served_workbench_module():
+    script = _read("scripts/check_dev_runtime.py")
+
+    assert "def _assert_dev_workbench" in script
+    assert "/src/components/Chat/WorkbenchPanel.tsx" in script
+    assert "/src/pages/ChatPage.tsx" in script
+    assert "冷小北工作台" in script
+    assert "快速派活" in script
+    assert "task_contract" in script
+    assert "_assert_dev_workbench(frontend_url)" in script
