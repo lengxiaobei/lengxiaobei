@@ -495,6 +495,15 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is discussing product architecture, not requesting execution",
         )
 
+    if _looks_like_thread_coordination_notice(raw):
+        return _contract(
+            signals,
+            kind="chat",
+            capabilities=["conversation"],
+            acceptance_checks=["确认协作边界，不把会话名称误当成本地任务"],
+            reason="user is giving thread coordination context, not requesting execution",
+        )
+
     if _looks_like_git_status_or_commit_advice(raw):
         return _contract(
             signals,
@@ -615,6 +624,27 @@ def _looks_like_product_architecture_opinion(text: str) -> bool:
         "方向", "形态", "更方便", "更合理",
     ))
     return product_surface and opinion_shape
+
+
+def _looks_like_thread_coordination_notice(text: str) -> bool:
+    raw = text or ""
+    if _LOCAL_FILE_PATH_RE.search(raw):
+        return False
+    if _asks_for_project_check(raw) or _asks_to_mutate_code(raw):
+        name_notice = _has_any_marker(raw, (
+            "会话名称", "线程名称", "名称是", "名字是", "叫",
+        ))
+        if not name_notice:
+            return False
+    coordination_surface = _has_any_marker(raw, (
+        "另一个会话", "那个会话", "并行会话", "同时在工作",
+        "会话名称", "线程名称", "thread", "codex_delegation",
+    ))
+    coordination_shape = _has_any_marker(raw, (
+        "名称是", "叫", "在做", "正在", "沟通", "不妨沟通",
+        "边界", "冲突", "避开", "负责",
+    ))
+    return coordination_surface and coordination_shape
 
 
 def _looks_like_assistant_feedback(text: str) -> bool:

@@ -1219,6 +1219,14 @@ def test_task_interpreter_reuses_project_check_planner():
     assert "_ACTUAL_USAGE_VALIDATION_MARKERS" not in source
 
 
+def test_task_interpreter_has_thread_coordination_boundary():
+    source = _read("backend/core/task_interpreter.py")
+
+    assert "_looks_like_thread_coordination_notice" in source
+    assert "会话名称" in source
+    assert "误当成本地任务" in source
+
+
 def test_task_interpreter_centralizes_task_contract_construction():
     source = _read("backend/core/task_interpreter.py")
 

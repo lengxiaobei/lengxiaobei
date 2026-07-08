@@ -144,6 +144,19 @@ def test_actual_usage_feedback_routes_to_project_check():
     assert plan.args["purpose"] == "usage_validation"
 
 
+def test_thread_coordination_notice_stays_plain_conversation():
+    cmd = _make_commander()
+    text = "你是同时在工作，如果有问题不妨沟通下。另一个会话名称是查看冷小北优化"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert contract.capabilities == ["conversation"]
+    assert plan.intent == "chat"
+
+
 def test_user_frustration_stays_plain_conversation():
     cmd = _make_commander()
     for text in ("我很无语，你知道吗", "我很烦", "真的服了"):
