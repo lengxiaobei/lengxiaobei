@@ -83,6 +83,8 @@ _MEMORY_SEARCH_MARKERS = (
 )
 _SYSTEM_STATUS_MARKERS = (
     "系统状态", "查一下系统状态", "看下系统状态",
+    "模型状态", "模型服务", "当前模型", "模型是否正常", "模型正常吗",
+    "llm status", "model status",
     "system status",
 )
 _REFERENCE_AGENT_MARKERS = (
@@ -443,16 +445,18 @@ def _collect_task_signals(text: str) -> TaskSignals:
         wants_code = False
         wants_code_mutation = False
 
+    wants_system_status = marker_signals["wants_system_status"]
+
     return TaskSignals(
         raw=raw,
         objective=raw.strip()[:240] or "用户请求",
         has_action=has_action,
         has_pasted_data=_has_pasted_data(raw),
-        wants_research=_wants_tool_backed_research(raw),
+        wants_research=_wants_tool_backed_research(raw) and not wants_system_status,
         wants_weather=marker_signals["wants_weather"],
         wants_browser=marker_signals["wants_browser"],
         wants_memory_search=wants_memory_search,
-        wants_system_status=marker_signals["wants_system_status"],
+        wants_system_status=wants_system_status,
         wants_failure_reflection=_asks_for_failure_reflection(raw),
         wants_artifact=marker_signals["wants_artifact"],
         wants_delete_artifact=wants_delete_artifact,

@@ -39,6 +39,30 @@ class _ShellDispatcher:
         }
 
 
+class _StatusDispatcher:
+    def __init__(self):
+        self.calls = []
+
+    async def dispatch(self, name, args):
+        self.calls.append((name, args))
+        assert name == "system_status"
+        return {
+            "ok": True,
+            "tool": name,
+            "result": {
+                "project_root": "/tmp/lengxiaobei",
+                "tools": ["system_status", "shell_exec", "web_search"],
+                "model": {
+                    "provider": "minimax",
+                    "models": ["MiniMax-M3"],
+                    "healthy": False,
+                    "usable": False,
+                    "checked": False,
+                },
+            },
+        }
+
+
 class _ProjectCheckDispatcher:
     def __init__(self, fail_backend=False):
         self.calls = []
@@ -244,6 +268,30 @@ def test_direct_shell_command_runs_tool_and_closes_loop():
     assert "Python 3.12.0" in result["text"]
     assert "当前 Python 版本" in result["text"]
     assert "stdout" not in result["text"]
+
+
+def test_model_status_question_runs_local_status_not_research():
+    dispatcher = _StatusDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-model-status"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=4),
+    )
+
+    result = asyncio.run(cmd.handle_message("当前模型状态正常吗", include_debug=True))
+
+    assert result["plan"]["intent"] == "system_status"
+    assert dispatcher.calls == [("system_status", {})]
+    assert "MiniMax-M3" in result["text"]
+    assert "没有完成健康检查" in result["text"]
+    assert "这轮没有查外网" in result["text"]
+    assert "web_search" not in result["text"]
+    assert "system_status" not in result["text"]
+    assert "ok:true" not in result["text"]
+    assert "贴" not in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
 
 
 def test_direct_shell_planner_does_not_run_vague_natural_language():

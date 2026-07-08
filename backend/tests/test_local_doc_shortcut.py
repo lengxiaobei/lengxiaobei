@@ -134,8 +134,8 @@ def test_system_status_is_foreground_task_not_doc_shortcut():
     cmd = Commander.__new__(Commander)
     plan = cmd._plan("查一下系统状态", session_context="")
 
-    assert plan.intent == "general_task"
-    assert plan.args["capabilities"] == ["system_status"]
+    assert plan.intent == "system_status"
+    assert plan.tool == "system_status"
 
 
 # ── _format_local_doc_reply ─────────────────────────────────

@@ -301,6 +301,13 @@ def plan_text(
         )
 
     if task_contract.requires_tools:
+        if task_contract.capabilities == ["system_status"]:
+            return TaskPlan(
+                "system_status",
+                "system_status",
+                {},
+                "用户请求查看本地系统/模型状态",
+            )
         return TaskPlan(
             "general_task",
             None,

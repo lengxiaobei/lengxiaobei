@@ -98,11 +98,22 @@ async def _browser_action_turn(
     return _result(reply, plan.tool, plan.args, observation)
 
 
+async def _system_status_turn(
+    plan: Any,
+    user_text: str,
+    execute_tool: ToolExecutor,
+) -> DirectTurnResult:
+    observation = await execute_tool(plan.tool, plan.args)
+    reply = format_system_status_reply(user_text, observation)
+    return _result(reply, plan.tool, plan.args, observation)
+
+
 _DIRECT_TURN_EXECUTORS: dict[str, DirectTurnExecutor] = {
     "local_doc_lookup": _local_doc_lookup_turn,
     "local_file_read": _local_file_read_turn,
     "direct_shell": _direct_shell_turn,
     "browser_action": _browser_action_turn,
+    "system_status": _system_status_turn,
 }
 
 DIRECT_TURN_INTENTS = frozenset(_DIRECT_TURN_EXECUTORS)
@@ -114,6 +125,50 @@ def _result(reply: str, tool: str, args: dict[str, Any], observation: Any) -> Di
         observation=observation,
         tool_calls=[{"name": tool, "args": args, "result": observation}],
     )
+
+
+def format_system_status_reply(user_text: str, observation: Any) -> str:
+    payload = _tool_payload(observation)
+    if not isinstance(payload, dict):
+        return "本地状态没读成功：状态工具返回格式异常。"
+
+    model = payload.get("model") if isinstance(payload.get("model"), dict) else {}
+    tools = payload.get("tools") if isinstance(payload.get("tools"), list) else []
+    model_names = [str(item) for item in (model.get("models") or []) if str(item).strip()]
+    primary_model = model_names[0] if model_names else "未配置"
+    checked = bool(model.get("checked"))
+    usable = bool(model.get("usable"))
+    healthy = bool(model.get("healthy"))
+    asks_model = "模型" in user_text or "model" in user_text.lower() or "llm" in user_text.lower()
+
+    if asks_model:
+        if checked and usable:
+            model_line = f"模型服务可用，当前主模型是 {primary_model}。"
+        elif checked and not usable:
+            model_line = f"模型服务刚才没有通过健康检查，当前主模型是 {primary_model}。"
+        elif healthy or usable:
+            model_line = f"模型服务最近有成功记录，当前主模型是 {primary_model}。"
+        else:
+            model_line = f"模型服务还没有完成健康检查，当前主模型是 {primary_model}。"
+        return (
+            f"{model_line}\n"
+            f"本地执行层可用，已加载 {len(tools)} 项本地能力；这轮没有查外网。"
+        )
+
+    status = "正常" if tools else "未确认"
+    return (
+        f"本地工作台状态：{status}。\n"
+        f"已加载 {len(tools)} 项本地能力；当前主模型是 {primary_model}。"
+    )
+
+
+def _tool_payload(observation: Any) -> Any:
+    if not isinstance(observation, dict):
+        return observation
+    result = observation.get("result")
+    if isinstance(result, dict) and "result" in result and "ok" in result:
+        return result.get("result")
+    return result if result is not None else observation
 
 
 def format_local_doc_reply(

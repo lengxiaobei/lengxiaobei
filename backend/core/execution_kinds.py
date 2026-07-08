@@ -60,6 +60,7 @@ USER_PROGRESS_LABELS_BY_PLAN_INTENT: dict[str, dict[str, str]] = {
     "local_doc_lookup": {"executing": "正在读取本地文档"},
     "local_file_read": {"executing": "正在读取文件"},
     "direct_shell": {"executing": "正在运行命令"},
+    "system_status": {"executing": "正在查看本地状态"},
 }
 
 

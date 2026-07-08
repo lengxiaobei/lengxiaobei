@@ -143,6 +143,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_bounded_execution_flow.py::test_direct_shell_command_runs_tool_and_closes_loop",
                     "backend/tests/test_bounded_execution_flow.py::test_project_check_runs_bounded_verification_without_llm_loop",
                     "backend/tests/test_bounded_execution_flow.py::test_product_review_quick_action_runs_checks_without_inventing_three_issues",
+                    "backend/tests/test_bounded_execution_flow.py::test_model_status_question_runs_local_status_not_research",
                     "backend/tests/test_bounded_execution_flow.py::test_project_size_question_runs_size_audit_not_plain_chat",
                     "backend/tests/test_bounded_execution_flow.py::test_startup_check_quick_action_runs_startup_gate",
                     "backend/tests/test_bounded_execution_flow.py::test_core_path_quick_action_runs_full_project_check",
@@ -166,7 +167,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_no_real_code_change",
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_verification_fails_after_changes",
                     "backend/tests/test_code_engineer_tool.py::test_code_engineer_reply_does_not_claim_done_when_verification_failed",
-                    "backend/tests/test_code_engineer_tool.py::test_static_intent_cleanup_uses_boundary_check_not_code_engineer",
+                    "backend/tests/test_code_engineer_tool.py::test_static_intent_cleanup_uses_code_engineer_not_boundary_check",
                     "-q",
                 )
             ),

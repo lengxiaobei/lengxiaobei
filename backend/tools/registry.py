@@ -49,12 +49,14 @@ class ToolRegistry:
         vector_store: Any | None = None,
         dispatcher: Any | None = None,
         llm_completer: Callable[[str, str], Awaitable[str]] | None = None,
+        llm_router: Any | None = None,
     ):
         self.project_root = Path(project_root)
         self.memory = memory
         self.vector_store = vector_store
         self.dispatcher = dispatcher
         self.llm_completer = llm_completer
+        self.llm_router = llm_router
         self._tools: dict[str, Callable[..., Any]] = {}
         self.register("system_status", self._system_status)
         self.register("memory_search", self._memory_search)
@@ -83,10 +85,12 @@ class ToolRegistry:
         memory: Any | None = None,
         vector_store: Any | None = None,
         dispatcher: Any | None = None,
+        llm_router: Any | None = None,
     ) -> None:
         self.memory = memory or self.memory
         self.vector_store = vector_store or self.vector_store
         self.dispatcher = dispatcher or self.dispatcher
+        self.llm_router = llm_router or self.llm_router
 
     def register(self, name: str, func: Callable[..., Any]) -> None:
         self._tools[name] = func
@@ -102,7 +106,28 @@ class ToolRegistry:
 
     def _system_status(self) -> dict[str, Any]:
         visible = [name for name in self.list() if name in _USER_VISIBLE_TOOL_NAMES]
-        return {"project_root": str(self.project_root), "time": time.time(), "tools": visible}
+        status: dict[str, Any] = {}
+        if self.llm_router is not None:
+            try:
+                status = self.llm_router.get_status()
+            except Exception:
+                status = {}
+        primary = status.get("primary") if isinstance(status, dict) else None
+        providers = status.get("providers") if isinstance(status, dict) else {}
+        active = providers.get(primary) if isinstance(providers, dict) and primary else {}
+        model_status = {
+            "provider": primary,
+            "models": list(active.get("models") or []) if isinstance(active, dict) else [],
+            "healthy": bool(active.get("healthy")) if isinstance(active, dict) else False,
+            "usable": bool(active.get("usable")) if isinstance(active, dict) else False,
+            "checked": bool(active.get("last_check")) if isinstance(active, dict) else False,
+        }
+        return {
+            "project_root": str(self.project_root),
+            "time": time.time(),
+            "tools": visible,
+            "model": model_status,
+        }
 
     def _memory_search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
         if self.vector_store:

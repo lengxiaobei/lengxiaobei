@@ -453,9 +453,8 @@ def test_user_tool_queries_enter_foreground_task_loop():
     assert plan.args["capabilities"] == ["memory_search"]
 
     plan = commander._plan("查一下系统状态")
-    assert plan.intent == "general_task"
-    assert plan.tool is None
-    assert plan.args["capabilities"] == ["system_status"]
+    assert plan.intent == "system_status"
+    assert plan.tool == "system_status"
 
     for text in ("反思最近一次失败", "看看现在有什么技能"):
         plan = commander._plan(text)
@@ -810,6 +809,7 @@ def test_direct_turn_registry_is_explicit():
         "local_file_read",
         "direct_shell",
         "browser_action",
+        "system_status",
     }
     assert "general_task" not in intents
 

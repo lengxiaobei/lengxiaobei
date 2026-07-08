@@ -512,6 +512,21 @@ def test_temporal_small_talk_does_not_become_research():
         assert plan.intent == "chat", text
 
 
+def test_model_status_question_routes_to_local_system_status_not_research():
+    cmd = _make_commander()
+
+    for text in ("当前模型状态正常吗", "模型服务现在正常吗", "model status"):
+        contract = infer_task_contract(text)
+        plan = cmd._plan(text)
+
+        assert contract.kind == "local_work", text
+        assert contract.requires_tools is True, text
+        assert contract.capabilities == ["system_status"], text
+        assert "web_research" not in contract.capabilities
+        assert plan.intent == "system_status", text
+        assert plan.tool == "system_status", text
+
+
 def test_weather_requires_tool_lookup_without_news_research():
     cmd = _make_commander()
     contract = infer_task_contract("今天北京天气怎么样")

@@ -55,10 +55,9 @@ def build_runtime(
         vector_store=vector_store,
     )
     dispatcher = Dispatcher(tools=tools, logger=logger, sqlite=sqlite)
-    tools.bind(vector_store=vector_store, dispatcher=dispatcher)
-
     # ── LLM Router ─────────────────────────────────────────────────────
     llm_router = get_router()
+    tools.bind(vector_store=vector_store, dispatcher=dispatcher, llm_router=llm_router)
 
     async def _llm_complete(
         prompt: str,
