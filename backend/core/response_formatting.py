@@ -31,13 +31,30 @@ def format_llm_failure_reply(reason: str, message: str) -> str:
             "智能服务没接上：请求被限流。"
             "先等限流窗口过去，或临时切到备用服务。"
         )
+    if reason == "server_error":
+        return (
+            "智能服务没接上：上游服务这轮返回了临时故障。"
+            "原请求我已经接住；可以直接重试，或先切到备用模型。"
+        )
+    if reason == "timeout":
+        return (
+            "智能服务没接上：这轮响应超时。"
+            "原请求我已经接住；可以直接重试，或把目标拆成更小的一步。"
+        )
     if reason == "context_overflow":
         return (
             "智能服务没接上：上下文太长。"
             "先开一个新会话，或把输入拆成更小的一段再让我处理。"
         )
-    detail = f"卡点：{message[:160]}" if message else "卡点：后端没有返回可用结果。"
-    return f"智能服务没接上：调用失败。{detail}"
+    if reason == "content_policy":
+        return (
+            "智能服务没接上：这轮内容被上游安全策略拦住了。"
+            "我不会把它当成已经完成；需要换一种更具体、可执行的表述重试。"
+        )
+    return (
+        "智能服务没接上：这轮没有拿到可用结果。"
+        "我不会把它当成已经完成；可以直接重试，或临时切到另一个可用服务。"
+    )
 
 
 def fallback_reply_from_tool_observations(

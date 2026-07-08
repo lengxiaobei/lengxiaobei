@@ -15,9 +15,15 @@ from backend.core.turn_result import EMPTY_ASSISTANT_REPLY
 class LLMCallFailedError(Exception):
     """Raised when the LLM completer call fails."""
 
-    def __init__(self, message: str, original_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        original_error: Exception | None = None,
+        reason: str = "",
+    ) -> None:
         super().__init__(message)
         self.original_error = original_error
+        self.reason = reason
 
 
 @dataclass
@@ -65,17 +71,18 @@ async def prepare_llm_round(
         except LLMCallFailedError as exc:
             from backend.core.llm.error_classifier import classify_api_error
             classified = classify_api_error(exc.original_error or exc, 0)
+            reason = exc.reason or classified.reason.value
             logger.warning(
                 "LLM call failed (attempt %d): %s — %s",
                 attempt + 1,
-                classified.reason.value,
+                reason,
                 classified.message[:100],
             )
 
             if classified.should_compress and context_compressor:
                 logger.info(
                     "Triggering context compression due to %s",
-                    classified.reason.value,
+                    reason,
                 )
                 state.conversation = await context_compressor.maybe_compress(state.conversation)
                 system_prompt = build_agent_system_prompt(
@@ -88,7 +95,7 @@ async def prepare_llm_round(
                 continue
 
             failure_reply = format_llm_failure_reply(
-                classified.reason.value,
+                reason,
                 classified.message,
             )
             if classified.retryable and classified.retry_after_seconds > 0:

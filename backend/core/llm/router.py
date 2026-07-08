@@ -245,6 +245,7 @@ class ProviderRouter:
             return {"content": "", "model": "", "provider": "", "usage": {}, "error": "no available providers"}
 
         last_error: str | None = None
+        last_error_reason = ""
         for provider in providers:
             target_model = model or (provider.default_model.id if provider.default_model else "default")
             try:
@@ -265,6 +266,7 @@ class ProviderRouter:
             except Exception as exc:
                 classified = self._record_failure(provider, exc)
                 last_error = f"[{provider.name}] {exc}"
+                last_error_reason = classified.reason.value
                 logger.warning(
                     "Provider %s failed (attempt %d, %s): %s",
                     provider.name,
@@ -274,7 +276,14 @@ class ProviderRouter:
                 )
                 continue
 
-        return {"content": "", "model": "", "provider": "", "usage": {}, "error": f"all providers failed: {last_error}"}
+        return {
+            "content": "",
+            "model": "",
+            "provider": "",
+            "usage": {},
+            "error": f"all providers failed: {last_error}",
+            "error_reason": last_error_reason or "unknown",
+        }
 
     async def chat_stream(
         self,

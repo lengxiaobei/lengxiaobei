@@ -167,8 +167,8 @@ def classify_api_error(error: Exception | str, status_code: int = 0) -> Classifi
             message=str(error)[:200],
         )
 
-    # 500/502/503/504 — Server error
-    if status in (500, 502, 503, 504):
+    # 5xx — Server error, including provider-specific codes like 529.
+    if 500 <= status < 600:
         return ClassifiedError(
             reason=FailoverReason.SERVER_ERROR,
             retryable=True,
@@ -221,6 +221,11 @@ def _matches_any(text: str, patterns: list[str]) -> bool:
 
 def _extract_status_code(text: str) -> int:
     """Try to extract HTTP status code from error text."""
+    leading = re.match(r"\s*(\d{3})\b", text)
+    if leading:
+        code = int(leading.group(1))
+        if 400 <= code < 600:
+            return code
     match = re.search(r"(?:status.*?|code.*?)(\d{3})", text)
     if match:
         code = int(match.group(1))

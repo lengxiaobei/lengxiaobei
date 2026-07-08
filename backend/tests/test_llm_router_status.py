@@ -15,6 +15,13 @@ def test_invalid_api_key_text_is_auth() -> None:
     assert classified.should_rotate_credential is True
 
 
+def test_provider_specific_5xx_is_server_error() -> None:
+    classified = classify_api_error("529 Unknown Status Code")
+
+    assert classified.reason == FailoverReason.SERVER_ERROR
+    assert classified.retryable is True
+
+
 async def _raise_401(*args, **kwargs):
     request = httpx.Request("POST", "https://example.test/v1/chat/completions")
     response = httpx.Response(401, request=request, json={"error": {"message": "Invalid API Key"}})
@@ -37,6 +44,7 @@ def test_auth_failure_marks_provider_unusable(monkeypatch) -> None:
     status = router.get_status()["providers"]["token-plan"]
 
     assert result["error"]
+    assert result["error_reason"] == "auth"
     assert status["healthy"] is False
     assert status["usable"] is False
     assert status["last_error_reason"] == "auth"

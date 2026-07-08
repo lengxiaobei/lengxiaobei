@@ -208,13 +208,33 @@ def test_llm_failure_reply_is_actionable_not_customer_support_copy():
 
 
 def test_llm_failure_reply_for_unknown_keeps_blocker_short():
-    out = format_llm_failure_reply("unknown", "Connection refused while connecting to provider")
+    out = format_llm_failure_reply(
+        "unknown",
+        "LLM router error: all providers failed: [minimax] Server error for https://api.example.test",
+    )
 
     assert out.startswith("智能服务没接上")
-    assert "卡点" in out
+    assert "没有拿到可用结果" in out
+    assert "minimax" not in out.lower()
+    assert "provider" not in out.lower()
+    assert "http" not in out.lower()
+    assert "LLM router" not in out
     assert "模型这边卡住了" not in out
     assert "当前模型" not in out
     assert "暂时不可用" not in out
+
+
+def test_llm_failure_reply_for_server_error_hides_router_details():
+    out = format_llm_failure_reply(
+        "server_error",
+        "all providers failed: [minimax] Server error '529 Unknown Status Code' for url",
+    )
+
+    assert out.startswith("智能服务没接上")
+    assert "临时故障" in out
+    assert "minimax" not in out.lower()
+    assert "provider" not in out.lower()
+    assert "529" not in out
 
 
 def test_llm_failure_reply_avoids_provider_jargon():

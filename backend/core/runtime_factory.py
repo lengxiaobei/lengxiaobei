@@ -10,6 +10,7 @@ from backend.config import get_settings
 from backend.core.commander import Commander
 from backend.core.context import RuntimeContext
 from backend.core.dispatcher import Dispatcher
+from backend.core.llm_loop_round import LLMCallFailedError
 from backend.core.agent_types import AgentConfig
 from backend.core.runtime_tools import register_dispatcher_tools
 from backend.skills import SkillLibrary
@@ -68,7 +69,10 @@ def build_runtime(
         messages.extend(history or [{"role": "user", "content": prompt}])
         result = await llm_router.chat(messages)
         if result.get("error"):
-            raise RuntimeError(f"LLM router error: {result['error']}")
+            raise LLMCallFailedError(
+                "LLM router call failed",
+                reason=str(result.get("error_reason") or "unknown"),
+            )
         content = str(result.get("content") or "")
         if not content:
             raise RuntimeError("LLM returned empty content")

@@ -14,6 +14,7 @@ from backend.core.direct_turns import (
     format_local_doc_reply,
 )
 from backend.core.intent_router import TaskPlan, is_gateway_restart_request
+from backend.core.llm_loop_round import LLMCallFailedError
 from backend.core.llm.router import _local_fallback as router_local_fallback
 from backend.core import prompting as prompt_builder
 from backend.core.response_formatting import (
@@ -107,6 +108,25 @@ def test_llm_failure_reply_hides_provider_model_internals():
     assert "minimax" not in reply.lower()
     assert "MiniMax-M3" not in reply
     assert "Provider" not in reply
+
+
+def test_direct_chat_llm_failure_uses_structured_reason():
+    async def _failed_llm(**kwargs):
+        raise LLMCallFailedError(
+            "LLM router error: all providers failed: [minimax] Server error for https://api.example.test",
+            reason="server_error",
+        )
+
+    commander = Commander(dispatcher=None, memory=None, logger=None, llm_completer=_failed_llm)
+
+    result = asyncio.run(commander._run_chat_turn("我很无语，你知道吗", ""))
+
+    assert result.calls == 1
+    assert "临时故障" in result.reply
+    assert "minimax" not in result.reply.lower()
+    assert "provider" not in result.reply.lower()
+    assert "http" not in result.reply.lower()
+    assert "LLM router" not in result.reply
 
 
 def test_self_capability_question_stays_model_chat_not_static_task():

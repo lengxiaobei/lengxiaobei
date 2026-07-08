@@ -308,7 +308,7 @@ class Commander:
             )
         except LLMCallFailedError as exc:
             return chat_turn.ChatTurnResult(
-                reply=self._format_llm_failure_reply("llm_call_failed", str(exc)),
+                reply=self._format_llm_failure_reply(exc.reason or "unknown", str(exc)),
                 calls=1,
             )
 
@@ -688,7 +688,8 @@ class Commander:
                 result = await result
             return str(result)
         except Exception as exc:
-            raise LLMCallFailedError(str(exc), original_error=exc) from exc
+            reason = getattr(exc, "reason", "")
+            raise LLMCallFailedError(str(exc), original_error=exc, reason=reason) from exc
 
     def _format_llm_failure_reply(self, reason: str, message: str) -> str:
         return reply_formatter.format_llm_failure_reply(reason, message)
