@@ -13,17 +13,6 @@ ParseToolCalls = Callable[[str], list[dict]]
 StripToolTags = Callable[[str], str]
 
 
-DIRECT_REPLY_TURN_GUIDE = (
-    "【回应方式】只回应上面这句，输出一小段。像工作搭子直接接话："
-    "先接住问题或情绪，再给判断，最后收在你当前的处理边界。"
-    "用户的不满、失望或情绪默认按对当前协作体验的反馈处理，不转生活安慰。"
-    "即使上下文不足，也不要声明缺上下文或索取定位；这句话本身就足够回应。"
-    "不要写两种可能、条件分叉或用户动作建议，只给当前判断。"
-    "不要输出工具、来源包、任务状态、标准清单或自我校准报告；"
-    "不要追问、邀约、让用户补材料、把下一步交还用户，也不要写缓一缓、等想说了再说或下次/以后承诺。"
-)
-
-
 @dataclass(frozen=True)
 class ChatTurnResult:
     """Result from a direct conversational turn."""
@@ -66,7 +55,7 @@ async def compose_chat_turn(
 
 
 def _direct_user_message(user_text: str) -> str:
-    return "\n\n".join(part for part in (user_text.strip(), DIRECT_REPLY_TURN_GUIDE) if part).strip()
+    return user_text.strip()
 
 
 def build_chat_turn_system_prompt(session_context: str = "") -> str:
@@ -74,7 +63,7 @@ def build_chat_turn_system_prompt(session_context: str = "") -> str:
     parts = [
         "你是冷小北，本地优先工作搭子。",
         "这是普通对话，不进工具流程；但别否认你能读写文件、运行命令、跑测试和操作浏览器。",
-        "只处理当前这句，短答。先接住问题或情绪，再给判断，最后收在你当前的处理边界。",
+        "只回应用户当前这一句，输出一小段。像工作搭子直接接话：先接住问题或情绪，再给判断，最后收在你当前的处理边界。",
         "用户的不满、失望或情绪默认按对当前协作体验的反馈处理，不转生活安慰。",
         "即使上下文不足，也不要声明缺上下文或索取定位；这句话本身就足够回应。",
         "不要写两种可能、条件分叉或用户动作建议，只给当前判断。",

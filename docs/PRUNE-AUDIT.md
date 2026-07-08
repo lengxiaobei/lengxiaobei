@@ -242,6 +242,10 @@ in the product tree.
 - Tightened direct-chat output budget and feedback guidance so ordinary replies
   stay short, treat user frustration as collaboration feedback, and do not ask
   for more context when the current sentence is already enough to answer.
+- Moved ordinary-chat response guidance out of the synthetic user message and
+  into `build_chat_turn_system_prompt()`. The model now receives the user's
+  current sentence as raw user content, while reply boundaries stay in the
+  dedicated system prompt.
 - Guarded the project-size audit so it counts tracked source files through
   `git ls-files`, not local runtime artifacts such as `__pycache__`, build
   output, virtual environments, or node modules.
@@ -407,15 +411,9 @@ Delete or isolate code that only exists as:
 ## Current Coordination Boundary
 
 The worktree may be edited by more than one Codex session.  Do not treat a
-dirty file as disposable until its owner is known.
-
-- Ordinary chat final-exit behavior is currently owned by the chat-reply
-  session.  This session should not rewrite `backend/core/chat_turn.py` or
-  `backend/tests/test_chat_turn.py` while that diff is active.
-- Execution-kernel cleanup, `TaskRun` boundaries, frontend product-surface
-  simplification, and prune audits remain in this session.
-- If a conflict appears, prefer deleting the duplicate implementation after
-  tests prove the source owner, not adding a compatibility branch.
+dirty file as disposable until its owner is known. If two sessions touch the
+same surface, keep the source-owned implementation and delete duplicate
+compatibility branches after focused tests prove the boundary.
 
 ## Current High-Value Prune Targets
 

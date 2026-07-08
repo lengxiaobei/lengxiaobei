@@ -31,16 +31,16 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert result.calls == 2
     assert result.reply == "这轮只是普通对话，不该调用工具。"
     assert calls[0][0][0]["role"] == "user"
-    assert calls[0][0][0]["content"].startswith("随便聊聊")
-    assert "回应方式" in calls[0][0][0]["content"]
-    assert "工作搭子直接接话" in calls[0][0][0]["content"]
-    assert "当前协作体验的反馈" in calls[0][0][0]["content"]
-    assert "不转生活安慰" in calls[0][0][0]["content"]
-    assert "不要声明缺上下文或索取定位" in calls[0][0][0]["content"]
-    assert "不要写两种可能、条件分叉或用户动作建议" in calls[0][0][0]["content"]
-    assert "不要输出工具" in calls[0][0][0]["content"]
-    assert "不要追问" in calls[0][0][0]["content"]
-    assert "把下一步交还用户" in calls[0][0][0]["content"]
+    assert calls[0][0][0]["content"] == "随便聊聊"
+    assert "回应方式" not in calls[0][0][0]["content"]
+    assert "工作搭子直接接话" in calls[0][1]
+    assert "当前协作体验的反馈" in calls[0][1]
+    assert "不转生活安慰" in calls[0][1]
+    assert "不要声明缺上下文或索取定位" in calls[0][1]
+    assert "不要写两种可能、条件分叉或用户动作建议" in calls[0][1]
+    assert "来源包、执行记录或内部规则" in calls[0][1]
+    assert "不追问" in calls[0][1]
+    assert "把下一步交还用户" in calls[0][1]
     assert "本句判断" not in calls[0][0][0]["content"]
     assert "工具调用格式" not in calls[0][1]
     assert calls[1][0][-1]["role"] == "user"
@@ -62,7 +62,7 @@ def test_compose_chat_turn_blank_reply_uses_empty_reply_boundary():
     assert result.calls == 1
 
 
-def test_direct_chat_uses_one_general_contract_for_feedback_and_architecture():
+def test_direct_chat_keeps_user_message_raw_for_feedback_and_architecture():
     calls: list[str] = []
 
     async def _call_llm(history, system):
@@ -85,11 +85,13 @@ def test_direct_chat_uses_one_general_contract_for_feedback_and_architecture():
         ))
 
     assert len(calls) == 5
-    for content in calls:
-        assert "【回应方式】" in content
-        assert "【本句判断】" not in content
-        assert "不是让用户" not in content
-        assert "不要要求用户" not in content
+    assert calls == [
+        "我很无语，你知道吗",
+        "回复全都驴唇不对马嘴",
+        "你把原文收起来做什么",
+        "前端应该是一个程序，因为我们考虑做本地工作助手",
+        "因为在还债，一直搞小补丁，程序本身有问题，你打小补丁有啥用",
+    ]
 
 
 def test_build_chat_turn_prompt_keeps_context_without_tool_loop_contract():
@@ -107,7 +109,7 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert len(prompt) < 360
     assert "本地优先工作搭子" in prompt
     assert "普通对话" in prompt
-    assert "只处理当前这句" in prompt
+    assert "只回应用户当前这一句" in prompt
     assert "先接住问题或情绪" in prompt
     assert "再给判断" in prompt
     assert "收在你当前的处理边界" in prompt
