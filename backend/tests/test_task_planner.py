@@ -33,15 +33,26 @@ def test_planner_routes_chat_ui_improvement_to_code_engineer_task():
     assert plan.args["max_iterations"] == 1
 
 
-def test_planner_routes_work_partner_product_change_without_static_target_files():
+def test_planner_routes_work_partner_reply_calibration_to_reply_sources():
     cmd = _make_commander()
+    text = "把冷小北朝着工作搭子的方向更改，回复不要那么弱智"
 
-    plan = cmd._plan("把冷小北朝着工作搭子的方向更改，回复不要那么弱智")
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
 
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert contract.verification_required is True
     assert plan.intent == "code_engineer_task"
-    assert plan.args["task"] == "把冷小北朝着工作搭子的方向更改，回复不要那么弱智"
-    assert plan.args["target_files"] == []
+    assert plan.args["target_files"] == [
+        "backend/core/chat_turn.py",
+        "backend/tests/test_chat_turn.py",
+        "backend/core/task_interpreter.py",
+        "backend/tests/test_task_planner.py",
+    ]
     assert plan.args["max_iterations"] == 1
+    assert "不要新增 response_formatting sanitizer" in plan.args["task"]
+    assert "用户原话：把冷小北朝着工作搭子的方向更改" in plan.args["task"]
 
 
 def test_planner_routes_static_intent_cleanup_to_source_files():

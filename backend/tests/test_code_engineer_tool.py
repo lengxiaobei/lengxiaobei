@@ -458,6 +458,36 @@ def test_static_intent_cleanup_uses_narrow_code_engineer_scope():
     ]
 
 
+def test_work_partner_reply_calibration_uses_reply_source_scope():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/chat_turn.py"])
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=MemoryStub(),
+        logger=logging.getLogger("test-work-partner-reply-calibration"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "把冷小北朝着工作搭子的方向更改，回复不要那么弱智",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["task_contract"]["kind"] == "code_work"
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["target_files"] == [
+        "backend/core/chat_turn.py",
+        "backend/tests/test_chat_turn.py",
+        "backend/core/task_interpreter.py",
+        "backend/tests/test_task_planner.py",
+    ]
+    assert dispatcher.calls[0][1]["max_iterations"] == 1
+    assert "不要新增 response_formatting sanitizer" in dispatcher.calls[0][1]["task"]
+    assert result["task_assessment"]["status"] == "completed"
+    assert result["task_assessment"]["evidence"]["files_changed"] == ["backend/core/chat_turn.py"]
+
+
 def test_code_engineer_task_blocks_when_no_real_code_change():
     dispatcher = CodeEngineerDispatcherStub(ok=False, files_changed=[])
     cmd = Commander(

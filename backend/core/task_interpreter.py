@@ -100,7 +100,7 @@ _LOCAL_FILE_PATH_RE = re.compile(
 )
 _CODE_MUTATION_MARKERS_CN = (
     "修改", "改一下", "改造", "修复", "修一下", "重构", "实现",
-    "添加", "增加", "删除", "删掉", "接入", "配置", "升级",
+    "更改", "添加", "增加", "删除", "删掉", "接入", "配置", "升级",
     "优化", "改进", "补上", "补一个", "写代码", "改代码",
 )
 _CODE_MUTATION_MARKERS_EN_RE = re.compile(
@@ -537,6 +537,7 @@ def infer_task_contract(text: str) -> TaskContract:
         and not signals.wants_browser
         and not signals.wants_memory_search
         and not signals.wants_system_status
+        and not signals.wants_code_mutation
         and not signals.wants_explicit_local_read
         and not signals.wants_project_check
         and not _LOCAL_FILE_PATH_RE.search(raw)

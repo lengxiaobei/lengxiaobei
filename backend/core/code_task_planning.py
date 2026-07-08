@@ -44,6 +44,22 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
             ],
             "max_iterations": 1,
         }
+    if _is_work_partner_reply_calibration_request(compact, lowered):
+        return {
+            "task": (
+                "校准冷小北普通回复出口，只做一个最小可验证改动："
+                "让用户要求“工作搭子/回复不要弱智/答非所问”时，优先从 chat_turn 和 task_interpreter 源头修，"
+                "不要新增 response_formatting sanitizer、短语黑名单、backup reply 或二次 LLM polish。"
+                f"\n用户原话：{raw[:500]}"
+            ),
+            "target_files": [
+                "backend/core/chat_turn.py",
+                "backend/tests/test_chat_turn.py",
+                "backend/core/task_interpreter.py",
+                "backend/tests/test_task_planner.py",
+            ],
+            "max_iterations": 1,
+        }
     product_surface_hit = any(marker in compact or marker in lowered for marker in (
         "冷小北", "lengxiaobei", "聊天ui", "webui", "web ui",
         "任务卡", "执行卡", "工作搭子", "工作达子",
@@ -72,6 +88,22 @@ def _is_static_intent_cleanup_request(compact: str, lowered: str) -> bool:
         "cleanup", "prune", "remove",
     ))
     return static_intent and cleanup
+
+
+def _is_work_partner_reply_calibration_request(compact: str, lowered: str) -> bool:
+    reply_surface = any(marker in compact or marker in lowered for marker in (
+        "回复", "回答", "答复", "聊天", "工作搭子", "工作达子",
+        "reply", "answer", "chat", "message",
+    ))
+    quality_or_partner = any(marker in compact or marker in lowered for marker in (
+        "弱智", "答非所问", "不对马嘴", "不对位", "工作搭子", "工作达子",
+        "解决问题", "不像", "不好", "weird", "bad",
+    ))
+    mutation = any(marker in compact or marker in lowered for marker in (
+        "更改", "改成", "改为", "改造", "修改", "修复", "优化", "改进",
+        "调整", "收紧", "校准", "fix", "patch", "improve", "update",
+    ))
+    return reply_surface and quality_or_partner and mutation
 
 
 def _looks_like_thread_coordination_notice(text: str) -> bool:
