@@ -151,19 +151,23 @@ def test_code_engineer_verify_runs_project_level_checks(tmp_path) -> None:
     engineer = CodeEngineer(tmp_path, lambda prompt: "[]")
     commands = []
 
-    def fake_run(command):
-        commands.append(command)
-        return {"ok": True, "command": " ".join(command), "returncode": 0, "stdout": "ok", "stderr": ""}
+    def fake_run(command, timeout):
+        commands.append((command, timeout))
+        return {"ok": True, "command": command, "returncode": 0, "stdout": "ok", "stderr": ""}
 
-    engineer._run_command = fake_run
+    engineer._run_project_check_command = fake_run
 
     result = engineer._verify()
 
     assert result["ok"] is True
     assert result["stage"] == "project_checks"
-    assert commands[0] == ["npm", "run", "check"]
-    assert commands[1][1:4] == ["-m", "pytest", "backend/tests"]
-    assert "--disable-warnings" in commands[1]
+    assert commands == [
+        ("cd frontend && npm run build", 120),
+        (
+            "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
+            180,
+        ),
+    ]
 
 
 def test_code_engineer_retry_prompt_includes_nested_verification_error(tmp_path) -> None:
@@ -179,7 +183,7 @@ def test_code_engineer_retry_prompt_includes_nested_verification_error(tmp_path)
                     "name": "project_check",
                     "result": {
                         "ok": False,
-                        "command": "npm run check",
+                        "command": "cd frontend && npm run build",
                         "returncode": 1,
                         "stdout": "build failed",
                         "stderr": "",
@@ -189,7 +193,7 @@ def test_code_engineer_retry_prompt_includes_nested_verification_error(tmp_path)
         },
     )
 
-    assert "npm run check" in prompt
+    assert "cd frontend && npm run build" in prompt
     assert "build failed" in prompt
 
 

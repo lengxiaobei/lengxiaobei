@@ -16,11 +16,11 @@ import json
 import os
 import re
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.core.project_checks import project_check_commands
 from backend.tools.builtin import filesystem
 
 
@@ -360,27 +360,48 @@ class CodeEngineer:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def _run_project_check_command(self, command: str, timeout: int) -> dict[str, Any]:
+        """Run a fixed project-check command from ``project_checks``."""
+        try:
+            result = subprocess.run(
+                command,
+                cwd=self.project_root,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                timeout=timeout,
+                shell=True,
+            )
+            return {
+                "ok": result.returncode == 0,
+                "command": command,
+                "returncode": result.returncode,
+                "stdout": result.stdout[:2000],
+                "stderr": result.stderr[:2000],
+            }
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "command": command, "error": "command timeout"}
+        except Exception as exc:
+            return {"ok": False, "command": command, "error": str(exc)}
+
     # ------------------------------------------------------------------
     # Verification
     # ------------------------------------------------------------------
 
     def _verify(self) -> dict[str, Any]:
         """Run the same project-level checks surfaced by ``project_check``."""
-        build_result = self._run_command(["npm", "run", "check"])
-        test_result = self._run_command([
-            sys.executable, "-m", "pytest", "backend/tests", "--disable-warnings",
-        ])
         checks = [
-            {"name": "project_check", "result": build_result},
-            {"name": "backend_tests", "result": test_result},
+            {
+                "name": label,
+                "result": self._run_project_check_command(command, timeout),
+            }
+            for label, command, timeout in project_check_commands("full")
         ]
-        ok = bool(build_result.get("ok") and test_result.get("ok"))
+        ok = all(bool(check["result"].get("ok")) for check in checks)
         return {
             "ok": ok,
             "stage": "project_checks",
             "checks": checks,
-            "build": build_result,
-            "tests": test_result,
         }
 
     def _build_retry_prompt(self, original: str, execution_log: list[dict[str, Any]], verification: dict[str, Any]) -> str:

@@ -32,6 +32,9 @@ in the product tree.
 - `code_engineer` now rejects writes to self-report artifacts such as
   `code_snapshot.md`, `audit.jsonl`, `state.json`, and `data/autonomy/*`
   instead of merely hiding them from `files_changed`.
+- `code_engineer` now reuses `backend/core/project_checks.py` for verification
+  commands instead of carrying a second hard-coded `npm run check` / pytest
+  sequence.
 - FailureEvent stalled classification now uses `execution_stalled` and verifies
   the product execution/assessment boundary. It no longer points at the
   detached autonomy runner or nonexistent autonomy loop.

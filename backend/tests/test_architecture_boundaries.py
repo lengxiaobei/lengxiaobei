@@ -830,6 +830,15 @@ def test_local_artifact_executor_does_not_own_html_templates():
         assert marker not in source
 
 
+def test_code_engineer_reuses_project_check_commands():
+    source = _read("backend/tools/builtin/code_engineer.py")
+
+    assert "from backend.core.project_checks import project_check_commands" in source
+    assert "project_check_commands(\"full\")" in source
+    assert '["npm", "run", "check"]' not in source
+    assert '"backend/tests", "--disable-warnings"' not in source
+
+
 def test_local_artifact_executor_does_not_own_recent_artifact_actions():
     source = _read("backend/core/local_artifacts.py")
 
