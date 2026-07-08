@@ -243,11 +243,11 @@ class CodeEngineer:
     def _gather_context(self, description: str, target_files: list[str]) -> str:
         """Read relevant files to provide context for planning."""
         chunks = []
-        target_snippet_chars = 700
+        scan_chars = 50000
         for pattern in target_files[:5]:
             try:
-                text = filesystem.read_text(pattern, self.project_root, limit=target_snippet_chars * 2)
-                chunks.append(f"--- {pattern} ---\n{text[:target_snippet_chars]}\n")
+                text = filesystem.read_text(pattern, self.project_root, limit=scan_chars)
+                chunks.append(f"--- {pattern} ---\n{self._context_excerpt(text, description)}\n")
             except Exception:
                 continue
         if not chunks:
@@ -263,6 +263,68 @@ class CodeEngineer:
                     except Exception:
                         continue
         return "\n".join(chunks) or "No target files provided."
+
+    def _context_excerpt(self, text: str, description: str, max_chars: int = 900) -> str:
+        """Keep file context compact while including likely edit locations."""
+        head = text[:260]
+        markers = self._context_markers(description)
+        lines = text.splitlines()
+        snippets: list[str] = []
+        seen_ranges: list[tuple[int, int]] = []
+
+        lowered_lines = [line.lower() for line in lines]
+        lowered_markers = [marker.lower() for marker in markers if marker]
+        for marker in lowered_markers:
+            for index, line in enumerate(lowered_lines):
+                if marker not in line:
+                    continue
+                start = max(0, index - 2)
+                end = min(len(lines), index + 7)
+                if any(not (end <= old_start or start >= old_end) for old_start, old_end in seen_ranges):
+                    break
+                seen_ranges.append((start, end))
+                snippets.append(self._marker_snippet(lines, index, start, end))
+                break
+            if len(snippets) >= 3:
+                break
+
+        excerpt = head
+        if snippets:
+            excerpt = f"{head}\n\n...\n" + "\n\n...\n".join(snippets)
+        return excerpt[:max_chars]
+
+    @staticmethod
+    def _marker_snippet(lines: list[str], marker_index: int, start: int, end: int) -> str:
+        snippet = "\n".join(lines[start:end])
+        if len(snippet) <= 520:
+            return snippet
+        marker_tail = "\n".join(lines[marker_index:end])
+        return marker_tail[:520]
+
+    @staticmethod
+    def _context_markers(description: str) -> list[str]:
+        raw = description or ""
+        markers: list[str] = []
+        candidates = [
+            *re.findall(r"`([^`]{4,80})`", raw),
+            *re.findall(r"['\"]([^'\"]{4,80})['\"]", raw),
+            *re.findall(r"[A-Za-z_][A-Za-z0-9_]{4,}", raw),
+        ]
+        for span in re.findall(r"[\u4e00-\u9fff]{2,}", raw):
+            if len(span) <= 4:
+                candidates.append(span)
+                continue
+            for size in (4, 3, 2):
+                for index in range(0, len(span) - size + 1):
+                    candidates.append(span[index:index + size])
+        for token in candidates:
+            cleaned = token.strip()
+            if not cleaned or cleaned in markers:
+                continue
+            markers.append(cleaned)
+            if len(markers) >= 48:
+                break
+        return markers
 
     def _planning_prompt(self, description: str, context: str) -> str:
         return (

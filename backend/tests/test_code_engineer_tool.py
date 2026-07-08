@@ -154,8 +154,39 @@ def test_code_engineer_context_for_target_files_stays_compact(tmp_path) -> None:
     context = engineer._gather_context("fix app", ["app.py"])
 
     assert "--- app.py ---" in context
-    assert "A" * 700 in context
-    assert "A" * 701 not in context
+    assert "A" * 260 in context
+    assert "A" * 901 not in context
+
+
+def test_code_engineer_context_includes_marker_neighborhood(tmp_path) -> None:
+    source = tmp_path / "app.py"
+    source.write_text(
+        "\n".join([
+            "HEADER = 1",
+            *(f"noise_{index} = '{'x' * 180}'" for index in range(80)),
+            "def reply_behavior_prompt():",
+            "    return 'work partner prompt'",
+            "TAIL = 2",
+        ]),
+        encoding="utf-8",
+    )
+
+    engineer = CodeEngineer(tmp_path, lambda prompt: "[]")
+
+    context = engineer._gather_context("fix reply behavior", ["app.py"])
+
+    assert "HEADER = 1" in context
+    assert "def reply_behavior_prompt" in context
+    assert "work partner prompt" in context
+    assert len(context) < 1200
+
+
+def test_code_engineer_context_markers_do_not_embed_reply_quality_phrase_table() -> None:
+    markers = CodeEngineer._context_markers("修复 `build_chat_turn_system_prompt` 的回复质量")
+
+    assert "build_chat_turn_system_prompt" in markers
+    assert "工作搭子" not in markers
+    assert "回复都回复不好" not in markers
 
 
 def test_code_engineer_plan_accepts_path_alias_for_file(tmp_path) -> None:

@@ -1269,6 +1269,21 @@ def test_code_engineer_reuses_project_check_commands():
     assert '"backend/tests", "--disable-warnings"' not in source
 
 
+def test_code_engineer_context_selection_does_not_embed_reply_quality_phrase_table():
+    source = _read("backend/tools/builtin/code_engineer.py")
+
+    forbidden = [
+        "work_partner_expectation",
+        "_looks_like_chat_surface_code_target",
+        "_looks_like_assistant_feedback",
+        "工作搭子",
+        "工作达子",
+        "回复都回复不好",
+    ]
+    for marker in forbidden:
+        assert marker not in source
+
+
 def test_local_artifact_executor_does_not_own_recent_artifact_actions():
     source = _read("backend/core/local_artifacts.py")
 
