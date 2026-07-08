@@ -411,6 +411,14 @@ def test_memory_curator_api_exposes_only_status_and_full_run():
     assert '@router.get("/curator/archived")' not in source
 
 
+def test_memory_search_has_single_get_contract():
+    source = _read("backend/api/routes/memory.py")
+
+    assert '@router.get("/search")' in source
+    assert '@router.post("/search")' not in source
+    assert "async def search_memory_post" not in source
+
+
 def test_sessions_api_does_not_append_messages_directly():
     source = _read("backend/api/routes/sessions.py")
 

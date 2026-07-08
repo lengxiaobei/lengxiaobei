@@ -170,15 +170,6 @@ async def search_memory(q: str = "", limit: int = 10, rt=Depends(runtime)) -> di
     return {"items": items, "query": q, "query_terms": _query_terms(q)}
 
 
-@router.post("/search")
-async def search_memory_post(payload: dict, rt=Depends(runtime)) -> dict:
-    query = str(payload.get("q") or payload.get("query") or "")
-    limit = int(payload.get("limit") or 10)
-    raw = rt.vector_store.search(query, limit=limit)
-    items = _annotate_matches(_strip_heavy(raw), query)
-    return {"items": items, "query": query, "query_terms": _query_terms(query)}
-
-
 @router.post("/reindex")
 async def reindex_memory(limit: int = 1000, rt=Depends(runtime)) -> dict:
     return rt.vector_store.reindex(limit=limit)
