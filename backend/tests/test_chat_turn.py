@@ -38,6 +38,7 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "不索取场景" in calls[0][0][0]["content"]
     assert "承担下一步判断" in calls[0][0][0]["content"]
     assert "对方指出哪一步错" in calls[0][0][0]["content"]
+    assert "监督你" in calls[0][0][0]["content"]
     assert "当前能执行的最小动作" in calls[0][0][0]["content"]
     assert "不把下一步绑定到用户再提供材料" in calls[0][0][0]["content"]
     assert "开放式继续倾诉邀约" in calls[0][0][0]["content"]
@@ -81,6 +82,8 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "评价本轮互动体验" in prompt
     assert "开放式陪聊收尾" in prompt
     assert "下一次回复的执行方式" in prompt
+    assert "打断你" in prompt
+    assert "执行规则和判断标准" in prompt
     assert "换一种说法" in prompt
     assert "该解决问题却在走流程" in prompt
     assert "认真干活的人" in prompt

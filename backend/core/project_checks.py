@@ -116,12 +116,19 @@ def format_project_check_reply(
             )
         return "\n".join(lines)
 
+    if purpose == "usage_validation":
+        if failed:
+            lines.append("\n结论：这次已经实际跑过验证；有检查没过，不能按完成算。")
+        else:
+            lines.append(f"\n结论：这次已经实际跑过验证，{passed} 项检查都通过。")
+        return "\n".join(lines)
+
     if failed:
         lines.append("\n有检查没过；先按上面的失败摘要处理。")
     elif len(observations) == 1:
-        lines.append("\n检查通过，可以继续下一步。")
+        lines.append("\n结论：检查通过。")
     else:
-        lines.append(f"\n{passed} 项检查都通过了，可以继续下一步。")
+        lines.append(f"\n结论：{passed} 项检查都通过。")
     return "\n".join(lines)
 
 

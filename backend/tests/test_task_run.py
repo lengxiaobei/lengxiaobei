@@ -81,6 +81,38 @@ def test_public_dict_includes_frontend_ready_presentation_without_debug_terms():
     assert "tool_call" not in str(data["presentation"])
 
 
+def test_project_check_presentation_is_verification_not_code_task():
+    run = task_run_from_assessment(
+        run_id="turn-check-1",
+        session_id="session-1",
+        objective="实际去使用下，跑起来验证",
+        kind="code_work",
+        plan_steps=["运行匹配的项目检查或测试", "回复中给出通过/失败摘要"],
+        assessment={
+            "status": "completed",
+            "productive": True,
+            "reason": "completed",
+            "evidence": {
+                "tools_used": ["shell_exec"],
+                "files_read": [],
+                "files_changed": [],
+                "commands_run": ["cd frontend && npm run build"],
+                "web_queries": [],
+                "browser_actions": [],
+                "artifacts": [],
+                "verification": ["cd frontend && npm run build"],
+                "failures": [],
+            },
+        },
+        user_result="项目检查完成。",
+        plan_intent="project_check",
+    ).to_public_dict()
+
+    assert run["kind"] == "local_work"
+    assert run["presentation"]["headline"] == "项目验证已完成"
+    assert "代码任务" not in str(run["presentation"])
+
+
 def test_task_run_serializes_artifacts_verification_failure_and_next_actions():
     run = TaskRun(
         id="run-2",

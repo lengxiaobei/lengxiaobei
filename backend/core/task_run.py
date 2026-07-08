@@ -565,6 +565,13 @@ def _presentation_tone(
 def _presentation_headline(run: TaskRun, tone: str) -> str:
     if run.status == "answered" or run.kind == "chat":
         return "已回答"
+    plan_intent = str((run.internal or {}).get("plan_intent") or "")
+    if plan_intent == "project_check":
+        if tone == "ok":
+            return "项目验证已完成"
+        if tone == "warn":
+            return "项目验证待确认"
+        return "项目验证没跑通"
     if run.kind == "local_artifact":
         label = _primary_artifact_label(run.artifacts)
         delivery_tone = _presentation_delivery_tone(run)

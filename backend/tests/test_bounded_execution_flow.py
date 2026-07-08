@@ -406,12 +406,37 @@ def test_project_check_runs_bounded_verification_without_llm_loop():
         "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest backend/tests --disable-warnings",
     ]
     assert len(result["task_assessment"]["evidence"]["verification"]) == 2
-    assert "2 项检查都通过了" in result["text"]
-    assert "可以继续下一步" in result["text"]
+    assert "结论：2 项检查都通过。" in result["text"]
+    assert "可以继续下一步" not in result["text"]
     assert "检查记录" not in result["text"]
     assert "下方检查记录" not in result["text"]
     assert "命令：" not in result["text"]
     assert "468 passed" in result["text"]
+
+
+def test_usage_validation_feedback_runs_checks_without_handoff_copy():
+    dispatcher = _ProjectCheckDispatcher()
+    cmd = Commander(
+        dispatcher=dispatcher,
+        memory=_Memory(),
+        logger=logging.getLogger("test-usage-validation-check"),
+        tools={},
+        config=AgentConfig(max_tool_rounds=5),
+    )
+
+    result = asyncio.run(cmd.handle_message(
+        "我感觉与其你在这里乱改，不如实际去使用下，这个才是找问题，解决问题，在验证",
+        include_debug=True,
+    ))
+
+    assert result["plan"]["intent"] == "project_check"
+    assert result["plan"]["args"]["purpose"] == "usage_validation"
+    assert [call["name"] for call in result["tool_calls"]] == ["shell_exec", "shell_exec"]
+    assert "结论：这次已经实际跑过验证，2 项检查都通过。" in result["text"]
+    assert "可以继续下一步" not in result["text"]
+    assert result["task_run"]["kind"] == "local_work"
+    assert result["task_run"]["presentation"]["headline"] == "项目验证已完成"
+    assert "代码任务" not in str(result["task_run"]["presentation"])
 
 
 def test_test_usefulness_question_uses_bounded_project_check():
