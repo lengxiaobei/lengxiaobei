@@ -98,6 +98,29 @@ def explicit_local_artifact_from_text(text: str) -> dict[str, str] | None:
     }
 
 
+def requested_local_output_path(text: str) -> str:
+    raw = text or ""
+    marker = (
+        r"(?:保存到|保存为|保存成|放到|放在|导出到|输出到|"
+        r"save\s+to|save\s+as|export\s+to|write\s+to)"
+    )
+    path_pattern = r"(?P<path>(?:file://|~/|/|\./|\.\./)[^\s，。；;!！?？]+)"
+    match = re.search(fr"{marker}\s*[`'\"“”‘’]?{path_pattern}", raw, re.IGNORECASE)
+    if not match:
+        return ""
+    return clean_explicit_artifact_path(match.group("path"))
+
+
+def artifact_output_path_or_default(text: str, default_path: str, *, default_filename: str) -> str:
+    requested = requested_local_output_path(text)
+    if not requested:
+        return default_path
+    expanded = Path(requested).expanduser()
+    if requested.endswith(("/", "\\")) or not expanded.suffix:
+        return str(expanded / default_filename)
+    return str(expanded)
+
+
 def clean_explicit_artifact_path(value: str) -> str:
     text = str(value or "").strip().strip("`'\"“”‘’")
     if not text:
@@ -351,7 +374,7 @@ def extract_local_html_artifact_request(text: str) -> dict[str, Any] | None:
     kind = infer_html_artifact_kind(raw)
     open_after_create = should_open_html_artifact(raw)
     install_desktop_entry = should_install_desktop_entry(raw)
-    path = desktop_artifact_path(title)
+    path = artifact_output_path_or_default(raw, desktop_artifact_path(title), default_filename="index.html")
     return {
         "title": title,
         "kind": kind,
@@ -418,9 +441,10 @@ def extract_local_markdown_artifact_request(text: str) -> dict[str, Any] | None:
         return None
 
     title = extract_artifact_title(raw)
+    default_path = desktop_markdown_artifact_path(title)
     return {
         "title": title,
         "kind": "markdown",
-        "path": desktop_markdown_artifact_path(title),
+        "path": artifact_output_path_or_default(raw, default_path, default_filename=Path(default_path).name),
         "open_after_create": should_open_html_artifact(raw),
     }

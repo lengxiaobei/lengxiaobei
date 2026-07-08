@@ -8,6 +8,7 @@ import logging
 from backend.core.agent_types import AgentConfig
 from backend.core.commander import Commander
 from backend.core.local_artifact_actions import run_remove_recent_artifact
+from backend.core.local_artifact_planning import extract_local_markdown_artifact_request
 
 
 class _Memory:
@@ -181,6 +182,16 @@ def test_local_html_artifact_planner_supports_common_tools_without_tool_word():
     assert calc_plan.args["title"] == "计算器"
 
 
+def test_local_html_artifact_planner_respects_explicit_output_path():
+    cmd = _make_commander()
+
+    plan = cmd._plan("帮我做一个待办清单 HTML 小工具，保存到 /tmp/lxb-artifact-accept/todo/index.html")
+
+    assert plan.intent == "local_html_artifact"
+    assert plan.args["kind"] == "todo"
+    assert plan.args["path"] == "/tmp/lxb-artifact-accept/todo/index.html"
+
+
 def test_local_html_artifact_writes_verifies_and_closes_loop():
     dispatcher = _ArtifactDispatcher()
     cmd = Commander(
@@ -315,6 +326,15 @@ def test_local_markdown_artifact_writes_verifies_and_closes_loop():
         "open",
         "remove",
     }
+
+
+def test_local_markdown_artifact_planner_respects_explicit_output_path():
+    plan = extract_local_markdown_artifact_request(
+        "帮我写一份冷小北优化计划文档，保存到 /tmp/lxb-artifact-accept/plan.md"
+    )
+
+    assert plan
+    assert plan["path"] == "/tmp/lxb-artifact-accept/plan.md"
 
 
 def test_local_html_artifact_opens_when_user_asks_to_play():
