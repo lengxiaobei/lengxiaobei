@@ -205,6 +205,34 @@ def _record_task_failure_event(
         logger.exception("Automatic FailureEvent persistence failed")
 
 
+def _record_stream_error_event(
+    rt: Any,
+    *,
+    exc: Exception,
+    user_text: str,
+    session_id: str,
+) -> None:
+    """Persist streaming failures so disconnects/errors can become regressions."""
+    data_dir = getattr(rt, "data_dir", None)
+    if data_dir is None:
+        return
+    try:
+        journal = FailureEventJournal(data_dir / "failure_events.jsonl")
+        event = journal.append(
+            source="stream_error",
+            session_id=session_id,
+            message_id="",
+            user_signal=f"stream_error; user_goal={user_text[:_FAILURE_USER_GOAL_MAX_CHARS]}",
+            assistant_text=str(exc),
+        )
+        try:
+            rt.emit("failure_event.recorded", _failure_event_payload(event, auto=True))
+        except Exception:
+            logger.debug("Runtime did not accept stream failure_event.recorded", exc_info=True)
+    except Exception:
+        logger.exception("Automatic stream FailureEvent persistence failed")
+
+
 def _build_session_context(history: list[dict[str, Any]]) -> str:
     """Build compact recent context, including the latest local artifact.
 
@@ -539,6 +567,12 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
         try:
             result = None if task.cancelled() else task.result()
         except Exception as exc:  # noqa: BLE001
+            _record_stream_error_event(
+                rt,
+                exc=exc,
+                user_text=bare_user_text,
+                session_id=session.id if session else "",
+            )
             yield (
                 "event: error\n"
                 f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"

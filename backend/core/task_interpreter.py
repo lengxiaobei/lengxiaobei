@@ -498,6 +498,15 @@ def infer_task_contract(text: str) -> TaskContract:
             reason="user is referencing another agent, not a bounded local task",
         )
 
+    if _looks_like_product_architecture_opinion(raw):
+        return _contract(
+            signals,
+            kind="chat",
+            capabilities=["conversation"],
+            acceptance_checks=["直接给产品/架构判断，不先读写本地文件"],
+            reason="user is discussing product architecture, not requesting execution",
+        )
+
     if _looks_like_git_status_or_commit_advice(raw):
         return _contract(
             signals,
@@ -600,6 +609,23 @@ def _looks_like_reference_agent_request(text: str) -> bool:
     if _LOCAL_FILE_PATH_RE.search(text or ""):
         return False
     return True
+
+
+def _looks_like_product_architecture_opinion(text: str) -> bool:
+    raw = text or ""
+    if _LOCAL_FILE_PATH_RE.search(raw):
+        return False
+    if _asks_to_mutate_code(raw) or _has_action(raw):
+        return False
+    product_surface = _has_any_marker(raw, (
+        "前端", "后端", "cli", "本地工作助手", "桌面程序",
+        "程序", "产品形态", "架构", "入口", "adapter", "desktop",
+    ))
+    opinion_shape = _has_any_marker(raw, (
+        "应该", "对吧", "是不是", "我感觉", "我觉得", "考虑",
+        "方向", "形态", "更方便", "更合理",
+    ))
+    return product_surface and opinion_shape
 
 
 def _looks_like_assistant_feedback(text: str) -> bool:

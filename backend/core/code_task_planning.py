@@ -162,7 +162,7 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
     mutation_hit = any(marker in compact or marker in lowered for marker in (
-        "修改", "修复", "修一下", "改一下", "改造", "重构", "实现",
+        "修改", "修复", "修一下", "改一下", "改成", "改为", "改造", "重构", "实现",
         "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
         "补上", "补一个", "清理", "清理代码", "删代码", "改代码",
         "fix", "patch", "edit", "refactor", "implement", "update",

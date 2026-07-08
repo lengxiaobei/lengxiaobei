@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 from backend.api.routes.conversations import stream_message
@@ -62,14 +63,19 @@ class _SessionManager:
 
 
 class _FakeRuntime:
-    def __init__(self) -> None:
+    def __init__(self, data_dir: Path | None = None) -> None:
         self.memory_hooks = _MemoryHooks()
         self.session_manager = _SessionManager()
         self.commander = None  # injected by each test
         self.sqlite = None  # no persistence in unit test
+        self.data_dir = data_dir or Path("/tmp/lengxiaobei-stream-test-data")
+        self.events: list[dict[str, Any]] = []
 
     def touch_activity(self, source: str) -> None:
         self.source = source
+
+    def emit(self, event_type: str, payload: dict[str, Any]) -> None:
+        self.events.append({"type": event_type, "payload": payload})
 
 
 # ── Commander stub that emits stream events ─────────────────────
@@ -433,14 +439,14 @@ def test_stream_endpoint_cancels_on_client_disconnect():
     assert b"event: start" in raw
 
 
-def test_stream_endpoint_handles_commander_exception():
+def test_stream_endpoint_handles_commander_exception(tmp_path):
     """If the commander raises, the stream should emit a final error
     frame so the UI can show the reason instead of a silent hang."""
     class _BoomCommander:
         async def handle_message(self, text, channel="web", session_context="", session_id=None, include_debug=False):
             raise RuntimeError("model went away")
 
-    rt = _FakeRuntime()
+    rt = _FakeRuntime(data_dir=tmp_path)
     rt.commander = _BoomCommander()
     request = _StubRequest()
 
@@ -455,6 +461,16 @@ def test_stream_endpoint_handles_commander_exception():
     assert names[-1] == "error"
     error_payload = events[-1][1]
     assert "model went away" in error_payload["error"]
+    lines = (tmp_path / "failure_events.jsonl").read_text(encoding="utf-8").splitlines()
+    event = json.loads(lines[-1])
+    assert event["source"] == "stream_error"
+    assert event["session_id"] == "sess-stream-test"
+    assert "stream_error" in event["user_signal"]
+    assert "boom" in event["user_signal"]
+    assert "model went away" in event["assistant_text"]
+    assert rt.events[-1]["type"] == "failure_event.recorded"
+    assert rt.events[-1]["payload"]["auto"] is True
+    assert rt.events[-1]["payload"]["failure_class"] == "stream_broken"
 
 
 def test_stream_endpoint_skips_done_when_text_event_carries_final_text():

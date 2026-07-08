@@ -85,6 +85,31 @@ def test_project_complaint_without_action_stays_chat():
     assert plan.intent == "chat"
 
 
+def test_product_architecture_opinion_stays_chat():
+    cmd = _make_commander()
+    text = "前端应该是一个程序，因为我们考虑做本地工作助手"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "chat"
+    assert contract.requires_tools is False
+    assert contract.capabilities == ["conversation"]
+    assert plan.intent == "chat"
+
+
+def test_explicit_desktop_program_change_still_routes_to_code_task():
+    cmd = _make_commander()
+    text = "把前端改成桌面程序"
+
+    contract = infer_task_contract(text)
+    plan = cmd._plan(text)
+
+    assert contract.kind == "code_work"
+    assert contract.requires_tools is True
+    assert plan.intent == "code_engineer_task"
+
+
 def test_agent_feedback_stays_plain_conversation():
     cmd = _make_commander()
     samples = (
