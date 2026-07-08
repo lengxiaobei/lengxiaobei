@@ -295,6 +295,8 @@ def _evidence_dict(value: Any) -> dict[str, list[str]]:
         "files_changed",
         "commands_run",
         "web_queries",
+        "memory_queries",
+        "memory_results",
         "browser_actions",
         "artifacts",
         "verification",
@@ -329,6 +331,8 @@ def _task_actions(evidence: dict[str, list[str]]) -> list[dict[str, Any]]:
         actions.append({"label": f"运行 {len(evidence['commands_run'])} 项本地检查", "status": "done"})
     if evidence["web_queries"]:
         actions.append({"label": f"完成 {len(evidence['web_queries'])} 次检索", "status": "done"})
+    if evidence["memory_queries"]:
+        actions.append({"label": f"完成 {len(evidence['memory_queries'])} 次记忆检索", "status": "done"})
     if evidence["browser_actions"]:
         actions.append({"label": f"完成 {len(evidence['browser_actions'])} 次浏览器操作", "status": "done"})
     if evidence["failures"]:
@@ -686,6 +690,7 @@ def _presentation_evidence(run: TaskRun) -> list[str]:
         _count_line(evidence.get("files_read"), "读取", "个文件"),
         _count_line(evidence.get("commands_run"), "运行", "项本地检查"),
         _count_line(evidence.get("web_queries"), "检索", "次"),
+        _count_line(evidence.get("memory_queries"), "检索记忆", "次"),
         _count_line(evidence.get("browser_actions"), "完成", "次浏览器动作"),
         _count_line(evidence.get("verification"), "完成", "项验证"),
         _count_line(evidence.get("failures"), "发现", "个问题"),

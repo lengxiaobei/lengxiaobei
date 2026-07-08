@@ -133,6 +133,16 @@ def compact_general_task_reply(
     )
     brief_answer_requested = _brief_answer_requested(objective)
     record_requested = _processing_record_requested(objective)
+    memory_miss_reply = _memory_search_miss_reply_if_needed(
+        plan,
+        contract,
+        evidence,
+        user_reply,
+        objective,
+    )
+    if memory_miss_reply:
+        return memory_miss_reply
+
     if plan.intent == GENERAL_TASK_INTENT and _is_user_facing_general_task_reply(user_reply):
         if brief_answer_requested:
             return user_reply
@@ -257,6 +267,61 @@ def _is_user_facing_general_task_reply(reply: str) -> bool:
         "<tool",
     )
     return not any(marker.lower() in lowered for marker in internal_markers)
+
+
+def _memory_search_miss_reply_if_needed(
+    plan: Any,
+    contract: TaskContract,
+    evidence: Any,
+    reply: str,
+    objective: str,
+) -> str:
+    if plan.intent != GENERAL_TASK_INTENT or evidence is None:
+        return ""
+    tools_used = set(getattr(evidence, "tools_used", []) or [])
+    capabilities = set(getattr(contract, "capabilities", []) or [])
+    if "memory_search" not in tools_used and "memory_search" not in capabilities:
+        return ""
+    memory_results = [str(item).strip() for item in (getattr(evidence, "memory_results", []) or []) if str(item or "").strip()]
+    if memory_results:
+        return ""
+    if not _memory_search_reply_punts_to_user(reply):
+        return ""
+
+    queries = [str(item).strip() for item in (getattr(evidence, "memory_queries", []) or []) if str(item or "").strip()]
+    query = short_list(queries, limit=1, width=80)
+    target = f"「{query[0]}」" if query else "这件事"
+    return (
+        f"我查了记忆和其他会话索引，没找到{target}的可用正文。\n"
+        "结论：当前记忆索引里没有能确认的内容；这轮不能把它当成已找到来回答。"
+    )
+
+
+def _memory_search_reply_punts_to_user(reply: str) -> bool:
+    text = "".join((reply or "").split()).lower()
+    if not text:
+        return False
+    punt_markers = (
+        "给我一个最小信息",
+        "把关键词",
+        "给关键词",
+        "原会话关键词",
+        "关键词",
+        "时间点",
+        "原文",
+        "贴出来",
+        "贴过来",
+        "贴一段",
+        "直接把",
+        "你告诉我",
+        "你能把",
+        "你可以把",
+        "提供一下",
+        "provide",
+        "keyword",
+        "paste",
+    )
+    return any(marker in text for marker in punt_markers)
 
 
 def _source_file_answer_from_evidence(objective: str, evidence: Any) -> str:

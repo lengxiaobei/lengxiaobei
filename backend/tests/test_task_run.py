@@ -519,6 +519,47 @@ def test_completed_tool_run_presentation_hides_internal_assessment_reason():
     assert "tool-backed work completed" not in str(data["presentation"])
 
 
+def test_task_run_projects_memory_search_evidence_for_frontend():
+    assessment = {
+        "status": "completed",
+        "productive": True,
+        "reason": "memory search completed",
+        "evidence": {
+            "tools_used": ["memory_search"],
+            "files_read": [],
+            "files_changed": [],
+            "commands_run": [],
+            "web_queries": [],
+            "memory_queries": ["八项原则"],
+            "memory_results": ["八项原则：架构先行、源头修复、砍掉半成品。"],
+            "browser_actions": [],
+            "artifacts": [],
+            "verification": [],
+            "failures": [],
+        },
+    }
+
+    run = task_run_from_assessment(
+        run_id="turn-memory-1",
+        session_id="session-1",
+        objective="查一下聊天记录里我说过的八项原则",
+        kind="local_work",
+        plan_steps=["必须基于真实 memory_search 结果回答"],
+        assessment=assessment,
+        user_result="找到了八项原则。",
+        plan_intent="general_task",
+    )
+
+    data = run.to_public_dict()
+
+    assert data["evidence"]["memory_queries"] == ["八项原则"]
+    assert data["evidence"]["memory_results"] == [
+        "八项原则：架构先行、源头修复、砍掉半成品。"
+    ]
+    assert {"label": "完成 1 次记忆检索", "status": "done"} in data["actions"]
+    assert "检索记忆 1 次" in data["presentation"]["evidence_summary"]
+
+
 def test_task_run_from_assessment_maps_local_artifact_for_frontend():
     assessment = {
         "status": "completed",

@@ -76,6 +76,33 @@ def test_assessment_marks_plain_repetition_blocker_as_blocked():
     assert assessment.productive is False
 
 
+def test_memory_search_records_query_and_result_evidence():
+    contract = infer_task_contract("查一下聊天记录里我说过的八项原则")
+    assessment = assess_task_result(
+        contract,
+        [
+            {
+                "tool": "memory_search",
+                "args": {"query": "八项原则"},
+                "result": [
+                    {
+                        "type": "conversation",
+                        "summary": "八项原则：架构先行、源头修复、砍掉半成品。",
+                        "embedding": [0.1, 0.2],
+                    }
+                ],
+            }
+        ],
+        "找到了八项原则。",
+    )
+
+    assert assessment.productive is True
+    assert assessment.evidence.memory_queries == ["八项原则"]
+    assert assessment.evidence.memory_results == [
+        "八项原则：架构先行、源头修复、砍掉半成品。"
+    ]
+
+
 def test_assessment_accepts_artifact_with_verification():
     contract = infer_task_contract("帮我做一个番茄钟网页工具")
     assessment = assess_task_result(

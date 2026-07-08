@@ -13,9 +13,15 @@ class _Dispatcher:
         return {"ok": True, "tool": name, "args": args}
 
 
-def _make_commander(llm_completer=None) -> Commander:
+class _MemorySearchEmptyDispatcher:
+    async def dispatch(self, name, args):
+        assert name == "memory_search"
+        return {"ok": True, "tool": name, "result": []}
+
+
+def _make_commander(llm_completer=None, dispatcher=None) -> Commander:
     return Commander(
-        dispatcher=_Dispatcher(),
+        dispatcher=dispatcher or _Dispatcher(),
         memory=MemoryStub(),
         logger=logging.getLogger("test-general-task-reply"),
         tools={},
@@ -138,3 +144,38 @@ def test_general_task_source_file_request_summarizes_from_evidence_when_model_st
     assert "本轮读取过这个文件" not in result["text"]
     assert "执行细节：" not in result["text"]
     assert "## 执行日志" not in result["text"]
+
+
+def test_memory_search_miss_does_not_punt_keywords_back_to_user():
+    calls = {"count": 0}
+
+    async def fake_llm(prompt: str = "", system: str = "", history=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return (
+                '<tool name="memory_search">\n'
+                '{"query": "八项原则", "limit": 5}\n'
+                '</tool>'
+            )
+        return (
+            "记忆里翻不到八项原则的正文。\n\n"
+            "卡点：我现在只能搜到会话摘要级索引。给我一个最小信息我就能继续："
+            "原会话关键词、时间点，或者你直接把这八条贴过来。"
+        )
+
+    cmd = _make_commander(
+        llm_completer=fake_llm,
+        dispatcher=_MemorySearchEmptyDispatcher(),
+    )
+
+    result = asyncio.run(cmd.handle_message("你去找找八项原则，其他会话里面有", include_debug=True))
+
+    assert result["plan"]["intent"] == "general_task"
+    assert result["task_assessment"]["evidence"]["tools_used"] == ["memory_search"]
+    assert result["task_assessment"]["evidence"]["memory_queries"] == ["八项原则"]
+    assert result["task_assessment"]["evidence"]["memory_results"] == []
+    assert "没找到「八项原则」的可用正文" in result["text"]
+    assert "当前记忆索引里没有能确认的内容" in result["text"]
+    assert "给我一个最小信息" not in result["text"]
+    assert "关键词" not in result["text"]
+    assert "贴过来" not in result["text"]

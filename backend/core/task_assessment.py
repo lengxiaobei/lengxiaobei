@@ -18,6 +18,8 @@ class TaskEvidence:
     files_changed: list[str] = field(default_factory=list)
     commands_run: list[str] = field(default_factory=list)
     web_queries: list[str] = field(default_factory=list)
+    memory_queries: list[str] = field(default_factory=list)
+    memory_results: list[str] = field(default_factory=list)
     browser_actions: list[str] = field(default_factory=list)
     artifacts: list[str] = field(default_factory=list)
     verification: list[str] = field(default_factory=list)
@@ -175,6 +177,11 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
                 evidence.web_queries.append(query)
             if ok:
                 evidence.verification.append(f"web_search:{query[:80]}")
+        if tool == "memory_search":
+            query = str(args.get("query") or "")
+            if query:
+                evidence.memory_queries.append(query)
+            evidence.memory_results.extend(_extract_memory_result_summaries(result))
         if tool in {"web_fetch", "browser_fetch_text"}:
             url = str(args.get("url") or "")
             if url:
@@ -199,6 +206,8 @@ def collect_task_evidence(tool_observations: list[dict[str, Any]]) -> TaskEviden
     evidence.files_changed = _dedupe(evidence.files_changed)
     evidence.commands_run = _dedupe(evidence.commands_run)
     evidence.web_queries = _dedupe(evidence.web_queries)
+    evidence.memory_queries = _dedupe(evidence.memory_queries)
+    evidence.memory_results = _dedupe(evidence.memory_results)
     evidence.browser_actions = _dedupe(evidence.browser_actions)
     evidence.artifacts = _dedupe(evidence.artifacts)
     evidence.verification = _dedupe(evidence.verification)
@@ -235,6 +244,19 @@ def _failure_text(tool: str, result: Any) -> str:
             return _code_engineer_failure_text(detail)
         return f"{tool}: {detail}"
     return f"{tool}: failed"
+
+
+def _extract_memory_result_summaries(result: Any) -> list[str]:
+    if not isinstance(result, list):
+        return []
+    summaries: list[str] = []
+    for item in result:
+        if not isinstance(item, dict):
+            continue
+        summary = str(item.get("summary") or item.get("content") or item.get("text") or "").strip()
+        if summary:
+            summaries.append(summary[:180])
+    return summaries
 
 
 def _code_engineer_failure_text(detail: str) -> str:

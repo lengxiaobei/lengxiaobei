@@ -932,6 +932,15 @@ def test_memory_search_summary_does_not_expose_embeddings():
     assert "vector_backend" not in reply
 
 
+def test_stable_prompt_keeps_memory_search_miss_from_punting_to_user():
+    prompt = prompt_builder.build_stable_prompt("memory_search: 搜索记忆")
+
+    assert "用户要求查其他会话、聊天记录或记忆时" in prompt
+    assert "用 memory_search" in prompt
+    assert "没命中就直接说检索过什么、没找到什么" in prompt
+    assert "不让用户贴关键词、时间点或原文来补" in prompt
+
+
 def test_no_llm_conversation_fallback_is_work_partner_tone():
     reply = fallback_reply_from_conversation([
         {"role": "user", "content": "帮我看项目状态"},
