@@ -21,7 +21,7 @@ from backend.core.response_formatting import (
     format_llm_failure_reply,
     summarize_tool_result,
 )
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 from backend.core.deterministic_replies import gateway_restart_reply
 
 

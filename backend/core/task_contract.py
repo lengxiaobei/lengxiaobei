@@ -31,14 +31,6 @@ class TaskContract:
         return asdict(self)
 
 
-def infer_task_contract(text: str) -> TaskContract:
-    """Compatibility wrapper for task interpretation."""
-
-    from backend.core.task_interpreter import infer_task_contract as _infer
-
-    return _infer(text)
-
-
 def format_task_contract_for_prompt(contract: TaskContract | None) -> str:
     """Render the current contract as compact model-facing instructions."""
 

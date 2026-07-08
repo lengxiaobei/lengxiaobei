@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from backend.core.task_assessment import assess_task_result
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 
 
 def test_reading_local_document_does_not_expect_new_artifact():

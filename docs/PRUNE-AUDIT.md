@@ -323,7 +323,8 @@ Delete or isolate code that only exists as:
    fix the objective/planner boundary. Result assessment now belongs to
    `backend/core/task_assessment.py`; do not put evidence parsing or completion
    status logic back into `task_contract.py`. Do not put interpretation markers
-   back into `task_contract.py` either. New interpreter signals must go through
+   or `infer_task_contract` compatibility wrappers back into `task_contract.py`
+   either. New interpreter signals must go through
    `_collect_task_signals()` instead of adding local `wants_*` variables inside
    `infer_task_contract()`, and marker checks must use the centralized matcher
    helpers. Simple marker-backed signals must go through the

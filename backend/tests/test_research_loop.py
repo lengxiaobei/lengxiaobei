@@ -6,7 +6,7 @@ import time
 
 from backend.core.agent_types import AgentConfig, Phase, RunState
 from backend.core.commander import Commander
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 from backend.tests.helpers import MemoryStub
 
 

@@ -715,6 +715,8 @@ def test_task_contract_does_not_own_interpreter_rules():
         "def _looks_like",
         "def _asks_",
         "def _has_action",
+        "def infer_task_contract",
+        "task_interpreter",
     ]
 
     for marker in forbidden:

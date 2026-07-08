@@ -7,7 +7,7 @@ from backend.core.agent_types import AgentConfig
 from backend.core.code_tasks import format_code_engineer_reply
 from backend.core.commander import Commander
 from backend.core.task_assessment import assess_task_result
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 from backend.tests.helpers import CodeEngineerDispatcherStub, MemoryStub
 from backend.tools.builtin.code_engineer import CodeEngineer, CodeTask, search_files
 

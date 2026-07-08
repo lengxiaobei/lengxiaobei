@@ -20,7 +20,7 @@ import logging
 
 from backend.core.agent_types import AgentConfig, RunState
 from backend.core.commander import Commander
-from backend.core.task_contract import infer_task_contract
+from backend.core.task_interpreter import infer_task_contract
 from backend.skills import FALLBACK_SKILL_NAME
 
 
