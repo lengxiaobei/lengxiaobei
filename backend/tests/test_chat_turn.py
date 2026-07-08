@@ -77,9 +77,14 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "执行标准、最小闭环或当前结论" in prompt
     assert "不让用户提醒、监督、打断或重述需求" in prompt
     assert "方向、取舍和最小落地形态" in prompt
+    assert "没有内容不设小标题" in prompt
     assert "并行会话或协作边界" in prompt
+    assert "确认分工和冲突处理" in prompt
+    assert "按本轮互动反馈处理" in prompt
+    assert "不转生活安慰" in prompt
     assert "状态和本地事实没有工具结果时不编" in prompt
-    assert "结尾不把责任交回用户" in prompt
+    assert "收尾句必须落在你的执行标准" in prompt
+    assert "不把责任交回用户" in prompt
 
 
 def test_build_chat_turn_prompt_preserves_local_work_capability_identity():
