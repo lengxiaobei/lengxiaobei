@@ -609,6 +609,21 @@ def test_task_outcome_panel_uses_structured_failure_not_technical_keyword_bucket
     assert "failure?.layer" in source
 
 
+def test_task_outcome_followup_rows_use_display_text_not_prompt_parsing():
+    outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")
+    message_list = _read("frontend/src/components/Chat/MessageList.tsx")
+    store = _read("frontend/src/stores/chatStore.ts")
+
+    assert "display_text" in store
+    assert "payloadText" in store
+    assert "buildVerifyDisplayText" in outcome
+    assert "buildSplitSmallDisplayText" in outcome
+    assert "displayText: buildVerifyDisplayText(message)" in message_list
+    assert "displayText: buildSplitSmallDisplayText(message)" in message_list
+    assert "compactUserActionText" not in outcome
+    assert "extractPromptLabel" not in outcome
+
+
 def test_frontend_task_evidence_is_humanized_before_rendering():
     utils = _read("frontend/src/components/Chat/taskResultUtils.ts")
     outcome = _read("frontend/src/components/Chat/TaskOutcomePanel.tsx")

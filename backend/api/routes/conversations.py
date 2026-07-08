@@ -86,6 +86,14 @@ def _assistant_message_metadata(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _user_message_metadata(client_id: str, display_text: str | None = None) -> dict[str, str]:
+    metadata = {"client_id": client_id}
+    display = (display_text or "").strip()
+    if display:
+        metadata["display_text"] = display
+    return metadata
+
+
 def _turn_mapping(value: Any) -> dict[str, Any]:
     if isinstance(value, dict):
         return value
@@ -397,7 +405,7 @@ async def create_message(payload: ConversationInput, rt=Depends(runtime)) -> dic
             session = _resolve_session(rt, payload.session_id)
             rt.session_manager.add_message(
                 session.id, "user", bare_user_text,
-                metadata={"client_id": user_client_id},
+                metadata=_user_message_metadata(user_client_id, payload.display_text),
             )
             if hasattr(rt.session_manager, "get_history"):
                 history = rt.session_manager.get_history(session.id, limit=20)
@@ -529,7 +537,7 @@ async def stream_message(payload: ConversationInput, request: Request, rt=Depend
             session = _resolve_session(rt, payload.session_id)
             rt.session_manager.add_message(
                 session.id, "user", bare_user_text,
-                metadata={"client_id": user_client_id},
+                metadata=_user_message_metadata(user_client_id, payload.display_text),
             )
             if hasattr(rt.session_manager, "get_history"):
                 history = rt.session_manager.get_history(session.id, limit=20)

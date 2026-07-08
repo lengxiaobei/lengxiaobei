@@ -18,9 +18,10 @@ import {
 } from "./TaskDeliveryCard";
 import {
   TaskOutcomePanel,
+  buildSplitSmallDisplayText,
   buildSplitSmallPrompt,
+  buildVerifyDisplayText,
   buildVerifyPrompt,
-  compactUserActionText,
   shouldShowTaskRunOutcomePanel,
   taskStatusLabel,
 } from "./TaskOutcomePanel";
@@ -95,7 +96,7 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
         <QueuedRow
           key={q.id}
           queueId={q.id}
-          text={q.text}
+          text={q.displayText || q.text}
           position={idx + 1}
           total={queued.length}
           onCancel={() => removeQueued(q.id)}
@@ -123,8 +124,7 @@ function MessageBubble({
   const [draft, setDraft] = useState(message.text);
   const [deliveryActionState, setDeliveryActionState] = useState<TaskDeliveryActionState>(null);
   const [feedbackState, setFeedbackState] = useState<FailureFeedbackState>(null);
-  const userActionSummary = message.role === "user" ? compactUserActionText(message.text) : null;
-  const renderText = userActionSummary || message.text;
+  const renderText = message.text;
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const regenerate = useChatStore((s) => s.regenerate);
   const editUserAndResend = useChatStore((s) => s.editUserAndResend);
@@ -379,11 +379,15 @@ function MessageBubble({
           }}
           onSplitSmall={() => {
             if (sending) return;
-            void sendFollowup(buildSplitSmallPrompt(message));
+            void sendFollowup(buildSplitSmallPrompt(message), {
+              displayText: buildSplitSmallDisplayText(message),
+            });
           }}
           onVerify={() => {
             if (sending) return;
-            void sendFollowup(buildVerifyPrompt(message));
+            void sendFollowup(buildVerifyPrompt(message), {
+              displayText: buildVerifyDisplayText(message),
+            });
           }}
         />
       )}

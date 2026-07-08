@@ -525,6 +525,32 @@ def test_conversation_route_passes_recent_session_context():
     assert "交互式终端" in rt.commander.session_context
 
 
+def test_conversation_route_persists_user_display_text_without_changing_prompt():
+    rt = _Runtime()
+    rt.session_manager = _SessionManager()
+
+    result = asyncio.run(
+        create_message(
+            ConversationInput(
+                message="补一次检查，确认上一次处理真的可用。\n\n原目标：修复 backend/core/commander.py",
+                display_text="补检查：backend/core/commander.py",
+                channel="web",
+                client_id="u-test",
+            ),
+            rt=rt,
+        )
+    )
+
+    assert result["result"]["text"] == "ok"
+    assert rt.commander.seen.startswith("补一次检查，确认上一次处理真的可用。")
+    user = [m for m in rt.session_manager.messages if m["role"] == "user"][-1]
+    assert user["content"].startswith("补一次检查，确认上一次处理真的可用。")
+    assert user["metadata"] == {
+        "client_id": "u-test",
+        "display_text": "补检查：backend/core/commander.py",
+    }
+
+
 def test_conversation_route_uses_explicit_session_id_not_global_active():
     rt = _Runtime()
     rt.session_manager = _ExplicitSessionManager()

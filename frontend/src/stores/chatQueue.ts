@@ -1,6 +1,7 @@
 export type QueuedMessage = {
   id: string;
   text: string;
+  displayText?: string;
 };
 
 export type QueueBySession = Record<string, QueuedMessage[]>;

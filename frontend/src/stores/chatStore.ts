@@ -96,6 +96,8 @@ export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** Full text sent to the backend when the visible row is a generated summary. */
+  payloadText?: string;
   createdAt: number;
   /** User-facing task result; ordinary UI should prefer this over debug fields. */
   taskRun?: TaskRun;
@@ -148,7 +150,7 @@ type ChatStore = {
   // entries rendered as dimmed placeholder rows.  These accessors
   // keep that rendering in one place.
   removeQueued: (queueId: string, sessionId?: string) => void;
-  send: (text: string) => Promise<void>;
+  send: (text: string, options?: SendOptions) => Promise<void>;
   cancel: () => void;
   clear: () => void;
   loadSessions: () => Promise<void>;
@@ -160,6 +162,10 @@ type ChatStore = {
   renameSession: (sessionId: string, name: string) => Promise<void>;
   regenerate: () => Promise<void>;
   editUserAndResend: (messageId: string, newText: string) => Promise<void>;
+};
+
+type SendOptions = {
+  displayText?: string;
 };
 
 /** A message parked in the per-session queue. */
@@ -286,6 +292,7 @@ function normalizeLoadedMessage(message: ChatMessage): ChatMessage {
     id: message.id,
     role: message.role,
     text: message.text,
+    payloadText: message.payloadText,
     createdAt: message.createdAt,
     taskRun: message.taskRun,
   };
@@ -330,11 +337,16 @@ async function loadHistoryMessages(sessionId: string): Promise<ChatMessage[]> {
 function messageFromHistory(sessionId: string, message: HistoryMessage, index: number): ChatMessage {
   const meta = (message.metadata || {}) as Record<string, unknown>;
   const role = message.role as ChatMessage["role"];
-  return makeMessage(role, message.content || "", {
+  const content = message.content || "";
+  const displayText = typeof meta.display_text === "string" && meta.display_text.trim()
+    ? meta.display_text.trim()
+    : content;
+  return makeMessage(role, displayText, {
     createdAt: (message.timestamp || Date.now() / 1000) * 1000,
     // Prefer the backend's stable client_id when present. Fall back to
     // a synthetic id only for rows that pre-date it.
     id: message.client_id || `hist-${sessionId}-${index}`,
+    payloadText: displayText === content ? undefined : content,
     taskRun: meta.task_run as TaskRun | undefined,
   });
 }
@@ -348,9 +360,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   showArchived: false,
   busyInputMode: loadBusyInputMode(),
   queueBySession: {},
-  send: async (text) => {
+  send: async (text, options = {}) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    const displayText = (options.displayText || "").trim();
+    const visibleText = displayText || trimmed;
 
     // Queue mode must run before touching the active AbortController:
     // the whole point is to leave the in-flight stream alive and park
@@ -361,7 +375,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       set((s) => ({
         queueBySession: {
           ...s.queueBySession,
-          [sid]: [...(s.queueBySession[sid] || []), { id: qid, text: trimmed }],
+          [sid]: [
+            ...(s.queueBySession[sid] || []),
+            { id: qid, text: trimmed, displayText: displayText || undefined },
+          ],
         },
       }));
       return;
@@ -407,7 +424,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       saveMessagesForSession(messages, sessionIdForTurn);
     };
 
-    const userMsg = makeMessage("user", trimmed);
+    const userMsg = makeMessage("user", visibleText, {
+      payloadText: visibleText === trimmed ? undefined : trimmed,
+    });
 
     // Draft placeholder rendered as the in-progress assistant message.
     // It owns its own id so the streaming handlers can find and patch it
@@ -450,6 +469,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           // already shows.  Backend may keep that id in history even
           // though the UI now uses markdown selected-text quotes.
           client_id: userMsg.id,
+          display_text: visibleText === trimmed ? undefined : visibleText,
         },
         {
           start: () =>
@@ -562,6 +582,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               // Same client_id contract as the stream path so history
               // can round-trip stable ids after a one-shot fallback.
               client_id: userMsg.id,
+              display_text: visibleText === trimmed ? undefined : visibleText,
             }),
             signal: abort.signal,
           });
@@ -616,7 +637,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               queueBySession: popQueuedForSession(s.queueBySession, next.sessionId),
             }));
             // Fire-and-forget — same flow as the user clicking Send.
-            void get().send(next.message.text);
+            void get().send(next.message.text, { displayText: next.message.displayText });
           }
         }
         if (!fellBack) {
@@ -749,7 +770,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         set((s) => ({
           queueBySession: popQueuedForSession(s.queueBySession, next.sessionId),
         }));
-        void get().send(next.message.text);
+        void get().send(next.message.text, { displayText: next.message.displayText });
       }
       // refresh badges (is_active flag moves)
       get().loadSessions().catch(() => undefined);
@@ -839,7 +860,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }
     if (userIdx < 0) return; // nothing to retry
 
-    const userText = messages[userIdx].text;
+    const userText = messages[userIdx].payloadText || messages[userIdx].text;
+    const displayText = messages[userIdx].payloadText ? messages[userIdx].text : undefined;
     recordFeedbackQuietly({
       source: "regenerate",
       sessionId: get().activeSessionId,
@@ -853,7 +875,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const trimmed = messages.slice(0, userIdx);
     set({ messages: trimmed, sending: false });
     saveMessagesForSession(trimmed, get().activeSessionId);
-    await get().send(userText);
+    await get().send(userText, { displayText });
   },
 
   editUserAndResend: async (messageId, newText) => {

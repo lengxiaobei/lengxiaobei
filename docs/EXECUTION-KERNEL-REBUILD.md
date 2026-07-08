@@ -276,6 +276,11 @@ Chat should not default to:
 - "processing record" blocks,
 - hidden real answers behind "full reply" toggles for normal research answers.
 
+Generated follow-up actions such as "verify this result" or "split into a
+smaller task" may send a detailed execution prompt to the backend, but the chat
+row must restore from a short `display_text` metadata field instead of parsing
+the prompt text or showing internal labels such as "原目标" and "要求".
+
 Memory should show user-understandable knowledge and conversation search, not
 raw storage mechanics.
 

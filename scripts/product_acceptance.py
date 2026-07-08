@@ -59,6 +59,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "pytest",
                     "backend/tests/test_conversations_route.py::test_conversation_route_uses_explicit_session_id_not_global_active",
                     "backend/tests/test_conversations_route.py::test_conversation_turns_share_session_without_pk_collision",
+                    "backend/tests/test_conversations_route.py::test_conversation_route_persists_user_display_text_without_changing_prompt",
                     "backend/tests/test_frontend_chat_queue.py",
                     "backend/tests/test_task_planner.py::test_other_session_lookup_routes_to_memory_search",
                     "backend/tests/test_task_planner.py::test_rhetorical_other_session_complaint_stays_chat",
@@ -239,6 +240,7 @@ SCENARIOS: tuple[Scenario, ...] = (
                     "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_use_internal_trace_naming_for_actions",
                     "backend/tests/test_architecture_boundaries.py::test_frontend_message_state_does_not_store_internal_turn_metrics",
                     "backend/tests/test_architecture_boundaries.py::test_chat_action_components_do_not_surface_raw_error_messages",
+                    "backend/tests/test_architecture_boundaries.py::test_task_outcome_followup_rows_use_display_text_not_prompt_parsing",
                     "backend/tests/test_architecture_boundaries.py::test_product_frontend_does_not_name_reference_agents",
                     "-q",
                 )

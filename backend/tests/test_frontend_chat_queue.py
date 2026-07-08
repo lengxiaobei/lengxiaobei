@@ -32,11 +32,16 @@ def test_frontend_chat_queue_drains_only_the_visible_session() -> None:
         const { nextQueuedForSession, popQueuedForSession } = moduleShim.exports;
         const queues = {
           sessionA: [{ id: "qa1", text: "A should wait" }],
-          sessionB: [{ id: "qb1", text: "B should run" }],
+          sessionB: [{ id: "qb1", text: "B should run", displayText: "B summary" }],
         };
 
         const next = nextQueuedForSession(queues, "sessionB");
-        if (!next || next.sessionId !== "sessionB" || next.message.text !== "B should run") {
+        if (
+          !next
+          || next.sessionId !== "sessionB"
+          || next.message.text !== "B should run"
+          || next.message.displayText !== "B summary"
+        ) {
           throw new Error(`expected visible session queue, got ${JSON.stringify(next)}`);
         }
 

@@ -20,6 +20,10 @@ class ConversationInput(BaseModel):
     # length / character validation here; the session manager stores
     # whatever it's handed. We only require it to be non-empty when supplied.
     client_id: str | None = None
+    # Optional user-facing text for generated follow-up actions. The backend
+    # still sends ``message`` to Commander; this value is only stored in chat
+    # history metadata so the workbench can restore a concise user row.
+    display_text: str | None = Field(default=None, max_length=500)
     # Explicit target chat session.  When omitted, legacy callers use the
     # backend's active session; the web UI always sends this to avoid mixing
     # turns into whichever session happens to be globally active.

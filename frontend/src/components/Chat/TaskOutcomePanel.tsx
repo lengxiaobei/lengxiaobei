@@ -155,39 +155,6 @@ export function buildVerifyPrompt(message: ChatMessage): string {
   return lines.join("\n");
 }
 
-export function compactUserActionText(text: string): string | null {
-  const raw = (text || "").trim();
-  if (!raw.includes("要求：")) return null;
-  const firstLine = raw.split(/\n+/).find((line) => line.trim())?.trim() || "";
-  const title = extractPromptLabel(raw, "标题")
-    || extractPromptLabel(raw, "原目标")
-    || "上一次处理";
-  const path = extractPromptLabel(raw, "产物路径")
-    || extractPromptLabel(raw, "桌面入口")
-    || extractPromptLabel(raw, "相关文件/产物")
-    || extractPromptLabel(raw, "已有改动/相关文件");
-
-  if (firstLine.includes("打开这个桌面入口")) {
-    return `打开桌面入口：${title}`;
-  }
-  if (firstLine.includes("打开这个本地产物")) {
-    return `打开本地产物：${title}`;
-  }
-  if (firstLine.includes("装到桌面")) {
-    return `装到桌面：${title}`;
-  }
-  if (firstLine.includes("删除这个本地产物")) {
-    return `删除本地产物：${title}`;
-  }
-  if (firstLine.includes("补一次检查")) {
-    return path ? `补检查：${shortActionTarget(path)}` : `补检查：${title}`;
-  }
-  if (firstLine.includes("最小可验证动作")) {
-    return `拆小再试：${title}`;
-  }
-  return null;
-}
-
 export function buildSplitSmallPrompt(message: ChatMessage): string {
   const run = message.taskRun;
   if (!run) return "把上一次处理拆成一个最小可验证动作，然后只执行第一步。";
@@ -236,6 +203,25 @@ export function buildSplitSmallPrompt(message: ChatMessage): string {
   lines.push("- 必须实际执行，并在结果里简短说明查了什么、改了什么或跑了什么。");
   lines.push("- 如果还是不能执行，直接说阻塞点。");
   return lines.join("\n");
+}
+
+export function buildVerifyDisplayText(message: ChatMessage): string {
+  const run = message.taskRun;
+  if (!run) return "补检查：上一次处理";
+  const evidence = run.evidence || {};
+  const changed = uniqueStrings([
+    ...(evidence?.files_changed ?? []),
+    ...(evidence?.artifacts ?? []),
+    ...taskRunArtifactPaths(run),
+  ]);
+  const target = changed[0] || run.objective || "上一次处理";
+  return `补检查：${shortActionTarget(target)}`;
+}
+
+export function buildSplitSmallDisplayText(message: ChatMessage): string {
+  const run = message.taskRun;
+  const target = run?.objective || "上一次处理";
+  return `拆小再试：${shortActionTarget(target)}`;
 }
 
 function taskRunArtifactPaths(run?: ChatMessage["taskRun"]): string[] {
@@ -356,18 +342,8 @@ function taskOutcomeNextAction(
   return "重试前先把目标拆成一个更小、更明确的动作。";
 }
 
-function extractPromptLabel(text: string, label: string): string {
-  const pattern = new RegExp(`^\\s*${escapeRegExp(label)}\\s*[:：]\\s*(.+?)\\s*$`, "m");
-  const match = pattern.exec(text || "");
-  return match?.[1]?.trim() || "";
-}
-
 function shortActionTarget(value: string): string {
   const first = value.split(/[；;\n]/).find((item) => item.trim())?.trim() || value;
   if (first.startsWith("/") || first.startsWith("~/")) return shortPath(first);
   return first.length > 42 ? `${first.slice(0, 41)}...` : first;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
