@@ -430,51 +430,30 @@ def test_code_engineer_task_runs_once_and_reports_changed_files():
     assert "frontend/src/pages/ChatPage.tsx" in result["text"]
 
 
-def test_static_intent_cleanup_uses_boundary_check_not_code_engineer():
-    class StaticIntentBoundaryDispatcher:
-        def __init__(self):
-            self.calls = []
-
-        async def dispatch(self, name, args):
-            self.calls.append((name, args))
-            assert name == "shell_exec"
-            assert "test_code_request_signals.py" in args["command"]
-            assert "test_static_intent_cleanup_request_runs_boundary_check" in args["command"]
-            assert "test_static_intent_cleanup_signal_has_one_owner" in args["command"]
-            return {
-                "ok": True,
-                "tool": name,
-                "result": {
-                    "returncode": 0,
-                    "stdout": "3 passed in 0.12s\n",
-                    "stderr": "",
-                },
-            }
-
-    dispatcher = StaticIntentBoundaryDispatcher()
+def test_static_intent_cleanup_uses_code_engineer_not_boundary_check():
+    dispatcher = CodeEngineerDispatcherStub(files_changed=["backend/core/task_interpreter.py"])
     cmd = Commander(
         dispatcher=dispatcher,
         memory=MemoryStub(),
-        logger=logging.getLogger("test-static-intent-cleanup-boundary-check"),
+        logger=logging.getLogger("test-static-intent-cleanup-code-engineer"),
         tools={},
         config=AgentConfig(max_tool_rounds=5),
     )
 
     result = asyncio.run(cmd.handle_message("所以进行静态意图清理工作", include_debug=True))
 
-    assert result["plan"]["intent"] == "project_check"
-    assert result["plan"]["args"] == {
-        "mode": "static_intent_cleanup",
-        "purpose": "static_intent_cleanup",
-    }
+    assert result["plan"]["intent"] == "code_engineer_task"
+    assert result["plan"]["tool"] == "code_engineer"
+    assert result["plan"]["args"]["task"] == "所以进行静态意图清理工作"
+    assert result["plan"]["args"]["target_files"] == []
     assert result["task_contract"]["kind"] == "code_work"
-    assert "代码修改必须产生真实源码文件变更" not in result["task_contract"]["acceptance_checks"]
-    assert [name for name, _args in dispatcher.calls] == ["shell_exec"]
-    assert "code_engineer" not in str(dispatcher.calls)
+    assert "代码修改必须产生真实源码文件变更" in result["task_contract"]["acceptance_checks"]
+    assert [name for name, _args in dispatcher.calls] == ["code_engineer"]
+    assert dispatcher.calls[0][1]["task"] == "所以进行静态意图清理工作"
     assert result["task_assessment"]["status"] == "completed"
     assert result["task_run"]["status"] == "completed"
-    assert "静态意图清理边界已通过" in result["text"]
-    assert "不需要再进 code_engineer" in result["text"]
+    assert "改好了。" in result["text"]
+    assert "backend/core/task_interpreter.py" in result["text"]
 
 
 def test_reply_surface_repair_uses_reply_source_scope():

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import re
 
-from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
-
 
 def extract_fast_research_query(text: str) -> str:
     raw = (text or "").strip()
@@ -33,9 +31,6 @@ def extract_project_check_request(text: str) -> dict[str, str] | None:
         return None
     lowered = raw.lower()
     compact = re.sub(r"\s+", "", lowered)
-
-    if looks_like_static_intent_cleanup_request(raw):
-        return {"mode": "static_intent_cleanup", "purpose": "static_intent_cleanup"}
 
     check_markers = (
         "跑检查", "运行检查", "执行检查", "项目检查", "检查项目",

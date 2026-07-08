@@ -57,15 +57,6 @@ def project_check_mode_for_files(files: list[str]) -> str:
 
 
 def project_check_commands(mode: str) -> list[tuple[str, str, int]]:
-    if mode == "static_intent_cleanup":
-        return [(
-            "静态意图清理边界检查",
-            "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pytest "
-            "backend/tests/test_code_request_signals.py "
-            "backend/tests/test_task_planner.py::test_static_intent_cleanup_request_runs_boundary_check "
-            "backend/tests/test_architecture_boundaries.py::test_static_intent_cleanup_signal_has_one_owner -q",
-            60,
-        )]
     if mode == "size":
         return [(
             "项目体量统计",
@@ -185,13 +176,6 @@ def format_project_check_reply(
             lines.append("\n结论：核心路径检查发现可复现失败；只按失败项继续修。")
         else:
             lines.append(f"\n结论：核心路径检查通过，{passed} 项前后端门禁都通过。")
-        return "\n".join(lines)
-
-    if purpose == "static_intent_cleanup":
-        if failed:
-            lines.append("\n结论：静态意图清理边界检查没通过；先按失败项修，不再扩大静态路由。")
-        else:
-            lines.append("\n结论：静态意图清理边界已通过；当前不需要再进 code_engineer 追加改动。")
         return "\n".join(lines)
 
     if failed:

@@ -55,10 +55,6 @@ of the product path.
   marker-backed signals, `TaskSignals` collection, declarative
   `CapabilityRule` application, `TaskContractDraft` assembly, centralized
   marker helpers, and final `TaskContract` construction through `_contract()`.
-- `backend/core/code_request_signals.py` owns shared code-maintenance request
-  signals that need to be consumed by both interpretation and code-task
-  planning, so the same maintenance intent does not grow duplicate phrase
-  tables in multiple layers.
 - `backend/core/task_contract.py` stores the task-contract dataclass, prompt
   formatting, and a compatibility wrapper only.
 - `backend/core/task_assessment.py` collects tool evidence and assesses whether
@@ -375,7 +371,6 @@ that failures have one obvious owner.
 | `backend/core/commander.py` | turn coordinator | still knows too much about planning and fallback flow | refactor | no new logic unless another module owns it |
 | `backend/core/chat_turn.py` | text-only turn composer | new ownership boundary for non-tool chat | keep guarded | no phrase-specific retry lists |
 | `backend/core/task_interpreter.py` | objective/capability inference | phrase and example accumulation now isolated in one owner; marker-backed signal extraction, declarative capability application, draft assembly, marker matching, and contract construction have explicit boundaries | refactor | capability families, not wording branches; simple marker-backed signals go through `SignalMarkerRule`; new signals go through `TaskSignals`; simple capability details go through `CapabilityRule`; execution state goes through `TaskContractDraft`; branches use `_contract()` |
-| `backend/core/code_request_signals.py` | shared code-maintenance request signals | new owner for cross-layer maintenance signals such as static-intent cleanup | keep guarded | no executor choice, task contract creation, or planning text |
 | `backend/core/task_contract.py` | task contract model and prompt formatting | now small; must not reabsorb interpreter or assessment logic | keep guarded | dataclass/formatting/compatibility only |
 | `backend/core/task_assessment.py` | tool-evidence completion assessment | new owner for files/commands/browser/artifact/verification evidence | keep guarded | no contract inference or static intent markers |
 | `backend/core/response_formatting.py` | last-mile cleanup | ordinary chat tail filters removed | keep guarded | no reply-style phrase filters |
@@ -530,9 +525,9 @@ The project is still too large. Biggest pressure points:
   centralized helpers, simple marker-backed signals must use
   `SignalMarkerRule`, execution-path state must use `TaskContractDraft`, and
   simple capability families must use `CapabilityRule`; any remaining custom
-  interpreter branch must use `_contract()`. Maintenance request signals that
-  feed both interpreter and code-task planning belong in
-  `code_request_signals.py`, not duplicated private helpers.
+  interpreter branch must use `_contract()`. Do not create cross-layer signal
+  files for one feedback phrase; code-maintenance wording should be handled by
+  the generic code-work contract and code-task planner.
 - `frontend/src/styles.css` is too large and should be consolidated while
   deleting unused styles.
 - `backend/core/commander.py` should keep shrinking into source-owned modules.

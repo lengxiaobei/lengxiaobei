@@ -1356,14 +1356,17 @@ def test_task_interpreter_reuses_git_status_planner():
     assert "提交当前改动" not in helper
 
 
-def test_static_intent_cleanup_signal_has_one_owner():
+def test_static_intent_cleanup_does_not_have_phrase_specific_route():
     interpreter = _read("backend/core/task_interpreter.py")
     code_planning = _read("backend/core/code_task_planning.py")
-    signals = _read("backend/core/code_request_signals.py")
+    local_action_planning = _read("backend/core/local_action_planning.py")
+    project_checks = _read("backend/core/project_checks.py")
 
-    assert "def looks_like_static_intent_cleanup_request" in signals
-    assert "looks_like_static_intent_cleanup_request(raw)" in interpreter
-    assert "looks_like_static_intent_cleanup_request(raw)" in code_planning
+    assert not (ROOT / "backend/core/code_request_signals.py").exists()
+    assert "looks_like_static_intent_cleanup_request" not in interpreter
+    assert "looks_like_static_intent_cleanup_request" not in code_planning
+    assert "static_intent_cleanup" not in local_action_planning
+    assert "static_intent_cleanup" not in project_checks
     assert "def _asks_to_clean_static_intents" not in interpreter
     assert "def _is_static_intent_cleanup_request" not in code_planning
 

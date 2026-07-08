@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
 from backend.core.task_contract import TaskContract
 from backend.core.task_interpreter import (
     infer_task_contract,
@@ -28,27 +27,11 @@ def extract_code_engineer_task(text: str) -> dict[str, Any] | None:
     mutation_hit = any(marker in compact or marker in lowered for marker in (
         "修改", "修复", "修一下", "改一下", "改成", "改为", "改造", "重构", "实现",
         "更改", "添加", "增加", "删除", "删掉", "接入", "配置", "优化",
-        "补上", "补一个", "清理", "清理代码", "删代码", "改代码",
+        "补上", "补一个", "清理", "收敛", "清理代码", "删代码", "改代码",
         "fix", "patch", "edit", "refactor", "implement", "update",
         "add", "remove", "delete", "wire", "integrate",
     ))
     target_files = extract_code_target_files(raw)
-    if looks_like_static_intent_cleanup_request(raw):
-        return {
-            "task": (
-                "收敛静态意图清理路径，只做一个最小可验证改动："
-                "让“静态意图清理/收敛/删除”这类请求进入 code_work 合同，"
-                "但不要扩大 intent_router 的 SYSTEM_CONTROL_INTENTS 或新增 deterministic reply；"
-                "优先在 task_interpreter/code_task_planning 的能力族判断里处理，并补 test_task_planner 回归。"
-                f"\n用户原话：{raw[:500]}"
-            ),
-            "target_files": [
-                "backend/core/task_interpreter.py",
-                "backend/core/code_task_planning.py",
-                "backend/tests/test_task_planner.py",
-            ],
-            "max_iterations": 1,
-        }
     if _is_reply_surface_repair_request(compact, lowered):
         return {
             "task": (

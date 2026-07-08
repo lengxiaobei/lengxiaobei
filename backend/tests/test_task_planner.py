@@ -65,7 +65,7 @@ def test_planner_routes_reply_surface_repair_to_source_files():
     assert "用户原话：把冷小北朝着工作搭子的方向更改" in plan.args["task"]
 
 
-def test_static_intent_cleanup_request_runs_boundary_check():
+def test_static_intent_cleanup_request_routes_to_code_engineer_task():
     cmd = _make_commander()
     contract = infer_task_contract("所以进行静态意图清理工作")
 
@@ -74,11 +74,12 @@ def test_static_intent_cleanup_request_runs_boundary_check():
     assert contract.kind == "code_work"
     assert contract.requires_tools is True
     assert contract.verification_required is True
-    assert plan.intent == "project_check"
-    assert plan.args == {
-        "mode": "static_intent_cleanup",
-        "purpose": "static_intent_cleanup",
-    }
+    assert "代码修改必须产生真实源码文件变更" in contract.acceptance_checks
+    assert plan.intent == "code_engineer_task"
+    assert plan.tool == "code_engineer"
+    assert plan.args["task"] == "所以进行静态意图清理工作"
+    assert plan.args["target_files"] == []
+    assert plan.args["max_iterations"] == 2
 
 
 def test_worktree_clean_question_routes_to_git_status():

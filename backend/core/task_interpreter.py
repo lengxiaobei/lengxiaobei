@@ -11,7 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
-from backend.core.code_request_signals import looks_like_static_intent_cleanup_request
 from backend.core.local_action_planning import extract_git_status_request, extract_project_check_request
 from backend.core.task_contract import TaskContract
 
@@ -103,10 +102,11 @@ _CODE_MUTATION_MARKERS_CN = (
     "修改", "改一下", "改造", "修复", "修一下", "重构", "实现",
     "更改", "添加", "增加", "删除", "删掉", "接入", "配置", "升级",
     "优化", "改进", "补上", "补一个", "写代码", "改代码",
+    "清理", "收敛", "移除",
 )
 _CODE_MUTATION_MARKERS_EN_RE = re.compile(
     r"\b(?:fix|patch|edit|modify|change|refactor|implement|add|remove|"
-    r"delete|wire|configure|upgrade|optimize)\b",
+    r"delete|wire|configure|upgrade|optimize|cleanup|prune)\b",
     re.IGNORECASE,
 )
 _DELETE_ARTIFACT_MARKERS = (
@@ -427,19 +427,17 @@ def _collect_task_signals(text: str) -> TaskSignals:
         marker_signals["wants_memory_search"]
         or _asks_to_search_conversation_history(raw)
     )
-    wants_static_intent_cleanup = looks_like_static_intent_cleanup_request(raw)
     code_target_hit = _has_project_code_target(raw) or _looks_like_chat_surface_code_target(raw)
     has_action = _has_action(raw)
-    wants_code = wants_static_intent_cleanup or ((code_target_hit or wants_project_check) and (
+    wants_code = (code_target_hit or wants_project_check) and (
         has_action
         or _asks_to_mutate_code(raw)
         or wants_explicit_local_read
         or wants_project_check
         or _asks_to_locate_reply_source(raw)
-    ))
+    )
     wants_code_mutation = (
-        (wants_static_intent_cleanup and not wants_project_check)
-        or (wants_code and _asks_to_mutate_code(raw))
+        wants_code and _asks_to_mutate_code(raw)
     )
     if wants_delete_artifact and not _LOCAL_FILE_PATH_RE.search(raw):
         wants_code = False
