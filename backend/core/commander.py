@@ -680,7 +680,7 @@ class Commander:
             conversation,
             system,
             temperature=0.2,
-            max_tokens=260,
+            max_tokens=1200,
         )
 
     async def _call_llm_with_options(
