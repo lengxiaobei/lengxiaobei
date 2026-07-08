@@ -58,9 +58,9 @@ class Skill:
     The schema is intentionally **lossless on the user-visible side**:
     we parse and surface a small set of validated fields (``name``,
     ``description``, ``tags``, ``updated``) AND keep every other
-    frontmatter key in ``extras`` so editing a SKILL.md through the
-    API / agent tools doesn't silently drop ``author``, ``license``,
-    ``version``, ``platforms``, ``prerequisites``,
+    frontmatter key in ``extras`` so prompt/context consumers do not
+    silently drop ``author``, ``license``, ``version``, ``platforms``,
+    ``prerequisites``,
     ``required_environment_variables``, or anything nested under
     ``metadata.lengxiaobei.*``.
 
@@ -281,205 +281,6 @@ class SkillLibrary:
             results.append(fallback)
         return results
 
-    # ── Mutating ops with auto-backup + audit ───────────────────
-    # 2026-06 design pivot: agent is trusted by default, so create /
-    # edit / delete don't ask permission.  But every mutating op
-    # snapshots the existing skill directory under ``.backups/<name>-
-    # <unix_ts>/`` so any mistake is one ``restore`` call away.
-
-    def write_skill(
-        self,
-        name: str,
-        body: str,
-        frontmatter: dict | None = None,
-        *,
-        origin: str = "agent",
-    ) -> dict:
-        """Create or overwrite ``data/skills/<name>/SKILL.md`` atomically.
-
-        ``frontmatter`` is a plain dict (we serialise with PyYAML).
-        ``name`` overrides any ``name`` field inside frontmatter so the
-        folder layout stays in sync.  Existing files are backed up to
-        ``.backups/<name>-<unix_ts>/`` before being overwritten.
-        Returns a small report including the backup path (if any)
-        so callers can hand it back to the user.
-        """
-        from backend.skills.audit import append_audit  # local import: cycle-safe
-        from backend.skills.atomic import write_text_atomic
-
-        clean_name = _validate_name(name)
-        skill_dir = self.root / clean_name
-        skill_md = skill_dir / SKILL_FILENAME
-
-        fm = dict(frontmatter or {})
-        fm["name"] = clean_name  # folder name wins
-        if "description" not in fm or not str(fm.get("description", "")).strip():
-            raise SkillParseError("'description' is required in frontmatter")
-
-        contents = _render_skill_md(fm, body or "")
-        # Parse-then-write: catch malformed YAML before touching disk so
-        # the user gets an immediate error instead of half-written state.
-        _validate_renderable(contents)
-
-        existed = skill_md.exists()
-        backup_path = self._backup_dir(clean_name) if existed else None
-        if existed:
-            _snapshot_dir(skill_dir, backup_path)
-
-        skill_dir.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(skill_md, contents)
-
-        action = "edit" if existed else "create"
-        append_audit(self.root, action, clean_name, origin=origin,
-                     backup=str(backup_path) if backup_path else None)
-        self.reload()
-        return {
-            "ok": True,
-            "action": action,
-            "name": clean_name,
-            "path": str(skill_md),
-            "backup": str(backup_path) if backup_path else None,
-        }
-
-    def delete_skill(self, name: str, *, origin: str = "agent") -> dict:
-        """Move the skill's directory into ``.backups/`` and remove from
-        the live tree.  Recoverable via ``restore_skill(name, ts)`` or
-        ``restore_skill(name)`` for the most recent backup.
-        """
-        from backend.skills.audit import append_audit
-
-        clean_name = _validate_name(name)
-        skill_dir = self.root / clean_name
-        if not skill_dir.exists():
-            return {"ok": False, "error": f"skill not found: {clean_name}"}
-
-        backup_path = self._backup_dir(clean_name)
-        _snapshot_dir(skill_dir, backup_path)
-
-        import shutil
-        shutil.rmtree(skill_dir)
-
-        append_audit(self.root, "delete", clean_name, origin=origin,
-                     backup=str(backup_path))
-        self.reload()
-        return {
-            "ok": True,
-            "action": "delete",
-            "name": clean_name,
-            "backup": str(backup_path),
-            "hint": f"Restore with skill_manage(action='restore', name='{clean_name}')",
-        }
-
-    def list_backups(self, name: str | None = None) -> list[dict]:
-        """List every snapshot under ``.backups/``.  When ``name`` is
-        given, only that skill's snapshots — useful for the ``restore``
-        UX so the user can pick which version."""
-        root = self.root / ".backups"
-        if not root.exists():
-            return []
-        out: list[dict] = []
-        for entry in sorted(root.iterdir()):
-            if not entry.is_dir():
-                continue
-            # Layout is ``<name>-<unix_ts>``.
-            stem = entry.name
-            if "-" not in stem:
-                continue
-            n, _, ts_part = stem.rpartition("-")
-            try:
-                ts = float(ts_part)
-            except ValueError:
-                continue
-            if name and n != name:
-                continue
-            out.append({
-                "name": n,
-                "timestamp": ts,
-                "path": str(entry),
-                "files": [str(p.relative_to(entry)) for p in entry.rglob("*") if p.is_file()],
-            })
-        out.sort(key=lambda r: (r["name"], -r["timestamp"]))
-        return out
-
-    def restore_skill(
-        self,
-        name: str,
-        timestamp: float | None = None,
-        *,
-        origin: str = "agent",
-    ) -> dict:
-        """Restore a snapshot back into the live tree.  Without
-        ``timestamp`` the most recent snapshot wins.  An existing live
-        copy is itself backed up first, so restoring is also reversible.
-        """
-        from backend.skills.audit import append_audit
-
-        clean_name = _validate_name(name)
-        snapshots = [b for b in self.list_backups(clean_name)]
-        if not snapshots:
-            return {"ok": False, "error": f"no backups for {clean_name}"}
-
-        if timestamp is None:
-            chosen = snapshots[0]  # already sorted -timestamp
-        else:
-            chosen = next((b for b in snapshots if abs(b["timestamp"] - timestamp) < 0.5), None)
-            if chosen is None:
-                return {"ok": False, "error": f"no backup for {clean_name} @ {timestamp}"}
-
-        src = Path(chosen["path"])
-        dest = self.root / clean_name
-
-        # Snapshot the current live copy too, so undoing the restore is
-        # one more call away.  Skip when there's nothing to back up.
-        pre_restore_backup = None
-        if dest.exists():
-            pre_restore_backup = self._backup_dir(clean_name)
-            _snapshot_dir(dest, pre_restore_backup)
-            import shutil
-            shutil.rmtree(dest)
-
-        import shutil
-        shutil.copytree(src, dest)
-
-        append_audit(
-            self.root, "restore", clean_name, origin=origin,
-            backup=str(pre_restore_backup) if pre_restore_backup else None,
-            extra={"restored_from": chosen["path"], "restored_ts": chosen["timestamp"]},
-        )
-        self.reload()
-        return {
-            "ok": True,
-            "action": "restore",
-            "name": clean_name,
-            "restored_from": chosen["path"],
-            "pre_restore_backup": str(pre_restore_backup) if pre_restore_backup else None,
-        }
-
-    # ── Backup helpers ─────────────────────────────────────────
-
-    def _backup_dir(self, name: str) -> Path:
-        """Compute a fresh unique backup directory path for ``name``.
-
-        Layout: ``data/skills/.backups/<name>-<unix_ts>/`` where the
-        timestamp may carry a sub-second component (``.001`` etc.) when
-        two backups for the same skill land in the same second.  This
-        keeps every snapshot reachable from ``list_backups`` instead of
-        the older ``-1`` suffix scheme that hid colliding snapshots
-        from the parser.
-
-        Hidden ``.backups/`` directory is excluded from skill discovery
-        in ``_load_root``.
-        """
-        ts_float = time.time()
-        candidate = self.root / ".backups" / f"{name}-{ts_float:.3f}"
-        # On the off chance two callers race within the same millisecond,
-        # bump by 1 ms until the path is free.  Still parseable as a float.
-        while candidate.exists():
-            ts_float += 0.001
-            candidate = self.root / ".backups" / f"{name}-{ts_float:.3f}"
-        candidate.parent.mkdir(parents=True, exist_ok=True)
-        return candidate
-
     # ── Internal ───────────────────────────────────────────────
 
     def _ensure_loaded(self) -> None:
@@ -586,8 +387,8 @@ def _parse_skill_file(path: Path) -> Skill:
 
     # ``extras`` preserves the FULL frontmatter minus the four fields
     # we already validated (name / description / tags / updated).  This
-    # is what makes the SKILL.md round-trip lossless: any future
-    # editor can read the validated fields off the typed attributes
+    # keeps parsed SKILL.md data lossless for context/debug consumers:
+    # callers can read the validated fields off the typed attributes
     # AND get arbitrary unknown fields back via to_detail().
     extras = {
         k: v for k, v in meta.items()
@@ -614,79 +415,6 @@ def _split_frontmatter(raw: str) -> tuple[str | None, str]:
     if not m:
         return None, raw
     return m.group(1), m.group(2)
-
-
-# ── Validation + rendering helpers used by mutating ops ─────────
-
-
-def _validate_name(name: str) -> str:
-    """Normalize + validate a skill name.  Same regex as the parser
-    so writes and reads share one source of truth."""
-    cleaned = str(name or "").strip()
-    if not cleaned:
-        raise SkillParseError("skill name is required")
-    if not NAME_RE.match(cleaned):
-        raise SkillParseError(
-            f"skill name {cleaned!r} must match [A-Za-z][A-Za-z0-9_-]{{0,63}}"
-        )
-    if cleaned in _RESERVED_NAMES:
-        raise SkillParseError(f"skill name {cleaned!r} is reserved")
-    return cleaned
-
-
-def _render_skill_md(frontmatter: dict, body: str) -> str:
-    """Render frontmatter + body back into a SKILL.md text blob.
-
-    Uses ``yaml.safe_dump`` so no executable YAML constructs ever land
-    on disk.  ``allow_unicode=True`` keeps CJK readable.
-    ``sort_keys=False`` preserves caller-chosen ordering — important so
-    a round-trip through ``to_detail['frontmatter'] → write_skill`` doesn't
-    randomly reshuffle the file every save.
-    """
-    fm_text = yaml.safe_dump(
-        frontmatter,
-        allow_unicode=True,
-        sort_keys=False,
-        default_flow_style=False,
-    )
-    body_text = body if body.endswith("\n") else body + "\n"
-    return f"---\n{fm_text}---\n\n{body_text}"
-
-
-def _validate_renderable(contents: str) -> None:
-    """Sanity check that we can read back what we just rendered.
-
-    Catches surprise YAML edge cases (e.g. a key the user supplied that
-    serialises with a multiline anchor) before we ever touch disk.
-    """
-    front, _ = _split_frontmatter(contents)
-    if front is None:
-        raise SkillParseError("rendered output missing frontmatter delimiters")
-    try:
-        loaded = yaml.safe_load(front)
-    except yaml.YAMLError as exc:
-        raise SkillParseError(f"rendered frontmatter is not valid YAML: {exc}") from exc
-    if not isinstance(loaded, dict):
-        raise SkillParseError("rendered frontmatter must serialise to a mapping")
-
-
-def _snapshot_dir(src: Path, dest: Path) -> None:
-    """Copy ``src`` directory into ``dest`` so the original is recoverable.
-
-    Creates ``dest`` if missing; refuses to overwrite a non-empty dest
-    so we never silently nuke a previous backup."""
-    import shutil
-
-    if dest.exists() and any(dest.iterdir()):
-        # Defensive: ``_backup_dir`` always returns a fresh path, so
-        # this branch should be unreachable except in a race.
-        raise SkillParseError(f"snapshot target {dest} already exists")
-    dest.mkdir(parents=True, exist_ok=True)
-    for item in src.iterdir():
-        if item.is_dir():
-            shutil.copytree(item, dest / item.name)
-        else:
-            shutil.copy2(item, dest / item.name)
 
 
 # ── Matching helpers ───────────────────────────────────────────

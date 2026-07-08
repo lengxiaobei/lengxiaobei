@@ -148,7 +148,7 @@ def test_full_schema_round_trip(tmp_path):
 
 def test_to_detail_carries_full_frontmatter_for_round_trip(tmp_path):
     """``to_detail`` returns enough information to rebuild the SKILL.md
-    on disk — the contract Phase D's skill_manage editor will depend on."""
+    on disk without losing validated or extra frontmatter fields."""
     fp = _write_skill(tmp_path, "full-schema-skill", _FULL_SKILL_MD)
     skill = _parse_skill_file(fp)
     detail = skill.to_detail()

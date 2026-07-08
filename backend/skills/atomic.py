@@ -1,8 +1,7 @@
 """Atomic file-write helpers for the skill module.
 
-Single source of truth so every mutating op (write_skill,
-delete_skill, restore_skill, audit append, usage bump) uses the same
-crash-safe write pattern instead of each handler reinventing it.
+Single source of truth for crash-safe skill sidecar writes, currently
+used by usage telemetry.
 
 Pattern:
     write to a tempfile in the same dir → fsync the fd →
@@ -55,10 +54,8 @@ def write_text_atomic(path: Path, text: str, encoding: str = "utf-8") -> None:
 def append_atomic(path: Path, line: str, encoding: str = "utf-8") -> None:
     """Append a single line (newline-terminated) to ``path``.
 
-    For audit logs.  Not atomic across crashes — multiple processes
-    racing each call may interleave bytes — but each individual
-    ``write`` is.  The skill module audit log is single-writer
-    (the SkillLibrary instance), so this is sufficient.
+    Not atomic across crashes — multiple processes racing each call may
+    interleave bytes — but each individual ``write`` is.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

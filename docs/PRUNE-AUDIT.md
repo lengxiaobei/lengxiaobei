@@ -161,6 +161,10 @@ in the product tree.
   `skill_backups`). SKILL.md playbooks remain available through Commander's
   match-and-inject context path; they are no longer advertised as runtime tools
   or agent-owned CRUD actions without a product loop.
+- Removed the now-unreachable SKILL.md create/edit/delete/restore/backup
+  implementation and its audit log writer. `SkillLibrary` is now read/reload/
+  match only; skill changes must happen as ordinary reviewed file changes, not
+  as hidden agent-owned runtime mutation.
 - Extracted Commander's tool-call iteration into
   `backend/core/llm_loop_iteration.py`, cutting the coordinator down to about
   831 lines and moving the risky loop logic into a source-owned module.

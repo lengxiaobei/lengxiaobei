@@ -169,6 +169,29 @@ def test_skill_playbooks_do_not_regrow_runtime_registry_tools():
         assert marker not in sources
 
 
+def test_skill_library_does_not_regrow_agent_owned_mutation_paths():
+    source = _read("backend/skills/loader.py")
+
+    forbidden = [
+        "write_skill",
+        "delete_skill",
+        "restore_skill",
+        "list_backups",
+        "append_audit",
+        "_snapshot_dir",
+        "_render_skill_md",
+        "_validate_renderable",
+        "_backup_dir",
+        "agent-owned",
+        "mutating op",
+    ]
+
+    for marker in forbidden:
+        assert marker not in source
+
+    assert not (ROOT / "backend/skills/audit.py").exists()
+
+
 def test_reply_sanitizer_does_not_own_system_control_intents():
     source = _read("backend/core/response_formatting.py")
 
