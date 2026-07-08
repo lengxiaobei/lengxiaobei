@@ -341,7 +341,8 @@ Delete or isolate code that only exists as:
    frontend source must not name reference agents; keep comparison notes in
    architecture docs instead of comments, class names, or product selectors.
    Removed page shells must not leave CSS behind for invisible settings,
-   monitor, status, agent-card, or tool-list surfaces.
+   monitor, status, agent-card, or tool-list surfaces. Keep one stylesheet
+   entrypoint; do not add pass-through CSS shims for deleted layout folders.
 
 6. `backend/memory/sqlite_backend.py`
 

@@ -308,6 +308,13 @@ def test_product_frontend_css_does_not_keep_removed_page_shells():
         assert selector not in styles
 
 
+def test_product_frontend_has_single_stylesheet_entrypoint():
+    main = _read("frontend/src/main.tsx")
+
+    assert 'import "./styles.css";' in main
+    assert not (ROOT / "frontend/src/styles/globals.css").exists()
+
+
 def test_product_frontend_does_not_use_internal_trace_naming_for_actions():
     frontend_sources = "\n".join(
         path.read_text(encoding="utf-8")
