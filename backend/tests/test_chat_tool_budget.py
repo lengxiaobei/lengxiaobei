@@ -221,6 +221,7 @@ def test_llm_failure_reply_for_unknown_keeps_blocker_short():
     assert "provider" not in out.lower()
     assert "http" not in out.lower()
     assert "LLM router" not in out
+    assert "智能服务链路" not in out
     assert "模型这边卡住了" not in out
     assert "当前模型" not in out
     assert "暂时不可用" not in out

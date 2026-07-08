@@ -53,7 +53,7 @@ def format_llm_failure_reply(reason: str, message: str) -> str:
         )
     return (
         "智能服务没接上：这轮没有拿到可用结果。"
-        "我不会把它当成已经完成；卡点在当前智能服务链路。"
+        "我不会把它当成已经完成；卡点在当前智能服务没有返回内容。"
     )
 
 
