@@ -42,10 +42,14 @@ def test_planner_routes_work_partner_reply_calibration_to_backend_reply_sources(
     plan = cmd._plan("把冷小北朝着工作搭子的方向更改，回复不要那么弱智")
 
     assert plan.intent == "code_engineer_task"
-    assert "backend/core/commander.py" in plan.args["target_files"]
-    assert "backend/core/response_formatting.py" in plan.args["target_files"]
-    assert "backend/core/prompting.py" in plan.args["target_files"]
+    assert "backend/core/chat_turn.py" in plan.args["target_files"]
+    assert "backend/tests/test_chat_turn.py" in plan.args["target_files"]
+    assert "backend/core/task_interpreter.py" in plan.args["target_files"]
+    assert "backend/core/response_formatting.py" not in plan.args["target_files"]
+    assert "backend/core/prompting.py" not in plan.args["target_files"]
     assert "backend/core/static_intents.py" not in plan.args["target_files"]
+    assert plan.args["max_iterations"] == 1
+    assert "chat_turn.py" in plan.args["task"]
     assert "不要塞进正文" in plan.args["task"]
 
 

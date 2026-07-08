@@ -86,12 +86,13 @@ def extract_foreground_chat_improvement_task(
         "目标：冷小北要像能解决问题的工作搭子；普通聊天不要任务审计化，"
         "用户表达不满时先接住问题，真正任务默认只展示进度、结果和必要下一步；"
         "执行细节只能按需折叠到细节里，不要塞进正文；回复避免开发日志式长文和自我解释。"
+        "普通回复优先从 backend/core/chat_turn.py 的直接对话入口修，避免再往 sanitizer 或兜底话术里加补丁。"
         f"\n用户原话：{raw[:900]}"
     )
     return {
         "task": task,
         "target_files": targets,
-        "max_iterations": 2,
+        "max_iterations": 1,
     }
 
 
@@ -109,10 +110,9 @@ def foreground_chat_target_files(
         "reply", "tone", "wording",
     )):
         targets.extend([
-            "backend/core/response_formatting.py",
-            "backend/core/prompting.py",
-            "backend/core/commander.py",
-            "backend/core/turn_result.py",
+            "backend/core/chat_turn.py",
+            "backend/tests/test_chat_turn.py",
+            "backend/core/task_interpreter.py",
         ])
 
     if any(marker in text for marker in (
