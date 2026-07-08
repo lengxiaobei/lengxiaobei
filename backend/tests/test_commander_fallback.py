@@ -142,7 +142,7 @@ def test_direct_chat_uses_tighter_llm_sampling_than_tool_loop():
 
     assert result.reply == "我按普通对话收住。"
     assert seen["temperature"] == 0.2
-    assert seen["max_tokens"] == 900
+    assert seen["max_tokens"] == 260
     assert seen["history"][0]["role"] == "user"
     assert "本地优先工作搭子" in seen["system"]
 

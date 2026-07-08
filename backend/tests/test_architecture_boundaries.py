@@ -1032,6 +1032,18 @@ def test_task_progress_events_do_not_expose_plan_intent():
     assert "p.intent" not in store
 
 
+def test_project_size_audit_counts_tracked_source_not_runtime_artifacts():
+    source = _read("backend/core/project_checks.py")
+    size_block = source.split('if mode == "size":', 1)[1].split('if mode == "startup":', 1)[0]
+
+    assert "git ls-files" in size_block
+    assert "__pycache__" in size_block
+    assert "node_modules" in size_block
+    assert "dist|build" in size_block
+    assert ".venv" in size_block
+    assert "find ." not in size_block
+
+
 def test_sqlite_backend_does_not_reabsorb_memory_node_storage():
     source = _read("backend/memory/sqlite_backend.py")
 

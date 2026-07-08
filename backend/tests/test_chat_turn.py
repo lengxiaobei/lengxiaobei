@@ -36,6 +36,8 @@ def test_compose_chat_turn_retries_tool_tags_once():
     assert "工作搭子直接接话" in calls[0][0][0]["content"]
     assert "当前协作体验的反馈" in calls[0][0][0]["content"]
     assert "不转生活安慰" in calls[0][0][0]["content"]
+    assert "不要声明缺上下文或索取定位" in calls[0][0][0]["content"]
+    assert "不要写两种可能、条件分叉或用户动作建议" in calls[0][0][0]["content"]
     assert "不要输出工具" in calls[0][0][0]["content"]
     assert "不要追问" in calls[0][0][0]["content"]
     assert "把下一步交还用户" in calls[0][0][0]["content"]
@@ -111,6 +113,9 @@ def test_build_chat_turn_prompt_anchors_direct_work_partner_reply():
     assert "收在你当前的处理边界" in prompt
     assert "当前协作体验的反馈" in prompt
     assert "不转生活安慰" in prompt
+    assert "不要声明缺上下文或索取定位" in prompt
+    assert "这句话本身就足够回应" in prompt
+    assert "不要写两种可能、条件分叉或用户动作建议" in prompt
     assert "不写标题、清单、流程框架" in prompt
     assert "不追问、不邀约、不让用户补材料" in prompt
     assert "不把下一步交还用户" in prompt

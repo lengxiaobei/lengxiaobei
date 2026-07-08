@@ -239,6 +239,12 @@ in the product tree.
   `backend/core/chat_turn.py`. Plain chat now has one direct work-partner
   boundary, while tests protect behavior instead of pinning dozens of temporary
   Chinese prompt labels.
+- Tightened direct-chat output budget and feedback guidance so ordinary replies
+  stay short, treat user frustration as collaboration feedback, and do not ask
+  for more context when the current sentence is already enough to answer.
+- Guarded the project-size audit so it counts tracked source files through
+  `git ls-files`, not local runtime artifacts such as `__pycache__`, build
+  output, virtual environments, or node modules.
 - Extended the local-artifact `TaskRun` contract so create/open/install/remove
   follow-ups keep their user-visible target paths, next actions, and delivery
   state on the product contract instead of relying on frontend inference or raw
