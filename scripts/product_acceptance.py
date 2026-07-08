@@ -124,6 +124,25 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
     ),
     Scenario(
+        name="code_change_verification",
+        promise="code-change requests must produce real source changes or a verified failure",
+        commands=(
+            Command(
+                (
+                    PYTHON,
+                    "-m",
+                    "pytest",
+                    "backend/tests/test_code_engineer_tool.py::test_code_engineer_retries_after_no_change_plan_and_then_verifies",
+                    "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_runs_once_and_reports_changed_files",
+                    "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_no_real_code_change",
+                    "backend/tests/test_code_engineer_tool.py::test_code_engineer_task_blocks_when_verification_fails_after_changes",
+                    "backend/tests/test_code_engineer_tool.py::test_code_engineer_reply_does_not_claim_done_when_verification_failed",
+                    "-q",
+                )
+            ),
+        ),
+    ),
+    Scenario(
         name="browser_artifact_delivery",
         promise="browser work and local artifacts produce user-openable results",
         commands=(
