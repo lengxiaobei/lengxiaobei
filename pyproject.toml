@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lengxiaobei"
 version = "3.0.0"
-description = "LengXiaobei / YourAgent — local-first self-evolving multi-channel AI agent"
+description = "LengXiaobei — local-first autonomous business executor"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
@@ -20,6 +20,7 @@ dependencies = [
     "httpx>=0.25",
     "pyyaml>=6.0",
     "sqlite-utils>=3.36",
+    "cryptography>=42.0",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +41,7 @@ dev = [
 
 [project.scripts]
 lengxiaobei = "backend.cli:main"
+lengxiaobei-business = "backend.business.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/lengxiaobei/lengxiaobei"

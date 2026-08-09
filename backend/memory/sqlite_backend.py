@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from backend.storage.failure_pattern_store import SQLiteFailurePatternStore
+from backend.storage.business_store import SQLiteBusinessStore
 from backend.storage.memory_node_store import SQLiteMemoryNodeStore
 from backend.storage.profile_store import SQLiteProfileStore
 from backend.storage.session_store import SQLiteSessionStore
@@ -33,6 +34,7 @@ class SQLiteBackend:
         path = Path(db_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db_path = path
+        self._business_store = SQLiteBusinessStore(self.connect)
         self._failure_pattern_store = SQLiteFailurePatternStore(self.connect)
         self._memory_node_store = SQLiteMemoryNodeStore(self.connect)
         self._profile_store = SQLiteProfileStore(self.connect)
@@ -50,10 +52,17 @@ class SQLiteBackend:
     def _init_schema(self) -> None:
         with self.connect() as conn:
             SQLiteMemoryNodeStore.ensure_schema(conn)
+            SQLiteBusinessStore.ensure_schema(conn)
             SQLiteFailurePatternStore.ensure_schema(conn)
             SQLiteProfileStore.ensure_schema(conn)
             SQLiteSessionStore.ensure_schema(conn)
             SQLiteTraceStore.ensure_schema(conn)
+
+    @property
+    def business(self) -> SQLiteBusinessStore:
+        """Commercial-task ledger sharing the canonical runtime database."""
+
+        return self._business_store
 
     def bump_recall(self, node_ids: list[str]) -> None:
         self._memory_node_store.bump_recall(node_ids)

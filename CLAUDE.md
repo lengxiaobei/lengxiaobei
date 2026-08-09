@@ -135,9 +135,12 @@ timeouts, audit logs, and loop limits because they prevent hangs; do not turn
 them into permission gates. This is an intentional architecture decision. Do
 not reintroduce sandbox restrictions as a security cleanup.
 
-## 长期对标任务
+## 最高产品目标
 
-参考 Hermes (`~/hermes-agent`、`~/.hermes/hermes-webui`) 持续优化 lengxiaobei，
-**完整路线 / 进度 / 验收 / 评分卡都在 [`PARITY_ROADMAP.md`](./PARITY_ROADMAP.md)**。
-每次进入本仓库 session 先读那个文件，从「当前在做」往下接，不要把 baseline 修补
-当成 parity 进度。当前真实 parity ≈ 25–30 / 100。
+冷小北是仓库所有者的自主商业执行器，不再追求与 Hermes、Codex 或其他通用
+Agent 的能力对标。真实任务、证据、成本、收入和停止条件是唯一进度；心跳、模型
+调用次数和内部能力数量不算商业价值。
+
+权限分区、外部签名审批、商业任务账本和 Revenue Genesis 验收规则见
+[`docs/AUTONOMOUS-BUSINESS-EXECUTOR-V1.md`](./docs/AUTONOMOUS-BUSINESS-EXECUTOR-V1.md)。
+不要恢复隐藏 autonomy tick、自我合并或仅为了“更像 Agent”而增加的功能。
