@@ -555,18 +555,19 @@ class SQLiteBusinessStore:
                 raise ActionApprovalError("action approval raced with another state change")
         return self._require_action(action_id)
 
-    def execute_action(
+    def claim_action(
         self,
         action_id: str,
-        *,
-        result_evidence_id: str | None = None,
     ) -> dict[str, Any]:
+        """Atomically claim one approved action for its registered handler."""
+
         action = self._require_action(action_id)
         if action["status"] != "approved":
             raise ActionApprovalError(f"action is not approved: {action['status']}")
         if action["expires_at"] <= time.time():
             raise ActionApprovalError("action approval has expired")
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             if action["max_spend_minor"] > 0:
                 cost = conn.execute(
                     "SELECT id FROM business_budget_entries WHERE action_id=?", (action_id,)
@@ -575,16 +576,56 @@ class SQLiteBusinessStore:
                     raise ActionApprovalError(
                         "paid action requires a budget entry before execution"
                     )
-            if result_evidence_id:
-                self._require_evidence_for_run(conn, result_evidence_id, action["run_id"])
             cursor = conn.execute(
                 """UPDATE business_action_plans
-                   SET status='executed', executed_at=?, result_evidence_id=?
+                   SET status='executing'
                    WHERE id=? AND status='approved'""",
-                (time.time(), result_evidence_id, action_id),
+                (action_id,),
             )
             if cursor.rowcount != 1:
                 raise ActionApprovalError("action was already consumed")
+        return self._require_action(action_id)
+
+    def complete_action(
+        self,
+        action_id: str,
+        *,
+        result_evidence_id: str,
+    ) -> dict[str, Any]:
+        """Mark a claimed action complete only after result evidence exists."""
+
+        action = self._require_action(action_id)
+        if action["status"] != "executing":
+            raise ActionApprovalError(f"action is not executing: {action['status']}")
+        with self._connect() as conn:
+            self._require_evidence_for_run(conn, result_evidence_id, action["run_id"])
+            cursor = conn.execute(
+                """UPDATE business_action_plans
+                   SET status='executed', executed_at=?, result_evidence_id=?
+                   WHERE id=? AND status='executing'""",
+                (time.time(), result_evidence_id, action_id),
+            )
+            if cursor.rowcount != 1:
+                raise ActionApprovalError("action completion raced with another state change")
+        return self._require_action(action_id)
+
+    def fail_action(
+        self,
+        action_id: str,
+        *,
+        result_evidence_id: str,
+    ) -> dict[str, Any]:
+        action = self._require_action(action_id)
+        if action["status"] != "executing":
+            raise ActionApprovalError(f"action is not executing: {action['status']}")
+        with self._connect() as conn:
+            self._require_evidence_for_run(conn, result_evidence_id, action["run_id"])
+            conn.execute(
+                """UPDATE business_action_plans
+                   SET status='failed', executed_at=?, result_evidence_id=?
+                   WHERE id=? AND status='executing'""",
+                (time.time(), result_evidence_id, action_id),
+            )
         return self._require_action(action_id)
 
     def dashboard(self, run_id_or_code: str) -> dict[str, Any]:

@@ -14,6 +14,7 @@ from backend.business.governance import (
     public_key_to_config_value,
     load_trusted_public_keys,
 )
+from backend.business.executor import ActionHandlerMissing, BusinessActionExecutor
 from backend.memory.sqlite_backend import SQLiteBackend
 from backend.storage.business_store import SQLiteBusinessStore
 
@@ -116,7 +117,9 @@ def test_action_policy_blocks_red_and_requires_signed_yellow_approval(tmp_path):
     )
     assert green["zone"] == "green"
     assert green["status"] == "approved"
-    assert store.execute_action(green["id"])["status"] == "executed"
+    executor = BusinessActionExecutor(store)
+    executor.register("local.file.write", lambda plan: {"path": plan["target"], "ok": True})
+    assert executor.execute(green["id"])["status"] == "executed"
 
     yellow = store.propose_action(
         run["id"],
@@ -129,7 +132,7 @@ def test_action_policy_blocks_red_and_requires_signed_yellow_approval(tmp_path):
     assert yellow["zone"] == "yellow"
     assert yellow["status"] == "proposed"
     with pytest.raises(ActionApprovalError):
-        store.execute_action(yellow["id"])
+        store.claim_action(yellow["id"])
 
     signature = private_key.sign(store.signing_payload(yellow["id"]))
     approved = store.approve_action(
@@ -138,9 +141,10 @@ def test_action_policy_blocks_red_and_requires_signed_yellow_approval(tmp_path):
         signature_b64=base64.b64encode(signature).decode("ascii"),
     )
     assert approved["status"] == "approved"
-    assert store.execute_action(yellow["id"])["status"] == "executed"
+    executor.register("external.publish", lambda plan: {"release": plan["payload"]["release"]})
+    assert executor.execute(yellow["id"])["status"] == "executed"
     with pytest.raises(ActionApprovalError):
-        store.execute_action(yellow["id"])
+        store.claim_action(yellow["id"])
 
     with pytest.raises(ActionNotAllowed):
         store.propose_action(
@@ -177,7 +181,7 @@ def test_paid_action_requires_pre_execution_budget_entry(tmp_path):
     )
 
     with pytest.raises(ActionApprovalError):
-        store.execute_action(action["id"])
+        store.claim_action(action["id"])
     with pytest.raises(BudgetExceeded):
         store.record_cost(
             run["id"],
@@ -195,7 +199,41 @@ def test_paid_action_requires_pre_execution_budget_entry(tmp_path):
         external_ref="campaign-reservation-1",
         action_id=action["id"],
     )
-    assert store.execute_action(action["id"])["status"] == "executed"
+    executor = BusinessActionExecutor(store)
+    executor.register("funds.reversible", lambda plan: {"reserved": 150})
+    assert executor.execute(action["id"])["status"] == "executed"
+
+
+def test_missing_or_failing_handler_cannot_fake_execution(tmp_path):
+    store = _store(tmp_path)
+    run = _run(store)
+    missing = store.propose_action(
+        run["id"],
+        action_type="local.file.read",
+        target="/tmp/source.txt",
+        payload={},
+    )
+    executor = BusinessActionExecutor(store)
+    with pytest.raises(ActionHandlerMissing):
+        executor.execute(missing["id"])
+    assert store.get_action(missing["id"])["status"] == "approved"
+
+    failing = store.propose_action(
+        run["id"],
+        action_type="database.query",
+        target="agent.db",
+        payload={"query": "SELECT 1"},
+    )
+
+    def fail(_plan):
+        raise RuntimeError("adapter failed")
+
+    executor.register("database.query", fail)
+    with pytest.raises(RuntimeError, match="adapter failed"):
+        executor.execute(failing["id"])
+    failed = store.get_action(failing["id"])
+    assert failed["status"] == "failed"
+    assert failed["result_evidence_id"]
 
 
 def test_signature_is_bound_to_exact_action_payload(tmp_path):

@@ -96,9 +96,6 @@ def build_parser() -> argparse.ArgumentParser:
     approve.add_argument("--key-id", required=True)
     approve.add_argument("--signature-base64", required=True)
 
-    execute = sub.add_parser("action-execute", help="consume an approved action once")
-    execute.add_argument("action_id")
-    execute.add_argument("--evidence-id")
     return parser
 
 
@@ -178,8 +175,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             key_id=args.key_id,
             signature_b64=args.signature_base64,
         )
-    elif args.command == "action-execute":
-        result = store.execute_action(args.action_id, result_evidence_id=args.evidence_id)
     else:  # pragma: no cover - argparse guarantees the command
         raise AssertionError(args.command)
 
